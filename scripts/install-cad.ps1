@@ -108,7 +108,7 @@ $pkgXml = @"
 <?xml version="1.0" encoding="utf-8"?>
 <ApplicationPackage SchemaVersion="1.0"
                     AutodeskProduct="AutoCAD"
-                    Name="Sutra — AutoCAD &amp; Civil 3D MCP"
+                    Name="Sutra - AutoCAD &amp; Civil 3D MCP"
                     Description="Transactional, local-first MCP bridge for AutoCAD and Civil 3D integrated with Sutra."
                     AppVersion="1.0.0"
                     Author="Marco Poma - SCIO DC"
@@ -121,6 +121,12 @@ $($componentsXml.ToString().TrimEnd())
 
 $pkgPath = Join-Path $bundleDir "PackageContents.xml"
 [System.IO.File]::WriteAllText($pkgPath, $pkgXml, (New-Object System.Text.UTF8Encoding($false)))
+
+# Verify generated PackageContents.xml is strict UTF-8 and well-formed XML
+$utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
+$decodedXml = $utf8Strict.GetString([System.IO.File]::ReadAllBytes($pkgPath))
+$xmlDoc = New-Object System.Xml.XmlDocument
+$xmlDoc.LoadXml($decodedXml)
 
 Write-Host "`nInstalled SutraCad.bundle at: $bundleDir" -ForegroundColor Cyan
 Write-Host "Start AutoCAD or Civil 3D and run SUTRASTATUS (or check the Sutra ribbon tab)." -ForegroundColor Cyan

@@ -101,12 +101,13 @@ foreach ($yr in $Years) {
         Copy-Item -Path (Join-Path $RepoRoot "$projDir\bin\$Configuration\$tfm\*") -Destination $payloadDir -Recurse -Force
     }
 
+    $escapedAssembly = [System.Security.SecurityElement]::Escape("$payloadDir\Scio.Revit.Host.dll")
     $manifest = @"
 <?xml version="1.0" encoding="utf-8"?>
 <RevitAddIns>
   <AddIn Type="Application">
-    <Name>Sutra — Revit MCP (SCIO DC)</Name>
-    <Assembly>$payloadDir\Scio.Revit.Host.dll</Assembly>
+    <Name>Sutra - Revit MCP (SCIO DC)</Name>
+    <Assembly>$escapedAssembly</Assembly>
     <AddInId>8F7B4E21-9A3C-4D1B-B62E-5C04A1F9E204</AddInId>
     <FullClassName>Scio.Revit.Host.RevitBridgeApp</FullClassName>
     <VendorId>SCIO</VendorId>
@@ -114,7 +115,12 @@ foreach ($yr in $Years) {
   </AddIn>
 </RevitAddIns>
 "@
-    Set-Content -Path (Join-Path $addinRoot "ScioRevitMcp.addin") -Value $manifest -Encoding UTF8
+    $manifestPath = Join-Path $addinRoot "ScioRevitMcp.addin"
+    [System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
+    $utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
+    $decodedManifest = $utf8Strict.GetString([System.IO.File]::ReadAllBytes($manifestPath))
+    $xmlDoc = New-Object System.Xml.XmlDocument
+    $xmlDoc.LoadXml($decodedManifest)
     $InstalledYears += $yr
     Write-Host "  Installed Revit $yr -> $payloadDir" -ForegroundColor Green
 }
