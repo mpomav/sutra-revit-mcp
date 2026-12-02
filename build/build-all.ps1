@@ -46,6 +46,11 @@ try {
         Write-Host "  Revit $yr OK ($($RevitProjects.Count)/$($RevitProjects.Count) projects)." -ForegroundColor Green
     }
 
+    $VerifyManifests = Join-Path $PSScriptRoot "verify-manifests.ps1"
+    if (Test-Path $VerifyManifests) {
+        & $VerifyManifests -RepoRoot $RepoRoot
+    }
+
     if (-not $SkipTests) {
         Write-Host "=== Running Unit & IPC Tests ===" -ForegroundColor Cyan
         dotnet test tests/Scio.Core.Tests/Scio.Core.Tests.csproj -c $Configuration --nologo -v minimal

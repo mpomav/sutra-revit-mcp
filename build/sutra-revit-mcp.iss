@@ -246,6 +246,23 @@ begin
   end;
 end;
 
+function XmlEscape(const S: string): string;
+begin
+  Result := S;
+  StringChangeEx(Result, '&', '&amp;', True);
+  StringChangeEx(Result, '<', '&lt;', True);
+  StringChangeEx(Result, '>', '&gt;', True);
+  StringChangeEx(Result, '"', '&quot;', True);
+  StringChangeEx(Result, '''', '&apos;', True);
+end;
+
+function SaveUtf8StringToFile(const FileName, Content: string): Boolean;
+begin
+  { Utf8Encode converts Unicode string to UTF-8 bytes (no BOM) so SaveStringToFile
+    never falls back to the system ANSI/Windows-1252 codepage. }
+  Result := SaveStringToFile(FileName, Utf8Encode(Content), False);
+end;
+
 procedure DeployRevitYear(const YearStr: string);
 var
   SrcDir, AddinRoot, PayloadDir, OldManifest, ManifestPath, ManifestXml: string;
@@ -282,7 +299,7 @@ begin
     '<RevitAddIns>' + #13#10 +
     '  <AddIn Type="Application">' + #13#10 +
     '    <Name>Sutra - Revit MCP (SCIO DC)</Name>' + #13#10 +
-    '    <Assembly>' + AddBackslash(PayloadDir) + 'Scio.Revit.Host.dll</Assembly>' + #13#10 +
+    '    <Assembly>' + XmlEscape(AddBackslash(PayloadDir) + 'Scio.Revit.Host.dll') + '</Assembly>' + #13#10 +
     '    <AddInId>8F7B4E21-9A3C-4D1B-B62E-5C04A1F9E204</AddInId>' + #13#10 +
     '    <FullClassName>Scio.Revit.Host.RevitBridgeApp</FullClassName>' + #13#10 +
     '    <VendorId>SCIO</VendorId>' + #13#10 +
@@ -290,7 +307,7 @@ begin
     '  </AddIn>' + #13#10 +
     '</RevitAddIns>' + #13#10;
 
-  SaveStringToFile(ManifestPath, ManifestXml, False);
+  SaveUtf8StringToFile(ManifestPath, ManifestXml);
 
   if InstalledYearsList <> '' then
     InstalledYearsList := InstalledYearsList + ', ';
@@ -382,7 +399,7 @@ begin
       '<?xml version="1.0" encoding="utf-8"?>' + #13#10 +
       '<ApplicationPackage SchemaVersion="1.0"' + #13#10 +
       '                    AutodeskProduct="AutoCAD"' + #13#10 +
-      '                    Name="Sutra — AutoCAD &amp; Civil 3D MCP"' + #13#10 +
+      '                    Name="Sutra - AutoCAD &amp; Civil 3D MCP"' + #13#10 +
       '                    Description="Transactional, local-first MCP bridge for AutoCAD and Civil 3D integrated with Sutra."' + #13#10 +
       '                    AppVersion="{#AppVersion}"' + #13#10 +
       '                    Author="Marco Poma - SCIO DC"' + #13#10 +
@@ -392,7 +409,7 @@ begin
       ComponentsXml +
       '</ApplicationPackage>' + #13#10;
 
-    SaveStringToFile(AddBackslash(BundleDir) + 'PackageContents.xml', PkgXml, False);
+    SaveUtf8StringToFile(AddBackslash(BundleDir) + 'PackageContents.xml', PkgXml);
   end;
 end;
 

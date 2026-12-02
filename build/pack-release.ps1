@@ -124,6 +124,11 @@ try {
         Copy-Item -Path $McpCfgScript -Destination (Join-Path $ScriptsStage "configure-mcp-clients.ps1") -Force
     }
 
+    $VerifyManifests = Join-Path $PSScriptRoot "verify-manifests.ps1"
+    if (Test-Path $VerifyManifests) {
+        & $VerifyManifests -RepoRoot $RepoRoot -StageDir $StageDir
+    }
+
     $ZipPath = Join-Path $DistDir "sutra-revit-mcp-$Version-win-x64.zip"
     if (Test-Path $ZipPath) { Remove-Item -Path $ZipPath -Force }
     Write-Host "=== Creating portable archive: $(Split-Path -Leaf $ZipPath) ===" -ForegroundColor Cyan
