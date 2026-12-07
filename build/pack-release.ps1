@@ -7,6 +7,7 @@
 param(
     [int[]]$Years = @(2023, 2024, 2025, 2026, 2027),
     [int[]]$CadYears = @(2023, 2024, 2025, 2026),
+    [int[]]$NavisYears = @(2025, 2026, 2027),
     [string]$Configuration = "Release",
     [switch]$SkipTests
 )
@@ -25,6 +26,7 @@ $StageDir = Join-Path $DistDir "sutra-$Version"
 $ServerStage = Join-Path $StageDir "server"
 $AddinsStage = Join-Path $StageDir "addins"
 $CadAddinsStage = Join-Path $StageDir "cad-addins"
+$NavisAddinsStage = Join-Path $StageDir "navis-addins"
 
 $RevitProjects = @(
     "src/Scio.Revit.Host/Scio.Revit.Host.csproj",
@@ -53,7 +55,7 @@ try {
     }
 
     if (Test-Path $StageDir) { Remove-Item -Path $StageDir -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $ServerStage, $AddinsStage, $CadAddinsStage | Out-Null
+    New-Item -ItemType Directory -Force -Path $ServerStage, $AddinsStage, $CadAddinsStage, $NavisAddinsStage | Out-Null
 
     Write-Host "=== Publishing self-contained Scio.Server (win-x64) ===" -ForegroundColor Cyan
     dotnet publish src/Scio.Server/Scio.Server.csproj -c $Configuration -r win-x64 --self-contained true `
@@ -108,8 +110,34 @@ try {
         }
     }
 
-    if ($BuiltYears.Count -eq 0 -and $BuiltCadYears.Count -eq 0) {
-        throw "No Revit (2023-2027) or AutoCAD / Civil 3D (2023-2026) installations found to package."
+    $BuiltNavisYears = @()
+    $NavisProj = Join-Path $RepoRoot "src\Scio.Navisworks\Scio.Navisworks.csproj"
+    if (Test-Path $NavisProj) {
+        foreach ($nyr in $NavisYears) {
+            $navisApi = "C:\Program Files\Autodesk\Navisworks Manage $nyr\Autodesk.Navisworks.Api.dll"
+            if (-not (Test-Path $navisApi)) { continue }
+
+            Write-Host "=== Building & staging Navisworks Manage $nyr (Scio.Navisworks · net48) ===" -ForegroundColor Cyan
+            dotnet build $NavisProj -c $Configuration -p:NavisYear=$nyr --disable-build-servers --nologo -v quiet
+            if ($LASTEXITCODE -ne 0) { throw "Scio.Navisworks build failed for Navisworks Manage $nyr." }
+
+            $navisOut = Join-Path $RepoRoot "src\Scio.Navisworks\bin\$Configuration"
+            $navisYearOut = Join-Path $NavisAddinsStage "$nyr"
+            New-Item -ItemType Directory -Force -Path $navisYearOut | Out-Null
+            foreach ($dll in @("Scio.Navisworks.dll", "Newtonsoft.Json.dll")) {
+                $srcDll = Join-Path $navisOut $dll
+                if (Test-Path $srcDll) { Copy-Item -Path $srcDll -Destination (Join-Path $navisYearOut $dll) -Force }
+            }
+            if (-not (Test-Path (Join-Path $navisYearOut "Scio.Navisworks.dll"))) {
+                throw "Expected Scio.Navisworks.dll missing for Navisworks Manage $nyr."
+            }
+            $BuiltNavisYears += $nyr
+            Write-Host "  Staged Navisworks Manage $nyr -> $navisYearOut" -ForegroundColor Green
+        }
+    }
+
+    if ($BuiltYears.Count -eq 0 -and $BuiltCadYears.Count -eq 0 -and $BuiltNavisYears.Count -eq 0) {
+        throw "No Revit (2023-2027), AutoCAD / Civil 3D (2023-2026), or Navisworks Manage (2025-2027) installations found to package."
     }
 
     foreach ($doc in @("README.md", "README.es.md", "CHANGELOG.md", "LICENSE", "PROVENANCE.md", "THIRD-PARTY-NOTICES.md", "install.ps1")) {
@@ -168,6 +196,7 @@ try {
     Write-Host "  Sums  : $SumPath" -ForegroundColor Cyan
     Write-Host "  Revit : $(if ($BuiltYears.Count -gt 0) { $BuiltYears -join ', ' } else { 'none' })" -ForegroundColor Cyan
     Write-Host "  CAD   : $(if ($BuiltCadYears.Count -gt 0) { $BuiltCadYears -join ', ' } else { 'none' })" -ForegroundColor Cyan
+    Write-Host "  Navis : $(if ($BuiltNavisYears.Count -gt 0) { $BuiltNavisYears -join ', ' } else { 'none' })" -ForegroundColor Cyan
 }
 finally {
     Pop-Location
