@@ -1,6 +1,6 @@
 # Changelog — Sutra (Revit, AutoCAD, Civil 3D & Navisworks MCP by SCIO DC)
 
-## v1.5.1 — Lentes de Obra (Patch Instalador Navisworks) (2026-12-06)
+## v1.5.1 — Lentes de Obra (Antiempañante) (2026-12-06)
 
 ### English
 - **Windows Setup Installer (`sutra-revit-mcp.iss` + `pack-release.ps1`):** now builds, stages, detects, deploys, and cleanly uninstalls the **Autodesk Navisworks Manage (2025–2027)** plugin (`Scio.Navisworks.dll` + `Newtonsoft.Json.dll`) automatically alongside Revit (2023–2027) and AutoCAD/Civil 3D (2023–2026), with a safe `Roamer.exe` running-process check.
