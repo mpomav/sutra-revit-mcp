@@ -2,9 +2,10 @@
 
   <!--
     Sutra — Autodesk Navisworks Manage MCP add-in (Scio.Navisworks).
-    Navisworks Manage 2025, 2026, and 2027 all run on .NET Framework 4.8 (net48).
-    Autodesk.Navisworks.Api.dll and Autodesk.Navisworks.Clash.dll are referenced
-    with Private=false; Navisworks provides them at load time.
+    Navisworks Manage 2024 (21.0), 2025 (22.0), 2026 (23.0), and 2027 (24.0) all run on
+    .NET Framework 4.8 (net48). Each year has its own API assembly version, so we build one
+    DLL per NavisYear into bin\$(Configuration)\$(NavisYear)\ with Private=false on the
+    Navisworks API assemblies.
   -->
   <PropertyGroup>
     <NavisYear Condition="'$(NavisYear)' == ''">2025</NavisYear>
@@ -18,6 +19,8 @@
     <RootNamespace>Scio.Navisworks</RootNamespace>
     <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin\$(Configuration)\$(NavisYear)\</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\$(NavisYear)\</IntermediateOutputPath>
     <DefineConstants>NAVIS$(NavisYear)</DefineConstants>
     <Deterministic>true</Deterministic>
     <DeterministicSourcePaths>true</DeterministicSourcePaths>

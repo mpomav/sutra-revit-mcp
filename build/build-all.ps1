@@ -46,7 +46,7 @@ try {
         Write-Host "  Revit $yr OK ($($RevitProjects.Count)/$($RevitProjects.Count) projects)." -ForegroundColor Green
     }
 
-    foreach ($nyr in @(2025, 2026, 2027)) {
+    foreach ($nyr in @(2024, 2025, 2026, 2027)) {
         $navisApi = "C:\Program Files\Autodesk\Navisworks Manage $nyr\Autodesk.Navisworks.Api.dll"
         if (Test-Path $navisApi) {
             Write-Host "=== Building Scio.Navisworks ($nyr, $Configuration, net48) ===" -ForegroundColor Cyan

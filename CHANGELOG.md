@@ -1,5 +1,29 @@
 # Changelog — Sutra (Revit, AutoCAD, Civil 3D & Navisworks MCP by SCIO DC)
 
+## v1.5.2 — Lentes de Obra (Cristal Pulido) (2026-12-07)
+
+### English
+- **Navisworks Manage 2027 Crash Fix (`SutraNavisPlugin` + `NavisPipeServer`):**
+  - Isolated all `Newtonsoft.Json`, `NavisCommands`, and `NavisPipeServer` references behind a `[MethodImpl(MethodImplOptions.NoInlining)]` boundary and `IDisposable` field so the CLR JITter never throws an unhandled `FileNotFoundException` (`0x80070002`) on Navisworks Manage 2027 (which no longer ships `Newtonsoft.Json.dll` in its root folder).
+  - Registered `AppDomain.CurrentDomain.AssemblyResolve` to load `Newtonsoft.Json.dll` and sibling dependencies directly from the plugin directory.
+  - Added dependency-free startup/error logging to `%USERPROFILE%\.scio\logs\navisworks-plugin.log` as the very first instruction of `OnLoaded()`, with full `try/catch` protection in `OnLoaded()` and `OnUnloading()` so an exception can never terminate Navisworks.
+  - Deduced the Navisworks year dynamically from `Autodesk.Navisworks.Api` major version (`year = major + 2003`, e.g. `24 → 2027`) with `ScioNavisYear` metadata fallback.
+  - Hardened `PublishDiscovery()` against `.NET 4.8` `File.Move` `IOException` when replacing an existing discovery file.
+- **Multi-Version Navisworks `.bundle` Deployment (`Scio.Navisworks.csproj`, `sutra-revit-mcp.iss`, `install.ps1`, `pack-release.ps1`):**
+  - Switched Navisworks deployment to `%APPDATA%\Autodesk\ApplicationPlugins\SutraNavis.bundle` with per-year `Nw21`–`Nw24` components (Navisworks Manage 2024–2027), isolated `bin\$(Configuration)\$(NavisYear)\` builds, automatic cleanup of legacy `%APPDATA%\Autodesk\Navisworks Manage <year>\Plugins\Scio.Navisworks`, and UTF-8 `PackageContents.xml` validation in `build/verify-manifests.ps1`.
+  - Added a per-year Navisworks startup smoke test (`build/test-navis-startup.ps1`) verifying live plugin load, discovery, `scio_health` pipe ping, and error-free startup logs across installed Navisworks Manage versions (2025, 2026, and 2027 verified).
+
+### Español
+- **Corrección de cierre inesperado en Navisworks Manage 2027 (`SutraNavisPlugin` + `NavisPipeServer`):**
+  - Se aislaron todas las referencias a `Newtonsoft.Json`, `NavisCommands` y `NavisPipeServer` detrás de un método `[MethodImpl(MethodImplOptions.NoInlining)]` y un campo `IDisposable`, evitando que el JIT lance una `FileNotFoundException` (`0x80070002`) sin capturar en Navisworks Manage 2027 (que ya no incluye `Newtonsoft.Json.dll` en su carpeta raíz).
+  - Se registró `AppDomain.CurrentDomain.AssemblyResolve` para resolver `Newtonsoft.Json.dll` y dependencias hermanas desde la carpeta del complemento.
+  - Se agregó registro de arranque sin dependencias externas en `%USERPROFILE%\.scio\logs\navisworks-plugin.log` como primera instrucción de `OnLoaded()`, y protección `try/catch` total en `OnLoaded()` y `OnUnloading()` para que ninguna excepción cierre Navisworks.
+  - `ResolveNavisYear()` ahora deduce el año automáticamente desde la versión mayor de `Autodesk.Navisworks.Api` (`año = mayor + 2003`, p. ej. `24 → 2027`) con respaldo en `ScioNavisYear`.
+  - Se blindó `PublishDiscovery()` frente a `IOException` en `File.Move` sobre .NET Framework 4.8 cuando el destino ya existe.
+- **Despliegue multiversión vía `.bundle` (`Scio.Navisworks.csproj`, `sutra-revit-mcp.iss`, `install.ps1`, `pack-release.ps1`):**
+  - El instalador y `install.ps1` ahora despliegan `%APPDATA%\Autodesk\ApplicationPlugins\SutraNavis.bundle` con componentes por año (`Nw21`–`Nw24` para Navisworks Manage 2024–2027), salida aislada por año en `bin\$(Configuration)\$(NavisYear)\`, limpieza de la ruta heredada `%APPDATA%\Autodesk\Navisworks Manage <año>\Plugins\Scio.Navisworks` y validación UTF-8 de `PackageContents.xml` en `build/verify-manifests.ps1`.
+  - Se agregó la prueba mínima de arranque por año (`build/test-navis-startup.ps1`), verificada en vivo en Navisworks Manage 2025, 2026 y 2027.
+
 ## v1.5.1 — Lentes de Obra (Antiempañante) (2026-12-06)
 
 ### English

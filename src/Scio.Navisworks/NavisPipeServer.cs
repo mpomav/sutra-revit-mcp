@@ -19,7 +19,7 @@ namespace Scio.Navisworks
     /// Speaks the exact Sutra newline-JSON wire protocol expected by Scio.Ipc.CadPipeClient
     /// and publishes %USERPROFILE%\.scio\discovery\navis-&lt;year&gt;-&lt;pid&gt;.json.
     /// </summary>
-    internal sealed class NavisPipeServer
+    internal sealed class NavisPipeServer : IDisposable
     {
         private const int MaxRequestBytes = 10 * 1024 * 1024;
         private const int MaxConcurrentClients = 16;
@@ -46,8 +46,8 @@ namespace Scio.Navisworks
         {
             _handlers = handlers ?? new Dictionary<string, Func<JObject, JObject>>(StringComparer.OrdinalIgnoreCase);
             _uiDispatcher = uiDispatcher;
-            _navisYear = navisYear ?? "2025";
-            _addinVersion = addinVersion ?? "1.5.1";
+            _navisYear = string.IsNullOrWhiteSpace(navisYear) ? "unknown" : navisYear;
+            _addinVersion = addinVersion ?? "1.5.2";
             _token = GenerateToken();
             _startedUtc = DateTime.UtcNow.ToString("o");
             _pipeName = "ScioNavis-" + Process.GetCurrentProcess().Id;
@@ -72,6 +72,11 @@ namespace Scio.Navisworks
             catch { }
 
             DeleteDiscovery();
+        }
+
+        public void Dispose()
+        {
+            Stop();
         }
 
         private void PublishDiscovery()
@@ -103,10 +108,29 @@ namespace Scio.Navisworks
 
                 string tmp = _discoveryFile + ".tmp";
                 File.WriteAllText(tmp, payload.ToString(Formatting.Indented), new UTF8Encoding(false));
-                if (File.Exists(_discoveryFile)) File.Delete(_discoveryFile);
-                File.Move(tmp, _discoveryFile);
+                try
+                {
+                    if (File.Exists(_discoveryFile))
+                        File.Delete(_discoveryFile);
+                    File.Move(tmp, _discoveryFile);
+                }
+                catch (IOException ioEx)
+                {
+                    NavisPluginLogger.Warn("PublishDiscovery File.Move hit IOException (" + ioEx.Message + "); falling back to overwrite copy.");
+                    File.Copy(tmp, _discoveryFile, overwrite: true);
+                    try { File.Delete(tmp); } catch { }
+                }
+
+                NavisPluginLogger.Info("Published discovery file: " + _discoveryFile);
             }
-            catch { }
+            catch (IOException ioEx)
+            {
+                NavisPluginLogger.Error("PublishDiscovery IOException.", ioEx);
+            }
+            catch (Exception ex)
+            {
+                NavisPluginLogger.Error("PublishDiscovery failed.", ex);
+            }
         }
 
         private void DeleteDiscovery()
