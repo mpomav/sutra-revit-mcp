@@ -1,6 +1,6 @@
 # Changelog — Sutra (Revit, AutoCAD, Civil 3D & Navisworks MCP by SCIO DC)
 
-## v1.5.0 — Suite Multi-Host: Navisworks, Civil 3D, BI & UI Fix (2026-12-06)
+## v1.5.0 — Lentes de Obra (2026-12-06)
 
 ### English
 Multi-host expansion adding **Autodesk Navisworks Manage** (`Scio.Navisworks`), Civil 3D Property Sets & Station/Offset tools, local-first Power BI star-schema & S-curve exports, configurable N-field naming schemas, built-in MCP Prompts, Revit modal-dialog watchdog, CAD→BIM workflow fixes, and a critical Revit Ribbon icon sizing fix.
