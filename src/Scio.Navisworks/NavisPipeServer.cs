@@ -47,7 +47,7 @@ namespace Scio.Navisworks
             _handlers = handlers ?? new Dictionary<string, Func<JObject, JObject>>(StringComparer.OrdinalIgnoreCase);
             _uiDispatcher = uiDispatcher;
             _navisYear = navisYear ?? "2025";
-            _addinVersion = addinVersion ?? "1.4.0";
+            _addinVersion = addinVersion ?? "1.5.1";
             _token = GenerateToken();
             _startedUtc = DateTime.UtcNow.ToString("o");
             _pipeName = "ScioNavis-" + Process.GetCurrentProcess().Id;

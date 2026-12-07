@@ -52,7 +52,7 @@ namespace Scio.Navisworks
         private static string ResolveVersion()
         {
             var v = typeof(SutraNavisPlugin).Assembly.GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.4.0";
+            return v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.5.1";
         }
     }
 }

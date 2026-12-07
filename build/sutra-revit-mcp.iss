@@ -7,10 +7,10 @@
 #define AppPublisher   "SCIO DC"
 #define AppUrl         "https://github.com/mpomav/sutra-revit-mcp"
 #ifndef AppVersion
-  #define AppVersion "1.5.0"
+  #define AppVersion "1.5.1"
 #endif
 #ifndef StageDir
-  #define StageDir "..\dist\sutra-1.5.0"
+  #define StageDir "..\dist\sutra-1.5.1"
 #endif
 
 [Setup]
@@ -53,15 +53,19 @@ es.RevitRunning=Autodesk Revit está abierto. Cierra todas las ventanas de Revit
 en.RevitRunning=Autodesk Revit is currently running. Close all Revit windows before continuing Sutra installation or upgrade.
 es.CadRunning=AutoCAD / Civil 3D está abierto. Cierra todas las ventanas de AutoCAD / Civil 3D antes de continuar con la instalación o actualización de Sutra.
 en.CadRunning=AutoCAD / Civil 3D is currently running. Close all AutoCAD / Civil 3D windows before continuing Sutra installation or upgrade.
-es.FinishedInstall=Sutra MCP v%1 se instaló correctamente.%n%nRuta del servidor MCP:%n%2%n%nRevit actualizado: %3%nAutoCAD / Civil 3D actualizado: %4%nClientes MCP configurados: %5%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en el ícono de la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD o Civil 3D (acepta "Cargar siempre" si aparece el aviso).
-en.FinishedInstall=Sutra MCP v%1 was installed successfully.%n%nMCP Server path:%n%2%n%nUpdated Revit versions: %3%nUpdated AutoCAD / Civil 3D versions: %4%nConfigured MCP clients: %5%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, or Civil 3D (choose "Always Load" if prompted).
-es.FinishedUpgrade=Sutra MCP se actualizó correctamente (%1 -> v%2).%n%nRuta del servidor MCP:%n%3%n%nRevit actualizado: %4%nAutoCAD / Civil 3D actualizado: %5%nClientes MCP actualizados: %6%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD o Civil 3D para cargar la nueva versión.
-en.FinishedUpgrade=Sutra MCP was upgraded successfully (%1 -> v%2).%n%nMCP Server path:%n%3%n%nUpdated Revit versions: %4%nUpdated AutoCAD / Civil 3D versions: %5%nUpdated MCP clients: %6%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, or Civil 3D to load the new version.
+es.NavisRunning=Autodesk Navisworks Manage está abierto. Cierra todas las ventanas de Navisworks antes de continuar con la instalación o actualización de Sutra.
+en.NavisRunning=Autodesk Navisworks Manage is currently running. Close all Navisworks windows before continuing Sutra installation or upgrade.
+es.FinishedInstall=Sutra MCP v%1 se instaló correctamente.%n%nRuta del servidor MCP:%n%2%n%nRevit actualizado: %3%nAutoCAD / Civil 3D actualizado: %4%nNavisworks Manage actualizado: %5%nClientes MCP configurados: %6%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en el ícono de la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks (acepta "Cargar siempre" si aparece el aviso).
+en.FinishedInstall=Sutra MCP v%1 was installed successfully.%n%nMCP Server path:%n%2%n%nUpdated Revit versions: %3%nUpdated AutoCAD / Civil 3D versions: %4%nUpdated Navisworks Manage versions: %5%nConfigured MCP clients: %6%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks (choose "Always Load" if prompted).
+es.FinishedUpgrade=Sutra MCP se actualizó correctamente (%1 -> v%2).%n%nRuta del servidor MCP:%n%3%n%nRevit actualizado: %4%nAutoCAD / Civil 3D actualizado: %5%nNavisworks Manage actualizado: %6%nClientes MCP actualizados: %7%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks para cargar la nueva versión.
+en.FinishedUpgrade=Sutra MCP was upgraded successfully (%1 -> v%2).%n%nMCP Server path:%n%3%n%nUpdated Revit versions: %4%nUpdated AutoCAD / Civil 3D versions: %5%nUpdated Navisworks Manage versions: %6%nUpdated MCP clients: %7%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks to load the new version.
 es.NoRevitFound=ninguna detectada (2023–2027)
 en.NoRevitFound=none detected (2023–2027)
 es.NoCadFound=ninguna detectada (2023–2026)
 en.NoCadFound=none detected (2023–2026)
 es.NoMcpConfigured=ninguno seleccionado (puedes ejecutar scripts\configure-mcp-clients.ps1 después)
+es.NoNavisFound=ninguna detectada (2025–2027)
+en.NoNavisFound=none detected (2025–2027)
 en.NoMcpConfigured=none selected (you can run scripts\configure-mcp-clients.ps1 later)
 es.McpPageTitle=Configurar clientes de IA (MCP)
 en.McpPageTitle=Configure AI Clients (MCP)
@@ -98,6 +102,11 @@ Source: "{#StageDir}\cad-addins\2024\*"; DestDir: "{tmp}\SutraCadAddins\2024"; F
 Source: "{#StageDir}\cad-addins\2025\*"; DestDir: "{tmp}\SutraCadAddins\2025"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
 Source: "{#StageDir}\cad-addins\2026\*"; DestDir: "{tmp}\SutraCadAddins\2026"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
 
+; Per-year Navisworks Manage add-in payloads (Scio.Navisworks.dll) staged in {tmp} and deployed to Plugins\Scio.Navisworks
+Source: "{#StageDir}\navis-addins\2025\*"; DestDir: "{tmp}\SutraNavisAddins\2025"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
+Source: "{#StageDir}\navis-addins\2026\*"; DestDir: "{tmp}\SutraNavisAddins\2026"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
+Source: "{#StageDir}\navis-addins\2027\*"; DestDir: "{tmp}\SutraNavisAddins\2027"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
+
 [InstallDelete]
 ; Clean previous server and legacy staging directories to guarantee a clean in-place upgrade
 Type: filesandordirs; Name: "{app}\server"
@@ -111,6 +120,7 @@ Type: files; Name: "{app}\manifest.previous.json"
 var
   InstalledYearsList: string;
   InstalledCadYearsList: string;
+  InstalledNavisYearsList: string;
   ConfiguredMcpList: string;
   PreviousVersion: string;
   McpClientsPage: TInputOptionWizardPage;
@@ -172,6 +182,14 @@ begin
   while IsProcessRunning('acad.exe') do
   begin
     if MsgBox(CustomMessage('CadRunning'), mbError, MB_RETRYCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+  while IsProcessRunning('Roamer.exe') do
+  begin
+    if MsgBox(CustomMessage('NavisRunning'), mbError, MB_RETRYCANCEL) = IDCANCEL then
     begin
       Result := False;
       Exit;
@@ -413,6 +431,46 @@ begin
   end;
 end;
 
+function IsNavisYearInstalled(const YearStr: string): Boolean;
+begin
+  Result := False;
+
+  { 1. Default Program Files installation }
+  if FileExists('C:\Program Files\Autodesk\Navisworks Manage ' + YearStr + '\Autodesk.Navisworks.Api.dll') then
+  begin
+    Result := True;
+    Exit;
+  end;
+
+  { 2. AppData or ProgramData Navisworks Manage folders (covers custom install drives) }
+  if DirExists(ExpandConstant('{userappdata}\Autodesk\Navisworks Manage ') + YearStr) or
+     DirExists(ExpandConstant('{commonappdata}\Autodesk\Navisworks Manage ') + YearStr) then
+  begin
+    Result := True;
+    Exit;
+  end;
+end;
+
+procedure DeployNavisYear(const YearStr: string);
+var
+  SrcDir, PluginDir: string;
+begin
+  if not IsNavisYearInstalled(YearStr) then
+    Exit;
+
+  SrcDir := ExpandConstant('{tmp}\SutraNavisAddins\') + YearStr;
+  if not DirExists(SrcDir) then
+    Exit;
+
+  PluginDir := ExpandConstant('{userappdata}\Autodesk\Navisworks Manage ') + YearStr + '\Plugins\Scio.Navisworks';
+  if DirExists(PluginDir) then DelTree(PluginDir, True, True, True);
+  CopyDirRecursive(SrcDir, PluginDir);
+
+  if InstalledNavisYearsList <> '' then
+    InstalledNavisYearsList := InstalledNavisYearsList + ', ';
+  InstalledNavisYearsList := InstalledNavisYearsList + YearStr;
+end;
+
 function HasClaudeMsixFolder(): Boolean;
 var
   FindRec: TFindRec;
@@ -516,6 +574,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Years: array[0..4] of string;
+  NavisYears: array[0..2] of string;
   I: Integer;
 begin
   if CurStep = ssPostInstall then
@@ -530,6 +589,14 @@ begin
       DeployRevitYear(Years[I]);
 
     DeployCadBundle;
+
+    InstalledNavisYearsList := '';
+    NavisYears[0] := '2025';
+    NavisYears[1] := '2026';
+    NavisYears[2] := '2027';
+    for I := 0 to 2 do
+      DeployNavisYear(NavisYears[I]);
+
     ConfigureSelectedMcpClients;
 
     SaveStringToFile(ExpandConstant('{app}\version.txt'), '{#AppVersion}' + #13#10, False);
@@ -538,7 +605,7 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 var
-  ServerExe, YearsDisplay, CadYearsDisplay, McpDisplay: string;
+  ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay: string;
 begin
   if CurPageID = wpFinished then
   begin
@@ -553,6 +620,11 @@ begin
     else
       CadYearsDisplay := InstalledCadYearsList;
 
+    if InstalledNavisYearsList = '' then
+      NavisYearsDisplay := CustomMessage('NoNavisFound')
+    else
+      NavisYearsDisplay := InstalledNavisYearsList;
+
     if ConfiguredMcpList = '' then
       McpDisplay := CustomMessage('NoMcpConfigured')
     else
@@ -560,18 +632,19 @@ begin
 
     if PreviousVersion <> '' then
       WizardForm.FinishedLabel.Caption :=
-        FmtMessage(CustomMessage('FinishedUpgrade'), [PreviousVersion, '{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, McpDisplay])
+        FmtMessage(CustomMessage('FinishedUpgrade'), [PreviousVersion, '{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay])
     else
       WizardForm.FinishedLabel.Caption :=
-        FmtMessage(CustomMessage('FinishedInstall'), ['{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, McpDisplay]);
+        FmtMessage(CustomMessage('FinishedInstall'), ['{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay]);
   end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Years: array[0..4] of string;
+  NavisYears: array[0..2] of string;
   I: Integer;
-  AddinRoot, PayloadDir, ManifestPath, CadBundleDir: string;
+  AddinRoot, PayloadDir, ManifestPath, CadBundleDir, NavisPluginDir: string;
 begin
   if CurUninstallStep = usUninstall then
   begin
@@ -591,5 +664,13 @@ begin
     end;
     CadBundleDir := ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins\SutraCad.bundle');
     if DirExists(CadBundleDir) then DelTree(CadBundleDir, True, True, True);
+    NavisYears[0] := '2025';
+    NavisYears[1] := '2026';
+    NavisYears[2] := '2027';
+    for I := 0 to 2 do
+    begin
+      NavisPluginDir := ExpandConstant('{userappdata}\Autodesk\Navisworks Manage ') + NavisYears[I] + '\Plugins\Scio.Navisworks';
+      if DirExists(NavisPluginDir) then DelTree(NavisPluginDir, True, True, True);
+    end;
   end;
 end;
