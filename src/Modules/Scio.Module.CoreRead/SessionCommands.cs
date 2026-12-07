@@ -37,12 +37,14 @@ namespace Scio.Module.CoreRead
 
             int linkCount = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)).GetElementCount();
             int warningCount = doc.GetWarnings().Count;
-            var activeView = context.ActiveUiDocument?.ActiveView;
+            bool isActive = context.ActiveDocument != null && ReferenceEquals(doc, context.ActiveDocument);
+            var activeView = isActive ? context.ActiveUiDocument?.ActiveView : null;
 
             var data = new JObject
             {
                 ["title"] = doc.Title,
                 ["path"] = doc.PathName,
+                ["is_active"] = isActive,
                 ["is_workshared"] = doc.IsWorkshared,
                 ["is_family_document"] = doc.IsFamilyDocument,
                 ["is_modified"] = doc.IsModified,

@@ -25,6 +25,7 @@ namespace Scio.Server
         public int? PreferredRevitYear { get; set; }
         public string? PinnedHost { get; set; }
         public int? PinnedCadPid { get; set; }
+        public int? PinnedNavisPid { get; set; }
         public PermissionProfile PermissionProfile { get; set; } = PermissionProfile.SafeWrite;
         public HashSet<string> ActivePacks { get; set; } = ToolPackResolver.ResolveActivePacks(null);
         public string SchemaMode { get; set; } = "codemode";
@@ -60,7 +61,7 @@ namespace Scio.Server
                 else
                 {
                     var client = new ScioPipeClient(pipeName!);
-                    reply = await client.SendAsync(new ToolRequest { Tool = "_scio_catalog" }, connectTimeoutMs: 3000, ct: ct).ConfigureAwait(false);
+                    reply = await client.SendAsync(new ToolRequest { Tool = "_scio_catalog", TimeoutMs = 5000 }, connectTimeoutMs: 3000, ct: ct).ConfigureAwait(false);
                 }
 
                 if (!reply.Ok || reply.Data is not JObject data)
@@ -85,6 +86,7 @@ namespace Scio.Server
                     var staleRemote = _descriptors.Values
                         .Where(d => !d.ServerSide &&
                                     !string.Equals(d.TargetHost, "cad", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(d.TargetHost, "navisworks", StringComparison.OrdinalIgnoreCase) &&
                                     !string.Equals(d.Name, "scio_health", StringComparison.Ordinal))
                         .Select(d => d.Name)
                         .ToList();
@@ -180,7 +182,7 @@ namespace Scio.Server
             }
 
             if (_descriptors.TryGetValue(request.Tool, out var desc) &&
-                !ToolPackResolver.IsToolVisible(desc, ActivePacks, PermissionProfile))
+                !ToolPackResolver.IsCallPermitted(desc, request.Arguments, ActivePacks, PermissionProfile))
             {
                 response = ToolResponse.Refusal(
                     request.RequestId,
@@ -205,6 +207,44 @@ namespace Scio.Server
                     $"[MOCK] Simulated '{request.Tool}' (no live Revit session required).",
                     VerificationStatus.ReadOnly,
                     hostVerified: false);
+                sw.Stop();
+                TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
+                return response;
+            }
+
+            bool routeToNavis =
+                (_descriptors.TryGetValue(request.Tool, out var navisDesc) &&
+                 string.Equals(navisDesc.TargetHost, "navisworks", StringComparison.OrdinalIgnoreCase)) ||
+                (string.Equals(request.Tool, "scio_health", StringComparison.Ordinal) &&
+                 (PinnedNavisPid.HasValue || IsNavisHostFilter(PinnedHost)));
+
+            if (routeToNavis)
+            {
+                var navisBeacon = ResolveNavisTarget(out string? navisRefusal);
+                if (navisRefusal != null)
+                {
+                    response = ToolResponse.Refusal(request.RequestId, "ambiguous_navis_session", navisRefusal);
+                    sw.Stop();
+                    TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
+                    return response;
+                }
+                if (navisBeacon == null)
+                {
+                    response = ToolResponse.Failure(
+                        request.RequestId,
+                        "no_navis_session",
+                        "No running Autodesk Navisworks Manage session with Sutra Navisworks loaded was found. Open Navisworks Manage first.");
+                    sw.Stop();
+                    TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
+                    return response;
+                }
+
+                string wireCmd = _descriptors.TryGetValue(request.Tool, out var nd) && !string.IsNullOrWhiteSpace(nd.RemoteCommand)
+                    ? nd.RemoteCommand!
+                    : request.Tool;
+                var navisClient = new CadPipeClient(navisBeacon);
+                response = await navisClient.SendAsync(wireCmd, request, connectTimeoutMs: 5000, ct: ct).ConfigureAwait(false);
+                TryAutoIngest(request.Tool, response);
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
                 return response;
@@ -264,13 +304,105 @@ namespace Scio.Server
                 return response;
             }
 
-            var client = new ScioPipeClient(pipeName);
-            response = await client.SendAsync(request, connectTimeoutMs: 5000, ct: ct).ConfigureAwait(false);
+            response = await SendToRevitWithModalWatchdogAsync(pipeName, request, sw, ct).ConfigureAwait(false);
             TryAutoIngest(request.Tool, response);
             sw.Stop();
             TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
             TelemetryTool.RecordToolCall(request.Tool, response.Ok, sw.ElapsedMilliseconds, SchemaMode);
             return response;
+        }
+
+        /// <summary>Optional test hook overriding Revit IPC dispatch.</summary>
+        public Func<string, ToolRequest, CancellationToken, Task<ToolResponse>>? RevitDispatchOverride { get; set; }
+
+        private async Task<ToolResponse> SendToRevitWithModalWatchdogAsync(
+            string pipeName,
+            ToolRequest request,
+            System.Diagnostics.Stopwatch sw,
+            CancellationToken ct)
+        {
+            int? targetPid = RevitModalWatchdog.TryExtractPidFromPipeName(pipeName);
+            if (!targetPid.HasValue)
+            {
+                var sessions = SessionRegistry.DiscoverLiveSessions();
+                var match = sessions.FirstOrDefault(s => string.Equals(s.PipeName, pipeName, StringComparison.OrdinalIgnoreCase));
+                if (match != null) targetPid = match.Pid;
+            }
+
+            using (var callCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                Task<ToolResponse> sendTask = RevitDispatchOverride != null
+                    ? RevitDispatchOverride(pipeName, request, callCts.Token)
+                    : new ScioPipeClient(pipeName).SendAsync(request, connectTimeoutMs: 5000, ct: callCts.Token);
+
+                if (!targetPid.HasValue)
+                    return await sendTask.ConfigureAwait(false);
+
+                using (var watchdogCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    Task<ModalDialogInfo?> watchdogTask = WatchForModalDialogAsync(targetPid.Value, watchdogCts.Token);
+                    Task completed = await Task.WhenAny(sendTask, watchdogTask).ConfigureAwait(false);
+
+                    if (completed == sendTask)
+                    {
+                        watchdogCts.Cancel();
+                        return await sendTask.ConfigureAwait(false);
+                    }
+
+                    ModalDialogInfo? modal = await watchdogTask.ConfigureAwait(false);
+                    if (modal != null)
+                    {
+                        callCts.Cancel();
+                        return ToolResponse.Failure(
+                            request.RequestId,
+                            "revit_busy_modal",
+                            $"Revit (PID {modal.Pid}) is blocked by a modal dialog: '{modal.ModalTitle}'. Dismiss the dialog in Revit and retry.",
+                            details: new JObject
+                            {
+                                ["pid"] = modal.Pid,
+                                ["modal_title"] = modal.ModalTitle,
+                                ["main_window_title"] = modal.MainWindowTitle,
+                                ["window_class"] = modal.WindowClass,
+                                ["elapsed_ms"] = sw.ElapsedMilliseconds
+                            });
+                    }
+
+                    return await sendTask.ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static async Task<ModalDialogInfo?> WatchForModalDialogAsync(int pid, CancellationToken ct)
+        {
+            try
+            {
+                await Task.Delay(RevitModalWatchdog.InitialDelayMs, ct).ConfigureAwait(false);
+                int hits = 0;
+                int requiredHits = Math.Max(1, RevitModalWatchdog.RequiredConsecutiveHits);
+                int pollMs = Math.Max(50, RevitModalWatchdog.PollIntervalMs);
+
+                while (!ct.IsCancellationRequested)
+                {
+                    ModalDialogInfo? modal = RevitModalWatchdog.DetectBlockingModal(pid);
+                    if (modal != null)
+                    {
+                        hits++;
+                        if (hits >= requiredHits)
+                            return modal;
+                    }
+                    else
+                    {
+                        hits = 0;
+                    }
+
+                    await Task.Delay(pollMs, ct).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Normal completion when Revit IPC finishes before the watchdog triggers.
+            }
+            return null;
         }
 
         private static void TryAutoIngest(string toolName, ToolResponse response)
@@ -293,6 +425,34 @@ namespace Scio.Server
             string.Equals(host, "cad", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(host, "autocad", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(host, "civil3d", StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsNavisHostFilter(string? host) =>
+            string.Equals(host, "navisworks", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(host, "navis", StringComparison.OrdinalIgnoreCase);
+
+        public CadSessionBeacon? ResolveNavisTarget(out string? refusal)
+        {
+            refusal = null;
+            var sessions = CadSessionRegistry.DiscoverLiveNavisSessions();
+            if (sessions.Count == 0) return null;
+
+            if (PinnedNavisPid.HasValue)
+            {
+                var byPid = sessions.FirstOrDefault(s => s.Pid == PinnedNavisPid.Value);
+                if (byPid == null)
+                {
+                    refusal = $"Pinned Navisworks process ID {PinnedNavisPid.Value} is no longer running. Call scio_target with clear=true or host='auto'.";
+                    return null;
+                }
+                return byPid;
+            }
+
+            if (sessions.Count == 1) return sessions[0];
+
+            string names = string.Join(", ", sessions.Select(m => $"{m.DisplayHost} {m.EffectiveYear} (pid {m.Pid})"));
+            refusal = $"{sessions.Count} Navisworks sessions are running ({names}). Call scio_target with a specific pid to choose one.";
+            return null;
+        }
 
         public CadSessionBeacon? ResolveCadTarget(out string? refusal, string? explicitHostFilter = null)
         {

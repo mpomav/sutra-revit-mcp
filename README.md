@@ -81,6 +81,35 @@ claude mcp add --scope user scio-revit -- "C:\Users\<you>\AppData\Local\Programs
 
 ---
 
+## Troubleshooting
+
+### Error `0x800711C7` on Revit startup (*"An Application Control policy has blocked this file"*)
+
+```text
+System.IO.FileLoadException: Could not load file or assembly 'Scio.Revit.Ui...'
+An Application Control policy has blocked this file. (0x800711C7)
+```
+
+This is not a bug in Sutra — Windows 11 is blocking unsigned `.dll` assemblies from loading into `Revit.exe`. How to fix it:
+
+1. **Personal Windows 11 PC (*Smart App Control*):**
+   - Open **Windows Security** → **App & browser control** → **Smart App Control settings**.
+   - If it is set to **On**, switch it to **Off**.
+   - Reopen Revit (choose **Always Load** when prompted).
+   - *(Note: Windows will warn that on builds prior to Windows 11 25H2, turning Smart App Control off cannot be reversed without a clean Windows reinstall).*
+2. **Corporate / IT-managed PC (*WDAC / App Control for Business*):**
+   - If Smart App Control is managed or greyed out by your organization, ask IT to allow:
+     - `%APPDATA%\Autodesk\Revit\Addins\<year>\Scio\`
+     - `%LOCALAPPDATA%\Programs\Scio\MCP\`
+3. **Installed from the portable `.zip` (Mark of the Web / MOTW):**
+   - Run in PowerShell to unblock extracted files, then reopen Revit:
+     ```powershell
+     Get-ChildItem "$env:APPDATA\Autodesk\Revit\Addins\*\Scio" -Recurse -ErrorAction SilentlyContinue | Unblock-File
+     Get-ChildItem "$env:LOCALAPPDATA\Programs\Scio\MCP" -Recurse -ErrorAction SilentlyContinue | Unblock-File
+     ```
+
+---
+
 ## Privacy, Security & Clean-Room Provenance
 
 - **100% local execution:** your Revit models never leave your machine.

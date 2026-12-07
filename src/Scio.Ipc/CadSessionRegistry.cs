@@ -53,15 +53,25 @@ namespace Scio.Ipc
 
         [JsonIgnore]
         public string DisplayHost =>
-            string.Equals(Host, "civil3d", StringComparison.OrdinalIgnoreCase) ? "Civil 3D" : "AutoCAD";
+            string.Equals(Host, "civil3d", StringComparison.OrdinalIgnoreCase) ? "Civil 3D" :
+            string.Equals(Host, "navisworks", StringComparison.OrdinalIgnoreCase) ? "Navisworks" :
+            "AutoCAD";
 
         public bool MatchesHost(string? filter)
         {
             if (string.IsNullOrWhiteSpace(filter) ||
-                string.Equals(filter, "any", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(filter, "cad", StringComparison.OrdinalIgnoreCase))
+                string.Equals(filter, "any", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
+            }
+            if (string.Equals(filter, "cad", StringComparison.OrdinalIgnoreCase))
+            {
+                return !string.Equals(Host, "navisworks", StringComparison.OrdinalIgnoreCase);
+            }
+            if (string.Equals(filter, "navis", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(filter, "navisworks", StringComparison.OrdinalIgnoreCase))
+            {
+                return string.Equals(Host, "navisworks", StringComparison.OrdinalIgnoreCase);
             }
             return string.Equals(Host, filter, StringComparison.OrdinalIgnoreCase);
         }
@@ -87,12 +97,18 @@ namespace Scio.Ipc
             !string.IsNullOrWhiteSpace(DirectoryOverride) ? DirectoryOverride! : DiscoveryDirectory;
 
         public static List<CadSessionBeacon> DiscoverLiveCadSessions()
+            => DiscoverByPattern("cad-*.json", defaultHost: "autocad");
+
+        public static List<CadSessionBeacon> DiscoverLiveNavisSessions()
+            => DiscoverByPattern("navis-*.json", defaultHost: "navisworks");
+
+        private static List<CadSessionBeacon> DiscoverByPattern(string pattern, string defaultHost)
         {
             var live = new List<CadSessionBeacon>();
             string dir = EffectiveDirectory;
             if (!Directory.Exists(dir)) return live;
 
-            foreach (string file in Directory.GetFiles(dir, "cad-*.json"))
+            foreach (string file in Directory.GetFiles(dir, pattern))
             {
                 try
                 {
@@ -101,7 +117,7 @@ namespace Scio.Ipc
 
                     if (IsProcessAlive(beacon.Pid))
                     {
-                        if (string.IsNullOrWhiteSpace(beacon.Host)) beacon.Host = "autocad";
+                        if (string.IsNullOrWhiteSpace(beacon.Host)) beacon.Host = defaultHost;
                         live.Add(beacon);
                     }
                     else

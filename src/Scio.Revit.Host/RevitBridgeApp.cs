@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
 using Newtonsoft.Json.Linq;
 using Scio.Abstractions;
 using Scio.Ipc;
@@ -137,14 +138,40 @@ namespace Scio.Revit.Host
                     {
                         reply = ToolResponse.Refusal(work.Request.RequestId, "unknown_tool", $"Tool '{work.Request.Tool}' is not registered in Revit Host.");
                     }
-                    else if (PermissionProfile == PermissionProfile.ReadOnly && !command.Descriptor.ReadOnly)
+                    else if (PermissionProfile == PermissionProfile.ReadOnly &&
+                             !command.Descriptor.ReadOnly &&
+                             !ToolPackResolver.IsReadOnlyActionCall(work.Request.Tool, work.Request.Arguments))
                     {
                         reply = ToolResponse.Refusal(work.Request.RequestId, "write_not_authorized", $"Tool '{work.Request.Tool}' requires SafeWrite or UnsafeCode permission.");
                     }
                     else
                     {
+                        if (string.IsNullOrWhiteSpace(work.Request.TargetDocument) && work.Request.Arguments != null)
+                        {
+                            work.Request.TargetDocument =
+                                work.Request.Arguments.Value<string>("document") ??
+                                work.Request.Arguments.Value<string>("target_document");
+                        }
+
                         var ctx = new RevitContext(app, PermissionProfile, _revitYear);
-                        reply = command.Execute(ctx, work.Request);
+                        EventHandler<DialogBoxShowingEventArgs> onDialog = (_, e) => HandleModalDialog(e, ctx);
+                        app.DialogBoxShowing += onDialog;
+                        try
+                        {
+                            reply = command.Execute(ctx, work.Request);
+                        }
+                        finally
+                        {
+                            app.DialogBoxShowing -= onDialog;
+                        }
+
+                        if (ctx.SuppressedDialogs.Count > 0)
+                        {
+                            if (reply.Data is JObject dataObj && dataObj["suppressed_dialogs"] == null)
+                                dataObj["suppressed_dialogs"] = new JArray(ctx.SuppressedDialogs);
+                            if (!string.IsNullOrWhiteSpace(reply.Summary))
+                                reply.Summary = $"{reply.Summary} ({ctx.SuppressedDialogs.Count} modal dialog(s) auto-dismissed)";
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -159,6 +186,81 @@ namespace Scio.Revit.Host
         }
 
         public string GetName() => "SCIO Revit MCP v4 Dispatcher";
+
+        private static void HandleModalDialog(DialogBoxShowingEventArgs e, RevitContext ctx)
+        {
+            string dialogId = e.DialogId ?? string.Empty;
+            string message = string.Empty;
+            string kind = e.GetType().Name;
+            bool overridden = false;
+            int chosenResult = 0;
+
+            try
+            {
+                if (e is TaskDialogShowingEventArgs td)
+                {
+                    message = td.Message ?? string.Empty;
+                    int[] candidates =
+                    {
+                        (int)TaskDialogResult.Close,
+                        (int)TaskDialogResult.Ok,
+                        (int)TaskDialogResult.Cancel,
+                        (int)TaskDialogResult.No,
+                        (int)TaskDialogResult.CommandLink1
+                    };
+                    foreach (int code in candidates)
+                    {
+                        if (e.OverrideResult(code))
+                        {
+                            overridden = true;
+                            chosenResult = code;
+                            break;
+                        }
+                    }
+                }
+                else if (e is MessageBoxShowingEventArgs mb)
+                {
+                    message = mb.Message ?? string.Empty;
+                    int[] candidates = { 1, 2, 7 }; // IDOK, IDCANCEL, IDNO
+                    foreach (int code in candidates)
+                    {
+                        if (e.OverrideResult(code))
+                        {
+                            overridden = true;
+                            chosenResult = code;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    int[] candidates = { 1, 2 };
+                    foreach (int code in candidates)
+                    {
+                        if (e.OverrideResult(code))
+                        {
+                            overridden = true;
+                            chosenResult = code;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Never throw from a Revit DialogBoxShowing handler.
+            }
+
+            ctx.SuppressedDialogs.Add(new JObject
+            {
+                ["dialog_id"] = dialogId,
+                ["kind"] = kind,
+                ["message"] = message,
+                ["overridden"] = overridden,
+                ["override_result"] = chosenResult,
+                ["timestamp_utc"] = DateTime.UtcNow.ToString("O")
+            });
+        }
 
         [ScioTool("scio_health", "core", "Check SCIO Revit MCP v4 bridge health, active document, loaded modules, and contract hash.", ReadOnly = true)]
         private sealed class HealthCommand : IRevitCommand
@@ -225,7 +327,7 @@ namespace Scio.Revit.Host
                 return plus > 0 ? info.InformationalVersion.Substring(0, plus) : info.InformationalVersion;
             }
             var v = asm.GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.3.0";
+            return v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.5.0";
         }
 
         private ScioPipeServer? _pipeServer;

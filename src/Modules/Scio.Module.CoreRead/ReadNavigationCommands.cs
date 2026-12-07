@@ -628,11 +628,11 @@ namespace Scio.Module.CoreRead
         [ScioParam("output_path", "Optional absolute PNG file path (defaults to temp folder).")]
         public string OutputPath { get; set; } = string.Empty;
 
-        [ScioParam("pixel_size", "Image width/height in pixels (default 1600, range 400..4096).")]
-        public int PixelSize { get; set; } = 1600;
+        [ScioParam("pixel_size", "Image width/height in pixels (default 1200, range 400..4096).")]
+        public int PixelSize { get; set; } = 1200;
 
-        [ScioParam("inline_image", "Optional: when true, also returns the captured PNG inline to the AI chat as an MCP image content block for visual QA (default false to save tokens).")]
-        public bool InlineImage { get; set; } = false;
+        [ScioParam("inline_image", "When true (default), returns the captured PNG inline to the AI chat as an MCP image content block for visual QA. Set false to save only to disk.")]
+        public bool InlineImage { get; set; } = true;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CaptureViewCommand));
 
@@ -647,7 +647,7 @@ namespace Scio.Module.CoreRead
             if (view == null)
                 return ToolResponse.Refusal(request.RequestId, "view_not_found", "No valid view available to capture.");
 
-            int pixels = Math.Max(400, Math.Min(4096, request.Arguments.Value<int?>("pixel_size") ?? 1600));
+            int pixels = Math.Max(400, Math.Min(4096, request.Arguments.Value<int?>("pixel_size") ?? 1200));
             string outPath = request.Arguments.Value<string>("output_path") ?? string.Empty;
             if (string.IsNullOrWhiteSpace(outPath))
             {
@@ -679,7 +679,10 @@ namespace Scio.Module.CoreRead
                 .OrderByDescending(File.GetLastWriteTimeUtc)
                 .FirstOrDefault();
 
-            bool inlineImage = request.Arguments.Value<bool?>("inline_image") ?? false;
+            bool inlineImage = request.Arguments.Value<bool?>("inline_image") ?? true;
+            string summary = inlineImage
+                ? $"Captured view '{view.Name}' to '{written ?? outPath}'."
+                : $"Captured view '{view.Name}' to '{written ?? outPath}'. Pass inline_image=true to return the image inline to chat.";
             return ToolResponse.Success(request.RequestId, new JObject
             {
                 ["view_id"] = IdCompat.ToInt64(view.Id),
@@ -687,7 +690,7 @@ namespace Scio.Module.CoreRead
                 ["image_path"] = written ?? outPath,
                 ["pixel_size"] = pixels,
                 ["inline_image"] = inlineImage
-            }, $"Captured view '{view.Name}' to '{written ?? outPath}'.");
+            }, summary);
         }
     }
 

@@ -75,11 +75,23 @@ namespace Scio.Module.IsoInterop
         }
     }
 
-    [ScioTool("scio_information_container", "iso19650", "Generate ISO 19650 container ID (Project-Originator-Volume-Level-Type-Role-Number), seal a file with SHA-256, or promote between WIP/Shared/Published/Archived.", ReadOnly = false, OpenWorld = true)]
+    [ScioTool("scio_information_container", "iso19650", "Generate configurable container ID (ISO 19650 7-field by default, 10-field infra_10, or custom N-field schema), seal a file with SHA-256, or promote between WIP/Shared/Published/Archived.", ReadOnly = false, OpenWorld = true)]
     public sealed class InformationContainerCommand : IRevitCommand
     {
         [ScioParam("action", "Operation: name, seal, or promote.", Required = true, EnumValues = new[] { "name", "seal", "promote" })]
         public string Action { get; set; } = "name";
+
+        [ScioParam("schema", "Optional naming schema ID (default 'iso19650'; built-ins: iso19650, iso19650_ext, infra_10, or any user-saved schema).")]
+        public string Schema { get; set; } = "iso19650";
+
+        [ScioParam("fields", "Optional inline field definitions overriding the schema (array of field names or { name, pattern, default_value, ... }).")]
+        public JArray? Fields { get; set; }
+
+        [ScioParam("values", "Optional key-value map of field values for configurable N-field schemas.")]
+        public JObject? Values { get; set; }
+
+        [ScioParam("separator", "Optional field separator (defaults to schema separator, usually '-').")]
+        public string Separator { get; set; } = string.Empty;
 
         [ScioParam("project", "ISO 19650 Project code.")]
         public string Project { get; set; } = "PRJ";
@@ -116,17 +128,56 @@ namespace Scio.Module.IsoInterop
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
             string action = (request.Arguments.Value<string>("action") ?? "name").Trim().ToLowerInvariant();
-            string containerId = string.Join("-",
-                request.Arguments.Value<string>("project") ?? "PRJ",
-                request.Arguments.Value<string>("originator") ?? "SCIO",
-                request.Arguments.Value<string>("volume") ?? "ZZ",
-                request.Arguments.Value<string>("level") ?? "ZZ",
-                request.Arguments.Value<string>("type") ?? "M3",
-                request.Arguments.Value<string>("role") ?? "A",
-                request.Arguments.Value<string>("number") ?? "0001").ToUpperInvariant();
+            bool customSchemaRequested =
+                !string.IsNullOrWhiteSpace(request.Arguments.Value<string>("schema")) ||
+                request.Arguments["fields"] is JArray ||
+                request.Arguments["values"] is JObject ||
+                !string.IsNullOrWhiteSpace(request.Arguments.Value<string>("separator"));
+
+            string containerId;
+            JObject? namingMeta = null;
+
+            if (customSchemaRequested)
+            {
+                NamingSchema schema = NamingSchemaEngine.ResolveSchema(request.Arguments);
+                var mergedValues = new JObject();
+                if (request.Arguments["values"] is JObject valObj)
+                {
+                    foreach (var p in valObj.Properties()) mergedValues[p.Name] = p.Value;
+                }
+                foreach (var f in schema.Fields)
+                {
+                    if (mergedValues[f.Name] == null && request.Arguments[f.Name] != null)
+                        mergedValues[f.Name] = request.Arguments[f.Name];
+                }
+                namingMeta = NamingSchemaEngine.Generate(schema, mergedValues, request.Arguments["ordered_values"] as JArray);
+                containerId = namingMeta.Value<string>("code") ?? string.Empty;
+            }
+            else
+            {
+                containerId = string.Join("-",
+                    request.Arguments.Value<string>("project") ?? "PRJ",
+                    request.Arguments.Value<string>("originator") ?? "SCIO",
+                    request.Arguments.Value<string>("volume") ?? "ZZ",
+                    request.Arguments.Value<string>("level") ?? "ZZ",
+                    request.Arguments.Value<string>("type") ?? "M3",
+                    request.Arguments.Value<string>("role") ?? "A",
+                    request.Arguments.Value<string>("number") ?? "0001").ToUpperInvariant();
+            }
 
             if (action == "name")
-                return ToolResponse.Success(request.RequestId, new JObject { ["container_id"] = containerId }, $"Container ID: {containerId}");
+            {
+                var data = new JObject { ["container_id"] = containerId };
+                if (namingMeta != null)
+                {
+                    data["schema_id"] = namingMeta["schema_id"];
+                    data["field_count"] = namingMeta["field_count"];
+                    data["valid"] = namingMeta["valid"];
+                    data["fields"] = namingMeta["fields"];
+                    data["violations"] = namingMeta["violations"];
+                }
+                return ToolResponse.Success(request.RequestId, data, $"Container ID: {containerId}");
+            }
 
             string path = request.Arguments.Value<string>("file_path") ?? string.Empty;
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -166,11 +217,17 @@ namespace Scio.Module.IsoInterop
         }
     }
 
-    [ScioTool("scio_cde_status", "iso19650", "Audit a local CDE directory tree across WIP, Shared, Published, and Archived folders and check ISO 19650 filename compliance.", ReadOnly = true)]
+    [ScioTool("scio_cde_status", "iso19650", "Audit a local CDE directory tree across WIP, Shared, Published, and Archived folders and check filename compliance against ISO 19650 (7-field) or any configurable naming schema.", ReadOnly = true)]
     public sealed class CdeStatusCommand : IRevitCommand
     {
         [ScioParam("cde_root", "Root folder path of the local CDE.", Required = true)]
         public string CdeRoot { get; set; } = string.Empty;
+
+        [ScioParam("schema", "Optional naming schema ID (default 'iso19650'; supports 'infra_10', 'iso19650_ext', or user-saved schemas).")]
+        public string Schema { get; set; } = string.Empty;
+
+        [ScioParam("pattern", "Optional explicit regex pattern overriding the schema.")]
+        public string Pattern { get; set; } = string.Empty;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CdeStatusCommand));
 
@@ -181,6 +238,12 @@ namespace Scio.Module.IsoInterop
             string root = request.Arguments.Value<string>("cde_root") ?? string.Empty;
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
                 return ToolResponse.Refusal(request.RequestId, "dir_not_found", $"CDE folder not found: '{root}'.");
+
+            string? explicitPat = request.Arguments.Value<string>("pattern");
+            bool useCustomSchema = string.IsNullOrWhiteSpace(explicitPat) &&
+                (!string.IsNullOrWhiteSpace(request.Arguments.Value<string>("schema")) || request.Arguments["fields"] is JArray);
+            NamingSchema? activeSchema = useCustomSchema ? NamingSchemaEngine.ResolveSchema(request.Arguments) : null;
+            Regex rx = !string.IsNullOrWhiteSpace(explicitPat) ? new Regex(explicitPat!, RegexOptions.Compiled) : IsoNameRx;
 
             string[] states = { "WIP", "Shared", "Published", "Archived" };
             var stateSummary = new JObject();
@@ -196,8 +259,17 @@ namespace Scio.Module.IsoInterop
                 stateSummary[st] = files.Count;
                 foreach (var f in files)
                 {
-                    string stem = Path.GetFileNameWithoutExtension(f);
-                    if (!IsoNameRx.IsMatch(stem))
+                    bool ok;
+                    if (activeSchema != null)
+                    {
+                        ok = NamingSchemaEngine.ParseAndValidate(activeSchema, Path.GetFileName(f)).Value<bool>("valid");
+                    }
+                    else
+                    {
+                        string stem = Path.GetFileNameWithoutExtension(f);
+                        ok = rx.IsMatch(stem);
+                    }
+                    if (!ok)
                     {
                         nonCompliant++;
                         if (badNames.Count < 50) badNames.Add(Path.GetFileName(f));
@@ -208,6 +280,7 @@ namespace Scio.Module.IsoInterop
             return ToolResponse.Success(request.RequestId, new JObject
             {
                 ["cde_root"] = root,
+                ["schema_id"] = activeSchema?.Id ?? (string.IsNullOrWhiteSpace(explicitPat) ? "iso19650" : "_pattern"),
                 ["counts_by_state"] = stateSummary,
                 ["non_compliant_names"] = nonCompliant,
                 ["sample_non_compliant"] = badNames
@@ -582,18 +655,36 @@ namespace Scio.Module.IsoInterop
         }
     }
 
-    [ScioTool("scio_check_iso_naming", "iso19650", "Validate active document title and sheet numbers against ISO 19650 naming regex.", ReadOnly = true)]
+    [ScioTool("scio_check_iso_naming", "iso19650", "Validate active document title against ISO 19650 (7-field), infra_10 (10-field), or any configurable N-field naming schema or regex.", ReadOnly = true)]
     public sealed class CheckIsoNamingCommand : IRevitCommand
     {
         [ScioParam("pattern", "Optional regex pattern for document title (defaults to ISO 19650 7-field code).")]
         public string Pattern { get; set; } = string.Empty;
+
+        [ScioParam("schema", "Optional naming schema ID (e.g. 'iso19650', 'infra_10', 'iso19650_ext', or user-saved schema).")]
+        public string Schema { get; set; } = string.Empty;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CheckIsoNamingCommand));
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
-            string pat = request.Arguments.Value<string>("pattern") ?? @"^[A-Z0-9]{2,12}-[A-Z0-9]{2,8}-[A-Z0-9]{2,4}-[A-Z0-9]{2,4}-[A-Z0-9]{2,4}-[A-Z0-9]{1,4}-\d{4,6}";
+            string? explicitPat = request.Arguments.Value<string>("pattern");
+            bool useSchema = string.IsNullOrWhiteSpace(explicitPat) &&
+                (!string.IsNullOrWhiteSpace(request.Arguments.Value<string>("schema")) || request.Arguments["fields"] is JArray);
+
+            if (useSchema)
+            {
+                NamingSchema schema = NamingSchemaEngine.ResolveSchema(request.Arguments);
+                JObject parsed = NamingSchemaEngine.ParseAndValidate(schema, doc.Title ?? string.Empty);
+                bool ok = parsed.Value<bool>("valid");
+                parsed["document_title"] = doc.Title;
+                parsed["compliant"] = ok;
+                return ToolResponse.Success(request.RequestId, parsed,
+                    $"Naming check ({schema.Id}) for '{doc.Title}': {(ok ? "COMPLIANT" : "NON-COMPLIANT")}.");
+            }
+
+            string pat = explicitPat ?? @"^[A-Z0-9]{2,12}-[A-Z0-9]{2,8}-[A-Z0-9]{2,4}-[A-Z0-9]{2,4}-[A-Z0-9]{2,4}-[A-Z0-9]{1,4}-\d{4,6}";
             var rx = new Regex(pat, RegexOptions.IgnoreCase);
             bool docOk = rx.IsMatch(doc.Title ?? string.Empty);
 

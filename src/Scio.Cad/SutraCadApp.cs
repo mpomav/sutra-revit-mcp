@@ -47,6 +47,8 @@ namespace Scio.Cad
             dispatcher.Register("cad_write", CadWriteCommand.Execute);
             dispatcher.Register("c3d_write", Civil3DWriteCommand.Execute);
             dispatcher.Register("c3d_export", Civil3DExportCommand.Execute);
+            dispatcher.Register("c3d_property_sets", Civil3DPropertySetsCommand.Execute);
+            dispatcher.Register("c3d_station_offset", Civil3DStationOffsetCommand.Execute);
             dispatcher.Register("cad_cleanup", CadCleanupCommand.Execute);
             dispatcher.Register("cad_point_cloud", CadPointCloudCommand.Execute);
             dispatcher.Register("cad_draft", CadDraftCommand.Execute);

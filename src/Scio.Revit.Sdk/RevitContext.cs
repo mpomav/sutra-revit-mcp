@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Newtonsoft.Json.Linq;
 using Scio.Abstractions;
 
 namespace Scio.Revit.Sdk
@@ -50,6 +53,7 @@ namespace Scio.Revit.Sdk
         public Document? ActiveDocument => ActiveUiDocument?.Document;
         public PermissionProfile PermissionProfile { get; }
         public int RevitYear { get; }
+        public List<JObject> SuppressedDialogs { get; } = new List<JObject>();
 
         public RevitContext(UIApplication uiApp, PermissionProfile profile, int revitYear)
         {
@@ -60,23 +64,69 @@ namespace Scio.Revit.Sdk
 
         public Document RequireActiveDocument(string? expectedTitleOrPath = null)
         {
-            Document? doc = ActiveDocument;
-            if (doc == null)
-                throw new InvalidOperationException("No active Revit document is currently open.");
+            Document? activeDoc = ActiveDocument;
 
-            if (!string.IsNullOrWhiteSpace(expectedTitleOrPath))
+            if (string.IsNullOrWhiteSpace(expectedTitleOrPath))
             {
-                bool titleMatch = string.Equals(doc.Title, expectedTitleOrPath, StringComparison.OrdinalIgnoreCase);
-                bool pathMatch = !string.IsNullOrWhiteSpace(doc.PathName) &&
-                                 string.Equals(doc.PathName, expectedTitleOrPath, StringComparison.OrdinalIgnoreCase);
-                if (!titleMatch && !pathMatch)
+                if (activeDoc == null)
+                    throw new InvalidOperationException("No active Revit document is currently open.");
+                return activeDoc;
+            }
+
+            string query = expectedTitleOrPath!.Trim();
+            if (activeDoc != null && MatchesDocument(activeDoc, query))
+                return activeDoc;
+
+            // Search all open documents (including background documents opened with activate:false).
+            Document? linkedFallback = null;
+            var openTitles = new List<string>();
+            var docs = UiApplication.Application?.Documents;
+            if (docs != null)
+            {
+                foreach (Document d in docs)
                 {
-                    throw new InvalidOperationException(
-                        $"Active document mismatch: expected '{expectedTitleOrPath}', but active document is '{doc.Title}'.");
+                    if (d == null) continue;
+                    if (!d.IsLinked)
+                    {
+                        openTitles.Add(d.Title);
+                        if (MatchesDocument(d, query))
+                            return d;
+                    }
+                    else if (linkedFallback == null && MatchesDocument(d, query))
+                    {
+                        linkedFallback = d;
+                    }
                 }
             }
 
-            return doc;
+            if (linkedFallback != null)
+                return linkedFallback;
+
+            string available = openTitles.Count > 0 ? string.Join(", ", openTitles) : "(none)";
+            throw new InvalidOperationException(
+                $"Document '{query}' is not open in this Revit session. Open documents: {available}.");
+        }
+
+        private static bool MatchesDocument(Document doc, string query)
+        {
+            if (string.Equals(doc.Title, query, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (!string.IsNullOrWhiteSpace(doc.PathName))
+            {
+                if (string.Equals(doc.PathName, query, StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                string fileName = Path.GetFileName(doc.PathName);
+                if (string.Equals(fileName, query, StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                string fileStem = Path.GetFileNameWithoutExtension(doc.PathName);
+                if (string.Equals(fileStem, query, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
         }
     }
 

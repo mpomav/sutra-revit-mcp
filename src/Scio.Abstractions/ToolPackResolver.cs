@@ -1,14 +1,98 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 
 namespace Scio.Abstractions
 {
     /// <summary>
-    /// Resolves active tool packs and their transitive dependencies.
+    /// Resolves active tool packs, their transitive dependencies, and argument-aware read-only eligibility.
     /// </summary>
     public static class ToolPackResolver
     {
+        private static readonly Dictionary<string, HashSet<string>> MixedToolReadOnlyActions =
+            new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["scio_manage_links"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "status", "inspect" },
+                ["scio_manage_images"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
+                ["scio_purge_unused"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
+                ["scio_document_session"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "status" },
+                ["scio_manage_tags"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "audit", "list" },
+                ["scio_manage_scope_boxes"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_revision_clouds"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_view_crop"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "read", "get", "inspect" },
+                ["scio_toposolid_ops"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
+                ["scio_family_apply"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect", "list" },
+                ["scio_manage_curtain"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
+                ["scio_slab_shape"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
+                ["scio_manage_assemblies_parts"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_manage_groups"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_manage_worksets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_manage_phases"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_manage_revisions"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_manage_materials"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
+                ["scio_manage_styles"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_manage_units"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect", "list" },
+                ["scio_manage_system_types"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
+                ["scio_rebar_cover"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_cad_point_cloud"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
+                ["scio_cad_draft"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_blocks" },
+                ["scio_cad_criteria"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_packs", "query", "get_assembly", "validate_values", "get_export_prompt" },
+                ["scio_selection_exchange"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "read", "get" },
+                ["scio_navis_viewpoints"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_navis_selection_sets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" }
+            };
+
+        /// <summary>
+        /// Mixed read/write tools whose default action/operation when omitted is strictly read-only.
+        /// </summary>
+        private static readonly HashSet<string> DefaultReadOnlyActionTools =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "scio_document_session",
+                "scio_navis_viewpoints",
+                "scio_navis_selection_sets"
+            };
+
+        /// <summary>
+        /// Returns true when a call to a mixed read/write tool is strictly read-only based on its arguments.
+        /// </summary>
+        public static bool IsReadOnlyActionCall(string? toolName, JObject? callArgs)
+        {
+            if (string.IsNullOrWhiteSpace(toolName))
+                return false;
+
+            if (string.Equals(toolName, "scio_navis_search", StringComparison.OrdinalIgnoreCase))
+            {
+                // scio_navis_search only mutates the viewport selection when select_matches is explicitly true.
+                return callArgs?.Value<bool?>("select_matches") != true;
+            }
+
+            if (!MixedToolReadOnlyActions.TryGetValue(toolName!, out var allowed))
+                return false;
+
+            string action = (callArgs?.Value<string>("action") ?? callArgs?.Value<string>("operation") ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(action))
+                return DefaultReadOnlyActionTools.Contains(toolName!);
+
+            return allowed.Contains(action);
+        }
+
+        public static bool IsCallPermitted(ToolDescriptor tool, JObject? callArgs, HashSet<string> activePacks, PermissionProfile profile)
+        {
+            if (tool == null) return false;
+            if (!activePacks.Contains(tool.Pack)) return false;
+
+            if (profile == PermissionProfile.ReadOnly && !tool.ReadOnly && !IsReadOnlyActionCall(tool.Name, callArgs))
+                return false;
+
+            if (profile != PermissionProfile.UnsafeCode &&
+                string.Equals(tool.Pack, "unsafe_code", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return true;
+        }
+
         public static readonly IReadOnlyDictionary<string, string[]> Dependencies =
             new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
             {
@@ -34,6 +118,7 @@ namespace Scio.Abstractions
                 ["powerbi"] = new[] { "interoperability" },
                 ["cad"] = new[] { "read" },
                 ["cad_ifc"] = new[] { "read" },
+                ["navisworks"] = new[] { "read" },
                 ["legacy_recipes"] = new[] { "read" }
             };
 

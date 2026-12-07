@@ -81,6 +81,35 @@ claude mcp add --scope user scio-revit -- "C:\Users\<tu_usuario>\AppData\Local\P
 
 ---
 
+## Solución de problemas (Troubleshooting)
+
+### Error `0x800711C7` al abrir Revit (*«Una directiva de Control de aplicaciones bloqueó este archivo»*)
+
+```text
+System.IO.FileLoadException: Could not load file or assembly 'Scio.Revit.Ui...'
+Una directiva de Control de aplicaciones bloqueó este archivo. (0x800711C7)
+```
+
+Este aviso no es un error de Sutra, sino un bloqueo de Windows 11 contra archivos `.dll` sin firma digital Authenticode. Cómo resolverlo según el tipo de equipo:
+
+1. **PC personal con Windows 11 (*Control inteligente de aplicaciones / Smart App Control*):**
+   - Abre **Seguridad de Windows** → **Control de aplicaciones y explorador** → **Configuración de Control inteligente de aplicaciones**.
+   - Si está en **Activado**, cámbialo a **Desactivado**.
+   - Vuelve a abrir Revit (elige **Cargar siempre** si aparece el aviso de complemento).
+   - *(Nota: Windows advertirá que en compilaciones anteriores a Windows 11 25H2 no se puede volver a activar sin reinstalar el sistema).*
+2. **PC corporativa administrada por TI (*WDAC / App Control for Business*):**
+   - Si la opción anterior está bloqueada por políticas de la empresa, solicita a TI una exclusión para:
+     - `%APPDATA%\Autodesk\Revit\Addins\<año>\Scio\`
+     - `%LOCALAPPDATA%\Programs\Scio\MCP\`
+3. **Instalación desde el `.zip` portable (bloqueo de descarga de Internet / MOTW):**
+   - Ejecuta en PowerShell para desbloquear los archivos extraídos y vuelve a abrir Revit:
+     ```powershell
+     Get-ChildItem "$env:APPDATA\Autodesk\Revit\Addins\*\Scio" -Recurse -ErrorAction SilentlyContinue | Unblock-File
+     Get-ChildItem "$env:LOCALAPPDATA\Programs\Scio\MCP" -Recurse -ErrorAction SilentlyContinue | Unblock-File
+     ```
+
+---
+
 ## Privacidad, seguridad y procedencia Clean-Room
 
 - **100 % local:** tus modelos de Revit nunca salen de tu máquina.

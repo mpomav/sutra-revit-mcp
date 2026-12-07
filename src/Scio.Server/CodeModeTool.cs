@@ -61,7 +61,8 @@ namespace Scio.Server
 ""max_tool_calls"":{""type"":""integer"",""minimum"":1,""maximum"":100,""default"":25,""description"":""Maximum SCIO tool calls allowed in this script run.""},
 ""max_steps"":{""type"":""integer"",""minimum"":100,""maximum"":200000,""default"":50000,""description"":""Maximum AST evaluation steps.""},
 ""timeout_ms"":{""type"":""integer"",""minimum"":100,""maximum"":120000,""default"":30000,""description"":""Wall-clock timeout in milliseconds.""},
-""max_output_bytes"":{""type"":""integer"",""minimum"":512,""maximum"":131072,""default"":32768,""description"":""Maximum UTF-8 byte size for `result`.""}
+""max_output_bytes"":{""type"":""integer"",""minimum"":512,""maximum"":131072,""default"":32768,""description"":""Maximum UTF-8 byte size for `result`.""},
+""trace_mode"":{""type"":""string"",""enum"":[""full"",""errors"",""none""],""default"":""full"",""description"":""Controls per-step trace verbosity on success: 'full' (default), 'errors' (only failed/blocked steps), or 'none' (omit trace array to save tokens on batch runs).""}
 },""required"":[""code""],""additionalProperties"":false}")
         };
 
@@ -103,10 +104,13 @@ namespace Scio.Server
             int maxSteps = Clamp(args.Value<int?>("max_steps") ?? DefaultMaxSteps, 100, HardMaxSteps);
             int timeoutMs = Clamp(args.Value<int?>("timeout_ms") ?? DefaultTimeoutMs, 100, HardTimeoutMs);
             int maxOutputBytes = Clamp(args.Value<int?>("max_output_bytes") ?? DefaultMaxOutputBytes, 512, HardMaxOutputBytes);
+            string traceMode = (args.Value<string>("trace_mode") ?? "full").Trim().ToLowerInvariant();
+            if (traceMode != "full" && traceMode != "errors" && traceMode != "none") traceMode = "full";
 
             var trace = new JArray();
             var partialResults = new JArray();
             int callCount = 0;
+            bool capturedViewSucceeded = false;
             var sw = Stopwatch.StartNew();
 
             void RecordPartialResult(int step, string tool, bool ok, JToken data)
@@ -188,10 +192,12 @@ namespace Scio.Server
 
                 callCount++;
                 var callSw = Stopwatch.StartNew();
+                var innerArgs = callArgs ?? new JObject();
                 var innerReq = new ToolRequest
                 {
                     Tool = toolName,
-                    Arguments = callArgs ?? new JObject()
+                    Arguments = innerArgs,
+                    TargetDocument = innerArgs.Value<string>("document") ?? innerArgs.Value<string>("target_document")
                 };
 
                 ToolResponse reply;
@@ -218,6 +224,9 @@ namespace Scio.Server
                     string errMsg = reply.Error?.Message ?? reply.Summary ?? "Unknown tool error.";
                     throw new CodeModeException("tool_error", $"Tool '{toolName}' failed: {errMsg}");
                 }
+
+                if (reply.Ok && string.Equals(toolName, "scio_capture_view", StringComparison.Ordinal))
+                    capturedViewSucceeded = true;
 
                 RecordPartialResult(callCount, toolName, true, reply.Data);
                 return CodeModeEngine.FromJToken(reply.Data ?? JValue.CreateNull());
@@ -308,21 +317,33 @@ namespace Scio.Server
                     };
                 }
 
+                var statsObj = new JObject
+                {
+                    ["tool_calls"] = callCount,
+                    ["ast_steps"] = run.StepsExecuted,
+                    ["elapsed_ms"] = sw.ElapsedMilliseconds,
+                    ["read_only"] = readOnly,
+                    ["output_bytes"] = outputBytes,
+                    ["output_truncated"] = truncated,
+                    ["trace_mode"] = traceMode
+                };
+                if (capturedViewSucceeded) statsObj["captured_view"] = true;
+
                 var payload = new JObject
                 {
                     ["ok"] = true,
                     ["result"] = finalResult,
-                    ["trace"] = trace,
-                    ["stats"] = new JObject
-                    {
-                        ["tool_calls"] = callCount,
-                        ["ast_steps"] = run.StepsExecuted,
-                        ["elapsed_ms"] = sw.ElapsedMilliseconds,
-                        ["read_only"] = readOnly,
-                        ["output_bytes"] = outputBytes,
-                        ["output_truncated"] = truncated
-                    }
+                    ["stats"] = statsObj
                 };
+                if (traceMode == "full")
+                {
+                    payload["trace"] = trace;
+                }
+                else if (traceMode == "errors")
+                {
+                    var errTrace = new JArray(trace.Where(t => t is JObject o && o.Value<bool?>("ok") != true));
+                    payload["trace"] = errTrace;
+                }
                 if (run.Logs.Count > 0) payload["logs"] = new JArray(run.Logs);
                 return payload;
             }
@@ -341,46 +362,8 @@ namespace Scio.Server
             }
         }
 
-        private static readonly Dictionary<string, HashSet<string>> MixedToolReadOnlyActions =
-            new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["scio_manage_links"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "status", "inspect" },
-                ["scio_manage_images"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
-                ["scio_purge_unused"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
-                ["scio_document_session"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "status" },
-                ["scio_manage_tags"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "audit", "list" },
-                ["scio_manage_scope_boxes"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_revision_clouds"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_view_crop"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "read", "get", "inspect" },
-                ["scio_toposolid_ops"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
-                ["scio_family_apply"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect", "list" },
-                ["scio_manage_curtain"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
-                ["scio_slab_shape"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
-                ["scio_manage_assemblies_parts"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_manage_groups"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_manage_worksets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_manage_phases"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_manage_revisions"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_manage_materials"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
-                ["scio_manage_styles"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_manage_units"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect", "list" },
-                ["scio_manage_system_types"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
-                ["scio_rebar_cover"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_cad_point_cloud"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
-                ["scio_cad_draft"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_blocks" },
-                ["scio_cad_criteria"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_packs", "query", "get_assembly", "validate_values", "get_export_prompt" },
-                ["scio_selection_exchange"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "read", "get" }
-            };
-
         internal static bool IsReadOnlyActionCall(string toolName, JObject callArgs)
-        {
-            if (string.IsNullOrWhiteSpace(toolName) || !MixedToolReadOnlyActions.TryGetValue(toolName, out var allowed))
-                return false;
-            string action = (callArgs?.Value<string>("action") ?? callArgs?.Value<string>("operation") ?? string.Empty).Trim();
-            if (string.IsNullOrEmpty(action))
-                return false;
-            return allowed.Contains(action);
-        }
+            => ToolPackResolver.IsReadOnlyActionCall(toolName, callArgs);
 
         private static string ResolveToolName(ServerToolRegistry registry, string raw)
         {

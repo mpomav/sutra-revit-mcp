@@ -74,9 +74,10 @@ namespace Scio.Revit.Ui
 
             var emblem = new Image
             {
-                Source = RibbonIconRenderer.Render(RibbonIconKind.About, 48),
+                Source = RibbonIconRenderer.Render(RibbonIconKind.About, 96),
                 Width = 48,
                 Height = 48,
+                Stretch = Stretch.Uniform,
                 Margin = new Thickness(0, 0, 16, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };

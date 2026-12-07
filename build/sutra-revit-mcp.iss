@@ -7,10 +7,10 @@
 #define AppPublisher   "SCIO DC"
 #define AppUrl         "https://github.com/mpomav/sutra-revit-mcp"
 #ifndef AppVersion
-  #define AppVersion "1.4.0"
+  #define AppVersion "1.5.0"
 #endif
 #ifndef StageDir
-  #define StageDir "..\dist\sutra-1.4.0"
+  #define StageDir "..\dist\sutra-1.5.0"
 #endif
 
 [Setup]

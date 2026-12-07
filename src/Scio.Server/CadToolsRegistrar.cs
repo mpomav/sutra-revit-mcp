@@ -185,12 +185,12 @@ namespace Scio.Server
                 Pack = "cad",
                 ReadOnly = true,
                 OpenWorld = true,
-                Description = "Generate and export Civil 3D engineering data (cogo_csv, surfaces_csv, alignments_csv, pipe_network_csv, surface_grid_csv, landxml) into %USERPROFILE%\\.scio\\salidas\\ with automatic SQLite ingestion for scio_query_local.",
+                Description = "Generate and export Civil 3D engineering data (cogo_csv, surfaces_csv, alignments_csv, profiles_csv, corridors_csv, pipe_network_csv, surface_grid_csv, landxml) into %USERPROFILE%\\.scio\\salidas\\ with automatic SQLite ingestion for scio_query_local.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""required"": [""operation""],
   ""properties"": {
-    ""operation"": { ""type"": ""string"", ""enum"": [""cogo_csv"", ""surfaces_csv"", ""alignments_csv"", ""pipe_network_csv"", ""surface_grid_csv"", ""landxml""] },
+    ""operation"": { ""type"": ""string"", ""enum"": [""cogo_csv"", ""surfaces_csv"", ""alignments_csv"", ""profiles_csv"", ""corridors_csv"", ""pipe_network_csv"", ""surface_grid_csv"", ""landxml""] },
     ""name_filter"": { ""type"": ""string"" },
     ""surface_name"": { ""type"": ""string"" },
     ""station_interval"": { ""type"": ""number"", ""minimum"": 0.5, ""maximum"": 1000, ""default"": 20 },
@@ -824,6 +824,99 @@ namespace Scio.Server
     ""criteria_ref"": { ""type"": ""object"" },
     ""dry_run"": { ""type"": ""boolean"", ""default"": true },
     ""confirmation_token"": { ""type"": ""string"" }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_c3d_property_sets",
+                RemoteCommand = "c3d_property_sets",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Description = "Read and write Civil 3D / AEC Property Sets (AecPropDataMgd): list_definitions, read (by handles or layer_filter), create_definition, attach, write (single or batch with auto_attach & type coercion), and detach. Write operations default to dry_run=true with confirmation_token, Transaction commit, and post-commit re-read.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""target_document"": { ""type"": ""string"" },
+    ""operation"": { ""type"": ""string"", ""enum"": [""list_definitions"", ""read"", ""create_definition"", ""attach"", ""write"", ""detach""], ""default"": ""list_definitions"" },
+    ""property_set_name"": { ""type"": ""string"" },
+    ""name_filter"": { ""type"": ""string"" },
+    ""layer_filter"": { ""type"": ""string"" },
+    ""description"": { ""type"": ""string"" },
+    ""applies_to_all"": { ""type"": ""boolean"", ""default"": true },
+    ""applies_to"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""properties"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""name""],
+        ""properties"": {
+          ""name"": { ""type"": ""string"" },
+          ""data_type"": { ""type"": ""string"", ""enum"": [""text"", ""integer"", ""real"", ""boolean""], ""default"": ""text"" },
+          ""default_value"": {},
+          ""description"": { ""type"": ""string"" }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""values"": { ""type"": ""object"" },
+    ""batch"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""handle"", ""values""],
+        ""properties"": {
+          ""handle"": { ""type"": ""string"" },
+          ""property_set_name"": { ""type"": ""string"" },
+          ""values"": { ""type"": ""object"" }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""auto_attach"": { ""type"": ""boolean"", ""default"": true },
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 1000, ""default"": 200 },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true },
+    ""confirmation_token"": { ""type"": ""string"" }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_c3d_station_offset",
+                RemoteCommand = "c3d_station_offset",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = true,
+                Description = "Civil 3D Alignment station & offset calculator (progresiva y desfase): point_to_station (from coordinates or entity handles to station, PK format, signed offset, L/R/CL side, projected point, bearing), station_to_point (from numeric or PK stations + offset to Easting/Northing), and sample_stations.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""operation"": { ""type"": ""string"", ""enum"": [""point_to_station"", ""station_to_point"", ""sample_stations""], ""default"": ""point_to_station"" },
+    ""alignment_name"": { ""type"": ""string"" },
+    ""alignment_handle"": { ""type"": ""string"" },
+    ""points"": {
+      ""type"": ""array"",
+      ""items"": {}
+    },
+    ""handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""stations"": {
+      ""type"": ""array"",
+      ""items"": {}
+    },
+    ""start_station"": {},
+    ""end_station"": {},
+    ""interval"": { ""type"": ""number"", ""minimum"": 0.1, ""maximum"": 10000, ""default"": 20 },
+    ""offsets"": { ""type"": ""array"", ""items"": { ""type"": ""number"" } },
+    ""station_precision"": { ""type"": ""integer"", ""minimum"": 0, ""maximum"": 6, ""default"": 3 },
+    ""centerline_tolerance"": { ""type"": ""number"", ""minimum"": 0, ""default"": 0.005 },
+    ""tolerance"": { ""type"": ""number"", ""minimum"": 0, ""default"": 0.001 },
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 2000, ""default"": 500 }
   },
   ""additionalProperties"": false
 }")

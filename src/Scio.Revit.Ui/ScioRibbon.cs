@@ -13,7 +13,7 @@ namespace Scio.Revit.Ui
 {
     public sealed class ScioBridgeStatusSnapshot
     {
-        public string Version { get; set; } = "1.3.0";
+        public string Version { get; set; } = "1.5.0";
         public int RevitYear { get; set; }
         public string PipeName { get; set; } = string.Empty;
         public string ContractHash { get; set; } = string.Empty;
@@ -111,7 +111,7 @@ namespace Scio.Revit.Ui
                 {
                     ToolTip = "Activa o desactiva el envío automático de telemetría anónima de uso (sin datos de modelos)."
                 };
-                SetVectorIcon(telBtn, RibbonIconKind.Settings);
+                SetVectorIcon(telBtn, RibbonIconKind.Telemetry);
                 pulldown.AddPushButton(telBtn);
 
                 var outBtn = new PushButtonData(
@@ -120,7 +120,7 @@ namespace Scio.Revit.Ui
                     asmPath,
                     typeof(OpenOutputsCommand).FullName)
                 {
-                    ToolTip = "Abre %USERPROFILE%\\.scio\\v4\\salidas donde se guardan CSVs y reportes HTML."
+                    ToolTip = "Abre %USERPROFILE%\\.scio\\salidas donde se guardan CSVs, Power BI y reportes HTML."
                 };
                 SetVectorIcon(outBtn, RibbonIconKind.Folder);
                 pulldown.AddPushButton(outBtn);

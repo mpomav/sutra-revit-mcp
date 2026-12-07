@@ -1,0 +1,152 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using Scio.Abstractions;
+using Scio.Server;
+using Xunit;
+
+namespace Scio.Core.Tests
+{
+    [Collection("ProcessState")]
+    public sealed class NavisAndRevitFixesTests : IDisposable
+    {
+        private readonly int _origDelay;
+        private readonly int _origPoll;
+        private readonly int _origHits;
+
+        public NavisAndRevitFixesTests()
+        {
+            _origDelay = RevitModalWatchdog.InitialDelayMs;
+            _origPoll = RevitModalWatchdog.PollIntervalMs;
+            _origHits = RevitModalWatchdog.RequiredConsecutiveHits;
+        }
+
+        public void Dispose()
+        {
+            RevitModalWatchdog.ProbeOverride = null;
+            RevitModalWatchdog.InitialDelayMs = _origDelay;
+            RevitModalWatchdog.PollIntervalMs = _origPoll;
+            RevitModalWatchdog.RequiredConsecutiveHits = _origHits;
+        }
+
+        [Fact]
+        public void NavisToolsRegistrar_RegistersBboxAndModelTransformAsReadOnly()
+        {
+            var reg = new ServerToolRegistry();
+            var host = new McpStdioHost(reg);
+            Assert.NotNull(host);
+
+            var bbox = reg.FindDescriptor("scio_navis_bbox");
+            Assert.NotNull(bbox);
+            Assert.True(bbox!.ReadOnly);
+            Assert.Equal("navisworks", bbox.TargetHost);
+            Assert.Equal("navis_bbox", bbox.RemoteCommand);
+
+            var xform = reg.FindDescriptor("scio_navis_model_transform");
+            Assert.NotNull(xform);
+            Assert.True(xform!.ReadOnly);
+            Assert.Equal("navisworks", xform.TargetHost);
+            Assert.Equal("navis_model_transform", xform.RemoteCommand);
+        }
+
+        [Theory]
+        [InlineData("scio_navis_search", "{}", true)]
+        [InlineData("scio_navis_search", "{\"name_contains\":\"ARQ.nwc\",\"select_matches\":false}", true)]
+        [InlineData("scio_navis_search", "{\"name_contains\":\"ARQ.nwc\",\"select_matches\":true}", false)]
+        [InlineData("scio_document_session", "{}", true)]
+        [InlineData("scio_document_session", "{\"action\":\"list\"}", true)]
+        [InlineData("scio_document_session", "{\"action\":\"status\"}", true)]
+        [InlineData("scio_document_session", "{\"action\":\"close\",\"title\":\"ModelA\"}", false)]
+        [InlineData("scio_navis_viewpoints", "{}", true)]
+        [InlineData("scio_navis_viewpoints", "{\"operation\":\"list\"}", true)]
+        [InlineData("scio_navis_viewpoints", "{\"operation\":\"activate\",\"name\":\"VP1\"}", false)]
+        [InlineData("scio_navis_selection_sets", "{}", true)]
+        [InlineData("scio_navis_selection_sets", "{\"operation\":\"select\",\"name\":\"Set1\"}", false)]
+        public void ReadOnlyActionPolicy_EvaluatesMixedToolsByArguments(string toolName, string argsJson, bool expectedReadOnly)
+        {
+            var args = JObject.Parse(argsJson);
+            Assert.Equal(expectedReadOnly, ToolPackResolver.IsReadOnlyActionCall(toolName, args));
+        }
+
+        [Fact]
+        public void ArgumentValidator_AllowsDocumentEnvelopeParameterWithStrictSchema()
+        {
+            var desc = new ToolDescriptor
+            {
+                Name = "scio_georeference",
+                Pack = "cad_ifc",
+                ReadOnly = true,
+                InputSchema = new JObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JObject(),
+                    ["additionalProperties"] = false
+                }
+            };
+
+            var res = ArgumentValidator.Validate(desc, new JObject { ["document"] = "BackgroundModel.rvt" });
+            Assert.True(res.Ok);
+            Assert.Empty(res.Unknown);
+        }
+
+        [Fact]
+        public async Task ServerToolRegistry_ModalWatchdog_ReportsRevitBusyModalWithTitle()
+        {
+            var reg = new ServerToolRegistry
+            {
+                PinnedPipeName = "scio-revit-v4-abcd1234-2026-42424",
+                RevitDispatchOverride = async (pipe, req, ct) =>
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(30), ct);
+                    return ToolResponse.Success(req.RequestId, new JObject());
+                }
+            };
+            reg.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_open_document",
+                Pack = "core",
+                ReadOnly = false,
+                InputSchema = new JObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JObject { ["path"] = new JObject { ["type"] = "string" } },
+                    ["additionalProperties"] = true
+                }
+            });
+
+            RevitModalWatchdog.InitialDelayMs = 100;
+            RevitModalWatchdog.PollIntervalMs = 50;
+            RevitModalWatchdog.RequiredConsecutiveHits = 2;
+            RevitModalWatchdog.ProbeOverride = pid => new ModalDialogInfo
+            {
+                Pid = pid,
+                ModalTitle = "Unresolved References",
+                MainWindowTitle = "Autodesk Revit 2026 - Project1.rvt",
+                WindowClass = "#32770"
+            };
+
+            var reply = await reg.DispatchAsync(
+                new ToolRequest
+                {
+                    Tool = "scio_open_document",
+                    Arguments = new JObject { ["path"] = @"C:\temp\model.rvt" }
+                },
+                CancellationToken.None);
+
+            Assert.False(reply.Ok);
+            Assert.NotNull(reply.Error);
+            Assert.Equal("revit_busy_modal", reply.Error!.Code);
+            Assert.Contains("Unresolved References", reply.Error.Message);
+            Assert.Equal("Unresolved References", reply.Error.Details?["modal_title"]?.ToString());
+            Assert.Equal(42424, reply.Error.Details?["pid"]?.Value<int>());
+        }
+
+        [Fact]
+        public void RevitModalWatchdog_ExtractsPidFromPipeName()
+        {
+            Assert.Equal(12345, RevitModalWatchdog.TryExtractPidFromPipeName("scio-revit-v4-a1b2c3d4-2026-12345"));
+            Assert.Null(RevitModalWatchdog.TryExtractPidFromPipeName("invalid-pipe-name"));
+        }
+    }
+}
