@@ -127,7 +127,18 @@ foreach ($yr in $Years) {
 
 $InstalledNavisYears = @()
 $NavisRunning = [bool](Get-Process -Name "Roamer" -ErrorAction SilentlyContinue)
-foreach ($nyr in @(2025, 2026, 2027)) {
+$NavisBundleDir = Join-Path $env:APPDATA "Autodesk\ApplicationPlugins\SutraNavis.bundle"
+$NavisSeriesMap = @{ 2024 = "Nw21"; 2025 = "Nw22"; 2026 = "Nw23"; 2027 = "Nw24" }
+$NavisComponentsXml = New-Object System.Text.StringBuilder
+$PropsXml = [xml](Get-Content -LiteralPath (Join-Path $RepoRoot "Directory.Build.props"))
+$SutraVersion = [string]($PropsXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+if ([string]::IsNullOrWhiteSpace($SutraVersion)) { $SutraVersion = "1.5.2" }
+
+foreach ($nyr in @(2024, 2025, 2026, 2027)) {
+    # Clean legacy AppData Plugins folder (Navisworks does not load plugins from there)
+    $legacyNavisDir = Join-Path $env:APPDATA "Autodesk\Navisworks Manage $nyr\Plugins\Scio.Navisworks"
+    if (Test-Path $legacyNavisDir) { Remove-Item -Path $legacyNavisDir -Recurse -Force -ErrorAction SilentlyContinue }
+
     $navisDir = "C:\Program Files\Autodesk\Navisworks Manage $nyr"
     if (-not (Test-Path (Join-Path $navisDir "Autodesk.Navisworks.Api.dll"))) { continue }
     if ($NavisRunning) {
@@ -140,17 +151,53 @@ foreach ($nyr in @(2025, 2026, 2027)) {
     dotnet build $navisProj -p:NavisYear=$nyr -c $Configuration --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "Scio.Navisworks build failed for Navisworks Manage $nyr." }
 
-    $navisPluginDir = Join-Path $env:APPDATA "Autodesk\Navisworks Manage $nyr\Plugins\Scio.Navisworks"
-    if (Test-Path $navisPluginDir) { Remove-Item -Path $navisPluginDir -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $navisPluginDir | Out-Null
+    $navisContentsDir = Join-Path $NavisBundleDir "Contents\$nyr"
+    if (Test-Path $navisContentsDir) { Remove-Item -Path $navisContentsDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $navisContentsDir | Out-Null
 
-    $navisOut = Join-Path $RepoRoot "src\Scio.Navisworks\bin\$Configuration"
+    $navisOut = Join-Path $RepoRoot "src\Scio.Navisworks\bin\$Configuration\$nyr"
     foreach ($dll in @("Scio.Navisworks.dll", "Newtonsoft.Json.dll")) {
         $srcDll = Join-Path $navisOut $dll
-        if (Test-Path $srcDll) { Copy-Item -Path $srcDll -Destination $navisPluginDir -Force }
+        if (Test-Path $srcDll) {
+            $dstDll = Join-Path $navisContentsDir $dll
+            Copy-Item -Path $srcDll -Destination $dstDll -Force
+            Unblock-File -Path $dstDll -ErrorAction SilentlyContinue
+        }
     }
+
+    $series = $NavisSeriesMap[$nyr]
+    [void]$NavisComponentsXml.AppendLine("  <Components Description=`"Sutra Navisworks $nyr`">")
+    [void]$NavisComponentsXml.AppendLine("    <RuntimeRequirements OS=`"Win64`" Platform=`"NAVMAN|NAVSIM`" SeriesMin=`"$series`" SeriesMax=`"$series`" />")
+    [void]$NavisComponentsXml.AppendLine("    <ComponentEntry AppName=`"SutraNavis`" Version=`"$SutraVersion`" AppType=`"ManagedPlugin`" ModuleName=`"./Contents/$nyr/Scio.Navisworks.dll`" />")
+    [void]$NavisComponentsXml.AppendLine("  </Components>")
     $InstalledNavisYears += $nyr
-    Write-Host "  Installed Navisworks Manage $nyr -> $navisPluginDir" -ForegroundColor Green
+    Write-Host "  Installed Navisworks Manage $nyr -> $navisContentsDir" -ForegroundColor Green
+}
+
+if ($InstalledNavisYears.Count -gt 0) {
+    $navisPkgXml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0"
+                    AutodeskProduct="Navisworks"
+                    Name="Sutra - Navisworks Manage MCP"
+                    Description="Local-first MCP bridge for Autodesk Navisworks Manage integrated with Sutra."
+                    AppVersion="$SutraVersion"
+                    FriendlyVersion="$SutraVersion"
+                    ProductType="Application"
+                    Author="Marco Poma - SCIO DC"
+                    ProductCode="{9F4C2B71-3E48-4C7A-A1F2-5D9E8A31C101}"
+                    UpgradeCode="{9F4C2B71-3E48-4C7A-A1F2-5D9E8A31C102}">
+  <CompanyDetails Name="SCIO DC (Grupo POVA)" Url="https://sciodc.com" />
+$($NavisComponentsXml.ToString().TrimEnd())
+</ApplicationPackage>
+"@
+    $navisPkgPath = Join-Path $NavisBundleDir "PackageContents.xml"
+    [System.IO.File]::WriteAllText($navisPkgPath, $navisPkgXml, (New-Object System.Text.UTF8Encoding($false)))
+    $utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
+    $decodedPkg = $utf8Strict.GetString([System.IO.File]::ReadAllBytes($navisPkgPath))
+    $pkgDoc = New-Object System.Xml.XmlDocument
+    $pkgDoc.LoadXml($decodedPkg)
+    Write-Host "  Deployed Navisworks bundle -> $NavisBundleDir" -ForegroundColor Green
 }
 
 if (-not $SkipMcpConfig) {

@@ -7,7 +7,7 @@
 param(
     [int[]]$Years = @(2023, 2024, 2025, 2026, 2027),
     [int[]]$CadYears = @(2023, 2024, 2025, 2026),
-    [int[]]$NavisYears = @(2025, 2026, 2027),
+    [int[]]$NavisYears = @(2024, 2025, 2026, 2027),
     [string]$Configuration = "Release",
     [switch]$SkipTests
 )
@@ -121,7 +121,7 @@ try {
             dotnet build $NavisProj -c $Configuration -p:NavisYear=$nyr --disable-build-servers --nologo -v quiet
             if ($LASTEXITCODE -ne 0) { throw "Scio.Navisworks build failed for Navisworks Manage $nyr." }
 
-            $navisOut = Join-Path $RepoRoot "src\Scio.Navisworks\bin\$Configuration"
+            $navisOut = Join-Path $RepoRoot "src\Scio.Navisworks\bin\$Configuration\$nyr"
             $navisYearOut = Join-Path $NavisAddinsStage "$nyr"
             New-Item -ItemType Directory -Force -Path $navisYearOut | Out-Null
             foreach ($dll in @("Scio.Navisworks.dll", "Newtonsoft.Json.dll")) {
@@ -137,7 +137,7 @@ try {
     }
 
     if ($BuiltYears.Count -eq 0 -and $BuiltCadYears.Count -eq 0 -and $BuiltNavisYears.Count -eq 0) {
-        throw "No Revit (2023-2027), AutoCAD / Civil 3D (2023-2026), or Navisworks Manage (2025-2027) installations found to package."
+        throw "No Revit (2023-2027), AutoCAD / Civil 3D (2023-2026), or Navisworks Manage (2024-2027) installations found to package."
     }
 
     foreach ($doc in @("README.md", "README.es.md", "CHANGELOG.md", "LICENSE", "PROVENANCE.md", "THIRD-PARTY-NOTICES.md", "install.ps1")) {

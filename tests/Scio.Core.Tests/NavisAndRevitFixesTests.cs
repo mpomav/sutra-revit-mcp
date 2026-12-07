@@ -148,5 +148,46 @@ namespace Scio.Core.Tests
             Assert.Equal(12345, RevitModalWatchdog.TryExtractPidFromPipeName("scio-revit-v4-a1b2c3d4-2026-12345"));
             Assert.Null(RevitModalWatchdog.TryExtractPidFromPipeName("invalid-pipe-name"));
         }
+
+        [Fact]
+        public void NavisworksPlugin_IsolatesNewtonsoftFromOnLoadedAndLogsFirst()
+        {
+            string repoRoot = FindRepoRoot();
+            string pluginSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(repoRoot, "src", "Scio.Navisworks", "SutraNavisPlugin.cs"));
+            string pipeSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(repoRoot, "src", "Scio.Navisworks", "NavisPipeServer.cs"));
+            string issSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(repoRoot, "build", "sutra-revit-mcp.iss"));
+
+            // SutraNavisPlugin must not hold a direct NavisPipeServer field or reference Newtonsoft.Json directly
+            Assert.DoesNotContain("using Newtonsoft.Json", pluginSrc);
+            Assert.DoesNotContain("private NavisPipeServer _server", pluginSrc);
+            Assert.Contains("private IDisposable _server;", pluginSrc);
+            Assert.Contains("MethodImplOptions.NoInlining", pluginSrc);
+            Assert.Contains("AppDomain.CurrentDomain.AssemblyResolve", pluginSrc);
+            Assert.Contains("apiVersion.Major + 2003", pluginSrc);
+            Assert.Contains("navisworks-plugin.log", pluginSrc);
+
+            // PublishDiscovery must handle IOException on File.Move in net48
+            Assert.Contains("catch (IOException", pipeSrc);
+            Assert.Contains("File.Copy(tmp, _discoveryFile, overwrite: true)", pipeSrc);
+
+            // Installer must deploy Navisworks via ApplicationPlugins\SutraNavis.bundle for 2024-2027 (Nw21-Nw24)
+            Assert.Contains(@"ApplicationPlugins\SutraNavis.bundle", issSrc);
+            Assert.Contains("Nw21", issSrc);
+            Assert.Contains("Nw22", issSrc);
+            Assert.Contains("Nw23", issSrc);
+            Assert.Contains("Nw24", issSrc);
+        }
+
+        private static string FindRepoRoot()
+        {
+            string dir = AppContext.BaseDirectory;
+            for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(dir, "Directory.Build.props")))
+                    return dir;
+                dir = System.IO.Directory.GetParent(dir)?.FullName ?? string.Empty;
+            }
+            throw new InvalidOperationException("Could not locate repository root from " + AppContext.BaseDirectory);
+        }
     }
 }

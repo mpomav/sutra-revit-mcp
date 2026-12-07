@@ -7,10 +7,10 @@
 #define AppPublisher   "SCIO DC"
 #define AppUrl         "https://github.com/mpomav/sutra-revit-mcp"
 #ifndef AppVersion
-  #define AppVersion "1.5.1"
+  #define AppVersion "1.5.2"
 #endif
 #ifndef StageDir
-  #define StageDir "..\dist\sutra-1.5.1"
+  #define StageDir "..\dist\sutra-1.5.2"
 #endif
 
 [Setup]
@@ -64,8 +64,8 @@ en.NoRevitFound=none detected (2023–2027)
 es.NoCadFound=ninguna detectada (2023–2026)
 en.NoCadFound=none detected (2023–2026)
 es.NoMcpConfigured=ninguno seleccionado (puedes ejecutar scripts\configure-mcp-clients.ps1 después)
-es.NoNavisFound=ninguna detectada (2025–2027)
-en.NoNavisFound=none detected (2025–2027)
+es.NoNavisFound=ninguna detectada (2024–2027)
+en.NoNavisFound=none detected (2024–2027)
 en.NoMcpConfigured=none selected (you can run scripts\configure-mcp-clients.ps1 later)
 es.McpPageTitle=Configurar clientes de IA (MCP)
 en.McpPageTitle=Configure AI Clients (MCP)
@@ -102,7 +102,8 @@ Source: "{#StageDir}\cad-addins\2024\*"; DestDir: "{tmp}\SutraCadAddins\2024"; F
 Source: "{#StageDir}\cad-addins\2025\*"; DestDir: "{tmp}\SutraCadAddins\2025"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
 Source: "{#StageDir}\cad-addins\2026\*"; DestDir: "{tmp}\SutraCadAddins\2026"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
 
-; Per-year Navisworks Manage add-in payloads (Scio.Navisworks.dll) staged in {tmp} and deployed to Plugins\Scio.Navisworks
+; Per-year Navisworks Manage add-in payloads (Scio.Navisworks.dll + Newtonsoft.Json.dll) staged in {tmp} and deployed as SutraNavis.bundle
+Source: "{#StageDir}\navis-addins\2024\*"; DestDir: "{tmp}\SutraNavisAddins\2024"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
 Source: "{#StageDir}\navis-addins\2025\*"; DestDir: "{tmp}\SutraNavisAddins\2025"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
 Source: "{#StageDir}\navis-addins\2026\*"; DestDir: "{tmp}\SutraNavisAddins\2026"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
 Source: "{#StageDir}\navis-addins\2027\*"; DestDir: "{tmp}\SutraNavisAddins\2027"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist deleteafterinstall
@@ -451,24 +452,69 @@ begin
   end;
 end;
 
-procedure DeployNavisYear(const YearStr: string);
+procedure DeployNavisBundle;
 var
-  SrcDir, PluginDir: string;
+  NavisYears: array[0..3] of string;
+  NavisSeries: array[0..3] of string;
+  I: Integer;
+  YearStr, SrcDir, BundleDir, DestDir, LegacyDir, NavisComponentsXml, NavisPkgXml: string;
 begin
-  if not IsNavisYearInstalled(YearStr) then
-    Exit;
+  InstalledNavisYearsList := '';
+  NavisYears[0] := '2024'; NavisSeries[0] := 'Nw21';
+  NavisYears[1] := '2025'; NavisSeries[1] := 'Nw22';
+  NavisYears[2] := '2026'; NavisSeries[2] := 'Nw23';
+  NavisYears[3] := '2027'; NavisSeries[3] := 'Nw24';
 
-  SrcDir := ExpandConstant('{tmp}\SutraNavisAddins\') + YearStr;
-  if not DirExists(SrcDir) then
-    Exit;
+  BundleDir := ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins\SutraNavis.bundle');
+  NavisComponentsXml := '';
 
-  PluginDir := ExpandConstant('{userappdata}\Autodesk\Navisworks Manage ') + YearStr + '\Plugins\Scio.Navisworks';
-  if DirExists(PluginDir) then DelTree(PluginDir, True, True, True);
-  CopyDirRecursive(SrcDir, PluginDir);
+  for I := 0 to 3 do
+  begin
+    YearStr := NavisYears[I];
 
-  if InstalledNavisYearsList <> '' then
-    InstalledNavisYearsList := InstalledNavisYearsList + ', ';
-  InstalledNavisYearsList := InstalledNavisYearsList + YearStr;
+    { Clean up legacy AppData\Navisworks Manage <year>\Plugins\Scio.Navisworks folder }
+    LegacyDir := ExpandConstant('{userappdata}\Autodesk\Navisworks Manage ') + YearStr + '\Plugins\Scio.Navisworks';
+    if DirExists(LegacyDir) then DelTree(LegacyDir, True, True, True);
+
+    SrcDir := ExpandConstant('{tmp}\SutraNavisAddins\') + YearStr;
+    if IsNavisYearInstalled(YearStr) and DirExists(SrcDir) and FileExists(AddBackslash(SrcDir) + 'Scio.Navisworks.dll') then
+    begin
+      DestDir := AddBackslash(BundleDir) + 'Contents\' + YearStr;
+      if DirExists(DestDir) then DelTree(DestDir, True, True, True);
+      CopyDirRecursive(SrcDir, DestDir);
+
+      NavisComponentsXml := NavisComponentsXml +
+        '  <Components Description="Sutra Navisworks ' + YearStr + '">' + #13#10 +
+        '    <RuntimeRequirements OS="Win64" Platform="NAVMAN|NAVSIM" SeriesMin="' + NavisSeries[I] + '" SeriesMax="' + NavisSeries[I] + '" />' + #13#10 +
+        '    <ComponentEntry AppName="SutraNavis" Version="{#AppVersion}" AppType="ManagedPlugin" ModuleName="./Contents/' + YearStr + '/Scio.Navisworks.dll" />' + #13#10 +
+        '  </Components>' + #13#10;
+
+      if InstalledNavisYearsList <> '' then
+        InstalledNavisYearsList := InstalledNavisYearsList + ', ';
+      InstalledNavisYearsList := InstalledNavisYearsList + YearStr;
+    end;
+  end;
+
+  if NavisComponentsXml <> '' then
+  begin
+    NavisPkgXml :=
+      '<?xml version="1.0" encoding="utf-8"?>' + #13#10 +
+      '<ApplicationPackage SchemaVersion="1.0"' + #13#10 +
+      '                    AutodeskProduct="Navisworks"' + #13#10 +
+      '                    Name="Sutra - Navisworks Manage MCP"' + #13#10 +
+      '                    Description="Local-first MCP bridge for Autodesk Navisworks Manage integrated with Sutra."' + #13#10 +
+      '                    AppVersion="{#AppVersion}"' + #13#10 +
+      '                    FriendlyVersion="{#AppVersion}"' + #13#10 +
+      '                    ProductType="Application"' + #13#10 +
+      '                    Author="Marco Poma - SCIO DC"' + #13#10 +
+      '                    ProductCode="{9F4C2B71-3E48-4C7A-A1F2-5D9E8A31C101}"' + #13#10 +
+      '                    UpgradeCode="{9F4C2B71-3E48-4C7A-A1F2-5D9E8A31C102}">' + #13#10 +
+      '  <CompanyDetails Name="SCIO DC (Grupo POVA)" Url="https://sciodc.com" />' + #13#10 +
+      NavisComponentsXml +
+      '</ApplicationPackage>' + #13#10;
+
+    SaveUtf8StringToFile(AddBackslash(BundleDir) + 'PackageContents.xml', NavisPkgXml);
+  end;
 end;
 
 function HasClaudeMsixFolder(): Boolean;
@@ -574,7 +620,6 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Years: array[0..4] of string;
-  NavisYears: array[0..2] of string;
   I: Integer;
 begin
   if CurStep = ssPostInstall then
@@ -589,13 +634,7 @@ begin
       DeployRevitYear(Years[I]);
 
     DeployCadBundle;
-
-    InstalledNavisYearsList := '';
-    NavisYears[0] := '2025';
-    NavisYears[1] := '2026';
-    NavisYears[2] := '2027';
-    for I := 0 to 2 do
-      DeployNavisYear(NavisYears[I]);
+    DeployNavisBundle;
 
     ConfigureSelectedMcpClients;
 
@@ -642,9 +681,9 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Years: array[0..4] of string;
-  NavisYears: array[0..2] of string;
+  NavisYears: array[0..3] of string;
   I: Integer;
-  AddinRoot, PayloadDir, ManifestPath, CadBundleDir, NavisPluginDir: string;
+  AddinRoot, PayloadDir, ManifestPath, CadBundleDir, NavisBundleDir, NavisPluginDir: string;
 begin
   if CurUninstallStep = usUninstall then
   begin
@@ -664,10 +703,13 @@ begin
     end;
     CadBundleDir := ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins\SutraCad.bundle');
     if DirExists(CadBundleDir) then DelTree(CadBundleDir, True, True, True);
-    NavisYears[0] := '2025';
-    NavisYears[1] := '2026';
-    NavisYears[2] := '2027';
-    for I := 0 to 2 do
+    NavisBundleDir := ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins\SutraNavis.bundle');
+    if DirExists(NavisBundleDir) then DelTree(NavisBundleDir, True, True, True);
+    NavisYears[0] := '2024';
+    NavisYears[1] := '2025';
+    NavisYears[2] := '2026';
+    NavisYears[3] := '2027';
+    for I := 0 to 3 do
     begin
       NavisPluginDir := ExpandConstant('{userappdata}\Autodesk\Navisworks Manage ') + NavisYears[I] + '\Plugins\Scio.Navisworks';
       if DirExists(NavisPluginDir) then DelTree(NavisPluginDir, True, True, True);

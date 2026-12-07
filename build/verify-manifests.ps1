@@ -132,8 +132,8 @@ else {
         }
 
         # Extract and validate AutoCAD ComponentsXml + PkgXml template
-        $compMatch = [regex]::Match($issText, '(?s)ComponentsXml\s*:=\s*ComponentsXml\s*\+\s*(.*?);\r?\n')
-        $pkgMatch = [regex]::Match($issText, '(?s)PkgXml\s*:=\s*(.*?);\r?\n')
+        $compMatch = [regex]::Match($issText, '(?s)\bComponentsXml\s*:=\s*ComponentsXml\s*\+\s*(.*?);\r?\n')
+        $pkgMatch = [regex]::Match($issText, '(?s)\bPkgXml\s*:=\s*(.*?);\r?\n')
         if (-not $compMatch.Success -or -not $pkgMatch.Success) {
             $failures.Add("Could not locate ComponentsXml / PkgXml assignments in build/sutra-revit-mcp.iss.")
         }
@@ -154,7 +154,35 @@ else {
                     $failures.Add("Inno Setup CAD PkgXml is missing <Components>/<ComponentEntry ModuleName=...>.")
                 }
                 else {
-                    Write-Host "  [OK] build/sutra-revit-mcp.iss -> PackageContents.xml template valid UTF-8 XML" -ForegroundColor Green
+                    Write-Host "  [OK] build/sutra-revit-mcp.iss -> CAD PackageContents.xml template valid UTF-8 XML" -ForegroundColor Green
+                }
+            }
+        }
+
+        # Extract and validate Navisworks NavisComponentsXml + NavisPkgXml template
+        $navisCompMatch = [regex]::Match($issText, '(?s)\bNavisComponentsXml\s*:=\s*NavisComponentsXml\s*\+\s*(.*?);\r?\n')
+        $navisPkgMatch = [regex]::Match($issText, '(?s)\bNavisPkgXml\s*:=\s*(.*?);\r?\n')
+        if (-not $navisCompMatch.Success -or -not $navisPkgMatch.Success) {
+            $failures.Add("Could not locate NavisComponentsXml / NavisPkgXml assignments in build/sutra-revit-mcp.iss.")
+        }
+        else {
+            $sampleNavisComponents = Expand-PascalStringExpression -Expression $navisCompMatch.Groups[1].Value -Substitutions @{
+                "YearStr"        = "2027"
+                "NavisSeries[I]" = "Nw24"
+                "{#AppVersion}"   = "1.5.1"
+            }
+            $navisPkgXml = Expand-PascalStringExpression -Expression $navisPkgMatch.Groups[1].Value -Substitutions @{
+                "NavisComponentsXml" = $sampleNavisComponents
+                "{#AppVersion}"       = "1.5.1"
+            }
+            $navisPkgDoc = Test-WellFormedUtf8Xml -Label "Inno Setup Navisworks NavisPkgXml" -XmlContent $navisPkgXml -ExpectedRoot "ApplicationPackage"
+            if ($null -ne $navisPkgDoc) {
+                $navisCompNode = $navisPkgDoc.SelectSingleNode("/ApplicationPackage/Components/ComponentEntry")
+                if (-not $navisCompNode -or -not $navisCompNode.Attributes["ModuleName"]) {
+                    $failures.Add("Inno Setup Navisworks NavisPkgXml is missing <Components>/<ComponentEntry ModuleName=...>.")
+                }
+                else {
+                    Write-Host "  [OK] build/sutra-revit-mcp.iss -> Navisworks PackageContents.xml template valid UTF-8 XML" -ForegroundColor Green
                 }
             }
         }
