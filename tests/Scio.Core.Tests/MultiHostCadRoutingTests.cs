@@ -187,6 +187,25 @@ namespace Scio.Core.Tests
             Assert.NotNull(civilDesc);
             Assert.Equal("cad", civilDesc!.TargetHost);
             Assert.Equal("cad_civil_draft", civilDesc.RemoteCommand);
+
+            var psetDesc = registry.FindDescriptor("scio_c3d_property_sets");
+            Assert.NotNull(psetDesc);
+            Assert.Equal("cad", psetDesc!.TargetHost);
+            Assert.Equal("c3d_property_sets", psetDesc.RemoteCommand);
+            Assert.Equal("cad", psetDesc.Pack);
+            Assert.False(psetDesc.ReadOnly);
+
+            var staOffDesc = registry.FindDescriptor("scio_c3d_station_offset");
+            Assert.NotNull(staOffDesc);
+            Assert.Equal("cad", staOffDesc!.TargetHost);
+            Assert.Equal("c3d_station_offset", staOffDesc.RemoteCommand);
+            Assert.Equal("cad", staOffDesc.Pack);
+            Assert.True(staOffDesc.ReadOnly);
+
+            var namingDesc = registry.FindDescriptor("scio_naming");
+            Assert.NotNull(namingDesc);
+            Assert.Equal("local", namingDesc!.Pack);
+            Assert.True(namingDesc.ServerSide);
         }
     }
 }

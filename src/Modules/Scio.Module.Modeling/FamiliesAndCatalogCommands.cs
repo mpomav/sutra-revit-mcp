@@ -364,10 +364,10 @@ namespace Scio.Module.Modeling
         }
     }
 
-    [ScioTool("scio_catalog_lookup", "modeling", "Search loaded ElementTypes and FamilySymbols in the active document by category, family, or keyword.", ReadOnly = true)]
+    [ScioTool("scio_catalog_lookup", "modeling", "Search loaded ElementTypes and FamilySymbols in the active document by category, family, or keyword, with optional local footprint and placement_type inspection.", ReadOnly = true)]
     public sealed class CatalogLookupCommand : IRevitCommand
     {
-        [ScioParam("category", "Optional category name filter (e.g. Walls, Doors, Structural Framing).")]
+        [ScioParam("category", "Optional category name filter (e.g. Walls, Doors, Furniture, Structural Framing).")]
         public string CategoryName { get; set; } = string.Empty;
 
         [ScioParam("query", "Optional keyword substring matched against family name and type name.")]
@@ -375,6 +375,9 @@ namespace Scio.Module.Modeling
 
         [ScioParam("limit", "Maximum types to return (default 150).")]
         public int Limit { get; set; } = 150;
+
+        [ScioParam("include_footprint", "When true, includes placement_type, local size_mm [w,d,h], and center_offset_mm [dx,dy,dz] relative to the family insertion origin without placing test instances (default false).")]
+        public bool IncludeFootprint { get; set; } = false;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CatalogLookupCommand));
 
@@ -384,6 +387,7 @@ namespace Scio.Module.Modeling
             string? catArg = request.Arguments.Value<string>("category");
             string query = request.Arguments.Value<string>("query") ?? string.Empty;
             int limit = Math.Max(1, Math.Min(1000, request.Arguments.Value<int?>("limit") ?? 150));
+            bool includeFootprint = request.Arguments.Value<bool?>("include_footprint") ?? false;
 
             var collector = new FilteredElementCollector(doc).WhereElementIsElementType();
             if (!string.IsNullOrWhiteSpace(catArg))
@@ -393,6 +397,10 @@ namespace Scio.Module.Modeling
                     return ToolResponse.Refusal(request.RequestId, "unknown_category", $"Category '{catArg}' not found.");
                 collector = collector.OfCategoryId(cat.Id);
             }
+
+            Options? geomOpts = includeFootprint
+                ? new Options { ComputeReferences = false, IncludeNonVisibleObjects = false }
+                : null;
 
             var items = new JArray();
             foreach (var et in collector.OfType<ElementType>())
@@ -404,15 +412,47 @@ namespace Scio.Module.Modeling
                     name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
-                items.Add(new JObject
+                var fs = et as FamilySymbol;
+                var row = new JObject
                 {
                     ["type_id"] = IdCompat.ToInt64(et.Id),
                     ["category"] = et.Category?.Name ?? string.Empty,
                     ["family"] = fam,
                     ["type"] = name,
-                    ["is_family_symbol"] = et is FamilySymbol,
-                    ["is_active"] = (et as FamilySymbol)?.IsActive ?? true
-                });
+                    ["is_family_symbol"] = fs != null,
+                    ["is_active"] = fs?.IsActive ?? true
+                };
+
+                if (includeFootprint && fs != null)
+                {
+                    row["placement_type"] = fs.Family?.FamilyPlacementType.ToString() ?? string.Empty;
+                    BoundingBoxXYZ? bb = null;
+                    try
+                    {
+                        bb = fs.get_Geometry(geomOpts)?.GetBoundingBox() ?? fs.get_BoundingBox(null);
+                    }
+                    catch { }
+
+                    if (bb != null && bb.Max.X >= bb.Min.X && bb.Max.Y >= bb.Min.Y && bb.Max.Z >= bb.Min.Z)
+                    {
+                        double minX = UnitKit.FeetToMm(bb.Min.X);
+                        double minY = UnitKit.FeetToMm(bb.Min.Y);
+                        double minZ = UnitKit.FeetToMm(bb.Min.Z);
+                        double maxX = UnitKit.FeetToMm(bb.Max.X);
+                        double maxY = UnitKit.FeetToMm(bb.Max.Y);
+                        double maxZ = UnitKit.FeetToMm(bb.Max.Z);
+                        row["size_mm"] = new JArray(
+                            Math.Round(maxX - minX, 1),
+                            Math.Round(maxY - minY, 1),
+                            Math.Round(maxZ - minZ, 1));
+                        row["center_offset_mm"] = new JArray(
+                            Math.Round((minX + maxX) * 0.5, 1),
+                            Math.Round((minY + maxY) * 0.5, 1),
+                            Math.Round((minZ + maxZ) * 0.5, 1));
+                    }
+                }
+
+                items.Add(row);
                 if (items.Count >= limit) break;
             }
 

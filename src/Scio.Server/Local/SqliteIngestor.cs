@@ -121,6 +121,86 @@ namespace Scio.Server
         public static bool ShouldIngest(string toolName) =>
             !string.IsNullOrWhiteSpace(toolName) && IngestibleTools.Contains(toolName);
 
+        public static void EnsureBiSchema()
+        {
+            lock (SyncLock)
+            {
+                string dbPath = GetDatabasePath();
+                if (!File.Exists(dbPath)) return;
+                byte[] dbPathUtf8 = Encoding.UTF8.GetBytes(dbPath + "\0");
+                int rc = sqlite3_open_v2(dbPathUtf8, out IntPtr db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, IntPtr.Zero);
+                if (rc != SQLITE_OK || db == IntPtr.Zero) return;
+                try
+                {
+                    _initializedDbPath = null;
+                    EnsureSchema(db, dbPath);
+                }
+                finally
+                {
+                    sqlite3_close_v2(db);
+                }
+            }
+        }
+
+        public static JObject UpsertRunCutoff(string runId, string cutoffDate, string cutoffLabel, double? plannedPct, string notes)
+        {
+            string safeRunId = RunRefResolver.SanitizeId(runId);
+            if (string.IsNullOrWhiteSpace(safeRunId))
+                throw new ToolRefusalException("run_id is required.");
+            if (string.IsNullOrWhiteSpace(cutoffDate))
+                throw new ToolRefusalException("cutoff_date (YYYY-MM-DD) is required.");
+
+            lock (SyncLock)
+            {
+                string dbPath = GetDatabasePath();
+                if (!File.Exists(dbPath))
+                    throw new ToolRefusalException("scio_local.db does not exist yet (no runs ingested).");
+
+                byte[] dbPathUtf8 = Encoding.UTF8.GetBytes(dbPath + "\0");
+                int rc = sqlite3_open_v2(dbPathUtf8, out IntPtr db, SQLITE_OPEN_READWRITE, IntPtr.Zero);
+                if (rc != SQLITE_OK || db == IntPtr.Zero)
+                    throw new InvalidOperationException("Failed to open scio_local.db for writing.");
+
+                try
+                {
+                    EnsureSchema(db, dbPath);
+                    string nowUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                    string plannedSql = plannedPct.HasValue
+                        ? plannedPct.Value.ToString("0.####", CultureInfo.InvariantCulture)
+                        : "NULL";
+                    string sql = $@"
+                        INSERT INTO run_cutoffs (run_id, cutoff_date, cutoff_label, planned_pct, notes, updated_utc)
+                        SELECT run_id, '{Escape(cutoffDate)}', '{Escape(cutoffLabel ?? string.Empty)}', {plannedSql}, '{Escape(notes ?? string.Empty)}', '{Escape(nowUtc)}'
+                        FROM runs WHERE run_id = '{Escape(safeRunId)}'
+                        ON CONFLICT(run_id) DO UPDATE SET
+                            cutoff_date = excluded.cutoff_date,
+                            cutoff_label = excluded.cutoff_label,
+                            planned_pct = excluded.planned_pct,
+                            notes = excluded.notes,
+                            updated_utc = excluded.updated_utc;";
+                    if (!ExecuteSql(db, sql))
+                        throw new InvalidOperationException("Failed to upsert run_cutoffs row.");
+                }
+                finally
+                {
+                    sqlite3_close_v2(db);
+                }
+            }
+
+            JObject verify = QueryReadOnly(
+                $"SELECT run_id, model_name, cutoff_date, cutoff_label, planned_pct, notes FROM v_bi_dim_cutoff WHERE run_id = '{Escape(safeRunId)}'",
+                1);
+            var rows = verify["rows"] as JArray;
+            if (rows == null || rows.Count == 0)
+                throw new ToolRefusalException($"Run '{safeRunId}' was not found in takeoff runs (scio_metrado_partidas / scio_quantities).");
+
+            return new JObject
+            {
+                ["ok"] = true,
+                ["cutoff"] = rows[0]
+            };
+        }
+
         private static void EnsureSchema(IntPtr db, string dbPath)
         {
             if (string.Equals(_initializedDbPath, dbPath, StringComparison.OrdinalIgnoreCase)) return;
@@ -229,6 +309,14 @@ namespace Scio.Server
                     status TEXT,
                     suggested_fix TEXT
                 );
+                CREATE TABLE IF NOT EXISTS run_cutoffs (
+                    run_id TEXT PRIMARY KEY REFERENCES runs(run_id),
+                    cutoff_date TEXT NOT NULL,
+                    cutoff_label TEXT,
+                    planned_pct REAL,
+                    notes TEXT,
+                    updated_utc TEXT NOT NULL
+                );
                 CREATE INDEX IF NOT EXISTS idx_runs_cmd_ts ON runs(command, timestamp_utc);
                 CREATE INDEX IF NOT EXISTS idx_censo_run ON censo_elements(run_id);
                 CREATE INDEX IF NOT EXISTS idx_censo_category ON censo_elements(categoria);
@@ -240,6 +328,66 @@ namespace Scio.Server
                 CREATE INDEX IF NOT EXISTS idx_schedule_rows_run ON schedule_rows(run_id);
                 CREATE INDEX IF NOT EXISTS idx_query_rows_run ON query_rows(run_id);
                 CREATE INDEX IF NOT EXISTS idx_naming_results_run ON naming_results(run_id);
+                CREATE INDEX IF NOT EXISTS idx_run_cutoffs_date ON run_cutoffs(cutoff_date);
+
+                CREATE VIEW IF NOT EXISTS v_bi_dim_cutoff AS
+                SELECT
+                    r.run_id,
+                    r.command,
+                    COALESCE(r.model_name, '') AS model_name,
+                    COALESCE(c.cutoff_date, substr(r.timestamp_utc, 1, 10)) AS cutoff_date,
+                    COALESCE(NULLIF(c.cutoff_label, ''), COALESCE(c.cutoff_date, substr(r.timestamp_utc, 1, 10))) AS cutoff_label,
+                    c.planned_pct,
+                    r.timestamp_utc,
+                    r.total_rows,
+                    COALESCE(c.notes, '') AS notes
+                FROM runs r
+                LEFT JOIN run_cutoffs c ON c.run_id = r.run_id
+                WHERE r.command IN ('scio_metrado_partidas', 'scio_quantities');
+
+                CREATE VIEW IF NOT EXISTS v_bi_dim_partida AS
+                SELECT DISTINCT
+                    COALESCE(NULLIF(partida, ''), '(Sin partida)') AS partida,
+                    COALESCE(categoria, '') AS categoria,
+                    COALESCE(nivel, '') AS nivel
+                FROM metrados;
+
+                CREATE VIEW IF NOT EXISTS v_bi_fact_takeoff AS
+                SELECT
+                    m.run_id,
+                    COALESCE(c.cutoff_date, substr(r.timestamp_utc, 1, 10)) AS cutoff_date,
+                    COALESCE(NULLIF(c.cutoff_label, ''), COALESCE(c.cutoff_date, substr(r.timestamp_utc, 1, 10))) AS cutoff_label,
+                    COALESCE(r.model_name, '') AS model_name,
+                    COALESCE(NULLIF(m.partida, ''), '(Sin partida)') AS partida,
+                    COALESCE(m.categoria, '') AS categoria,
+                    COALESCE(m.nivel, '') AS nivel,
+                    COUNT(*) AS element_count,
+                    ROUND(SUM(COALESCE(m.volumen_m3, 0)), 4) AS volumen_m3,
+                    ROUND(SUM(COALESCE(m.area_m2, 0)), 4) AS area_m2,
+                    ROUND(SUM(COALESCE(m.longitud_m, 0)), 4) AS longitud_m
+                FROM metrados m
+                INNER JOIN runs r ON r.run_id = m.run_id
+                LEFT JOIN run_cutoffs c ON c.run_id = m.run_id
+                GROUP BY m.run_id, cutoff_date, cutoff_label, model_name, partida, categoria, nivel;
+
+                CREATE VIEW IF NOT EXISTS v_bi_scurve AS
+                SELECT
+                    r.run_id,
+                    COALESCE(c.cutoff_date, substr(r.timestamp_utc, 1, 10)) AS cutoff_date,
+                    COALESCE(NULLIF(c.cutoff_label, ''), COALESCE(c.cutoff_date, substr(r.timestamp_utc, 1, 10))) AS cutoff_label,
+                    COALESCE(r.model_name, '') AS model_name,
+                    c.planned_pct,
+                    r.timestamp_utc,
+                    COUNT(m.id) AS total_elements,
+                    ROUND(COALESCE(SUM(m.volumen_m3), 0), 4) AS total_volume_m3,
+                    ROUND(COALESCE(SUM(m.area_m2), 0), 4) AS total_area_m2,
+                    ROUND(COALESCE(SUM(m.longitud_m), 0), 4) AS total_length_m
+                FROM runs r
+                LEFT JOIN run_cutoffs c ON c.run_id = r.run_id
+                LEFT JOIN metrados m ON m.run_id = r.run_id
+                WHERE r.command IN ('scio_metrado_partidas', 'scio_quantities')
+                GROUP BY r.run_id, cutoff_date, cutoff_label, model_name, c.planned_pct, r.timestamp_utc
+                ORDER BY cutoff_date ASC, r.timestamp_utc ASC;
             ";
 
             ExecuteSql(db, schemaSql);

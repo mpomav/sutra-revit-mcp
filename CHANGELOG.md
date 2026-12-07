@@ -1,4 +1,38 @@
-# Changelog — Sutra (Revit, AutoCAD & Civil 3D MCP by SCIO DC)
+# Changelog — Sutra (Revit, AutoCAD, Civil 3D & Navisworks MCP by SCIO DC)
+
+## v1.5.0 — Suite Multi-Host: Navisworks, Civil 3D, BI & UI Fix (2026-12-06)
+
+### English
+Multi-host expansion adding **Autodesk Navisworks Manage** (`Scio.Navisworks`), Civil 3D Property Sets & Station/Offset tools, local-first Power BI star-schema & S-curve exports, configurable N-field naming schemas, built-in MCP Prompts, Revit modal-dialog watchdog, CAD→BIM workflow fixes, and a critical Revit Ribbon icon sizing fix.
+
+- **Autodesk Navisworks Manage (`Scio.Navisworks` + `NavisToolsRegistrar`):** new clean-room Navisworks Manage 2025–2027 plugin with session discovery, multi-host routing (`PinnedNavisPid`), and 8 tools: `scio_navis_context`, `scio_navis_clashes` (`summary`/`results`/`export_csv`), `scio_navis_viewpoints`, `scio_navis_selection_sets`, `scio_navis_properties`, `scio_navis_search`, `scio_navis_bbox`, and `scio_navis_model_transform`.
+- **Civil 3D & AutoCAD (`Scio.Cad`):** added `scio_c3d_property_sets` (late-bound Property Sets reader + transactional writer), `scio_c3d_station_offset` (bidirectional point ↔ PK/station + offset & uniform sampling), and CSV exports for profiles & corridors in `Civil3DExportCommand`.
+- **BI, Cut-off History & Power BI (`scio_bi_export` + `SqliteIngestor`):** local star-schema engine over `scio_local.db` supporting `tag_cutoff`, `list_cutoffs`, `scurve`, and `export_powerbi`.
+- **Configurable N-Field Naming (`NamingSchemaEngine` + `scio_naming` + `IsoInteropCommands`):** host-agnostic naming tool (`list_schemas`, `get_schema`, `save_schema`, `delete_schema`, `generate`, `parse`, `validate`) and configurable ISO 19650 / `infra_10` / custom N-field schemas across `scio_information_container`, `scio_cde_status`, and `scio_check_iso_naming`.
+- **Built-in MCP Prompts (`McpPromptCatalog` + `McpStdioHost`):** `prompts/list` and `prompts/get` with 5 guided workflows (`sutra_audit_missing_params`, `sutra_takeoff_cutoff`, `sutra_c3d_corridor_audit`, `sutra_qa_presync`, `sutra_bi_powerbi_package`).
+- **Revit Reliability & CAD→BIM:**
+  - `RevitModalWatchdog`: detects Win32 modal dialogs in Revit and fails fast with `revit_busy_modal` instead of hanging until timeout; safe dialog suppression in `RevitBridgeApp`.
+  - Background document resolution in `RevitContext` + `is_active` flag in `SessionCommands`.
+  - Nested CAD block extraction (`include_blocks`) in `scio_cad_inspect`, expanded `scio_georeference`, `include_footprint` in `scio_catalog_lookup`, deduplication + compact mode + Z double-elevation fix in `GeometryAndElementsCommands`, and `scio_capture_view` defaulting to `inline_image = true` (`pixel_size = 1200`).
+- **Code Mode & Permissions:** `trace_mode` (`full`/`errors`/`none`) and `target_document` forwarding in `CodeModeTool`; argument-aware `read_only` checks in `ToolPackResolver`.
+- **Revit Ribbon Icon Fix & UI Polish (`RibbonIconRenderer`, `ScioRibbon`, `AboutDialog`, `WelcomeTelemetryDialog`, `UpdateAvailableDialog`):**
+  - Fixed WPF `RenderTargetBitmap` double-scaling bug (200% zoomed/cropped Ribbon icons) by rendering exact 96-DPI `32×32` (`LargeImage`) and `16×16` (`Image`) bitmaps, plus crisp `96×96` → `48×48` dialog emblems.
+  - Added dedicated `Telemetry` icon, subtle inner bevel polish for Light/Dark Revit themes, fixed stale `salidas` tooltip path, and widened `AboutDialog` footer spacing.
+- **Installer & Docs:** UTF-8 XML manifest verification (`build/verify-manifests.ps1`), Windows 11 `0x800711C7` troubleshooting in `README.md`/`README.es.md`, LATAM brochure (`docs/SUTRA-BROCHURE-LATAM.md`), and CAD-to-Furniture guide (`docs/guides/CAD-A-MOBILIARIO.md`).
+
+### Español
+Expansión multi-host con soporte para **Autodesk Navisworks Manage** (`Scio.Navisworks`), Property Sets y Progresivas/Offsets en Civil 3D, motor local de BI/Power BI con curva S e historial de cortes, nomenclatura configurable de N campos, Prompts MCP integrados, watchdog de diálogos modales en Revit, mejoras CAD→BIM y corrección crítica del tamaño de iconos en el Ribbon de Revit.
+
+- **Autodesk Navisworks Manage (`Scio.Navisworks` + `NavisToolsRegistrar`):** nuevo plugin clean-room para Navisworks Manage 2025–2027 con descubrimiento de sesiones, enrutamiento multi-host y 8 herramientas (`scio_navis_context`, `scio_navis_clashes`, `scio_navis_viewpoints`, `scio_navis_selection_sets`, `scio_navis_properties`, `scio_navis_search`, `scio_navis_bbox`, `scio_navis_model_transform`).
+- **Civil 3D y AutoCAD (`Scio.Cad`):** nuevas herramientas `scio_c3d_property_sets` y `scio_c3d_station_offset` (punto ↔ PK/progresiva + offset y muestreo), más exportación CSV de perfiles y corredores.
+- **BI, Cortes Históricos y Power BI (`scio_bi_export`):** `tag_cutoff`, `list_cutoffs`, `scurve` y `export_powerbi` sobre `scio_local.db`.
+- **Nomenclatura Configurable N-campos (`scio_naming` + `IsoInteropCommands`):** soporte para ISO 19650 (7 campos), `infra_10` (10 campos) y esquemas personalizados.
+- **Prompts MCP integrados (`McpPromptCatalog`):** `prompts/list` y `prompts/get` con 5 flujos guiados listos para usar.
+- **Revit (Estabilidad y CAD→BIM):** watchdog de modales Win32 (`revit_busy_modal`), supresión segura de diálogos, soporte para documentos en segundo plano, bloques CAD anidados en `scio_cad_inspect`, `include_footprint` en `scio_catalog_lookup`, fix de doble elevación en Z al colocar familias, y `scio_capture_view` con `inline_image = true` por defecto.
+- **Corrección de iconos gigantes y pulido estético del Ribbon (`RibbonIconRenderer`, `ScioRibbon`, `AboutDialog`):**
+  - Corregido el bug de doble escalado en `RenderTargetBitmap` que hacía que los iconos del Ribbon y los emblemas de diálogos se vieran gigantes y recortados; ahora se renderizan a 96 DPI exactos (`32×32` y `16×16` en el Ribbon, `96×96` → `48×48` en diálogos).
+  - Nuevo ícono dedicado para Telemetría, bisel sutil compatible con tema Claro/Oscuro de Revit, ruta corregida en tooltip de salidas y mejor espaciado en el pie de `AboutDialog`.
+- **Instalador y Documentación:** verificación UTF-8 de manifiestos XML (`verify-manifests.ps1`), guía de solución para error `0x800711C7` en Windows 11, brochure LATAM y guía operativa CAD→Mobiliario.
 
 ## v1.4.0 — Casco y Chaleco (2026-11-28)
 

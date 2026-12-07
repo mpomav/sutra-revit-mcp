@@ -25,6 +25,7 @@ namespace Scio.Abstractions
     {
         private static readonly HashSet<string> CommonEnvelopeFields = new HashSet<string>(StringComparer.Ordinal)
         {
+            "document",
             "target_document",
             "verbosity",
             "idempotency_key",

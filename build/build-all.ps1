@@ -46,6 +46,16 @@ try {
         Write-Host "  Revit $yr OK ($($RevitProjects.Count)/$($RevitProjects.Count) projects)." -ForegroundColor Green
     }
 
+    foreach ($nyr in @(2025, 2026, 2027)) {
+        $navisApi = "C:\Program Files\Autodesk\Navisworks Manage $nyr\Autodesk.Navisworks.Api.dll"
+        if (Test-Path $navisApi) {
+            Write-Host "=== Building Scio.Navisworks ($nyr, $Configuration, net48) ===" -ForegroundColor Cyan
+            dotnet build src/Scio.Navisworks/Scio.Navisworks.csproj -p:NavisYear=$nyr -c $Configuration --nologo -v quiet
+            if ($LASTEXITCODE -ne 0) { throw "Scio.Navisworks build failed for Navisworks Manage $nyr." }
+            Write-Host "  Navisworks Manage $nyr OK." -ForegroundColor Green
+        }
+    }
+
     $VerifyManifests = Join-Path $PSScriptRoot "verify-manifests.ps1"
     if (Test-Path $VerifyManifests) {
         & $VerifyManifests -RepoRoot $RepoRoot

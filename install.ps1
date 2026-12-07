@@ -125,6 +125,34 @@ foreach ($yr in $Years) {
     Write-Host "  Installed Revit $yr -> $payloadDir" -ForegroundColor Green
 }
 
+$InstalledNavisYears = @()
+$NavisRunning = [bool](Get-Process -Name "Roamer" -ErrorAction SilentlyContinue)
+foreach ($nyr in @(2025, 2026, 2027)) {
+    $navisDir = "C:\Program Files\Autodesk\Navisworks Manage $nyr"
+    if (-not (Test-Path (Join-Path $navisDir "Autodesk.Navisworks.Api.dll"))) { continue }
+    if ($NavisRunning) {
+        Write-Warning "Navisworks Manage (Roamer.exe) is running; skipping Scio.Navisworks $nyr deployment. Close Navisworks and re-run install.ps1 to update it."
+        continue
+    }
+
+    Write-Host "=== Building & Installing Navisworks Manage $nyr (net48) ===" -ForegroundColor Cyan
+    $navisProj = Join-Path $RepoRoot "src\Scio.Navisworks\Scio.Navisworks.csproj"
+    dotnet build $navisProj -p:NavisYear=$nyr -c $Configuration --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "Scio.Navisworks build failed for Navisworks Manage $nyr." }
+
+    $navisPluginDir = Join-Path $env:APPDATA "Autodesk\Navisworks Manage $nyr\Plugins\Scio.Navisworks"
+    if (Test-Path $navisPluginDir) { Remove-Item -Path $navisPluginDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $navisPluginDir | Out-Null
+
+    $navisOut = Join-Path $RepoRoot "src\Scio.Navisworks\bin\$Configuration"
+    foreach ($dll in @("Scio.Navisworks.dll", "Newtonsoft.Json.dll")) {
+        $srcDll = Join-Path $navisOut $dll
+        if (Test-Path $srcDll) { Copy-Item -Path $srcDll -Destination $navisPluginDir -Force }
+    }
+    $InstalledNavisYears += $nyr
+    Write-Host "  Installed Navisworks Manage $nyr -> $navisPluginDir" -ForegroundColor Green
+}
+
 if (-not $SkipMcpConfig) {
     $cfgScript = Join-Path $RepoRoot "scripts\configure-mcp-clients.ps1"
     if (Test-Path $cfgScript) {
@@ -135,5 +163,8 @@ if (-not $SkipMcpConfig) {
 
 Write-Host ""
 Write-Host "Sutra — Revit MCP installed cleanly." -ForegroundColor Green
-Write-Host "  MCP Server : $ServerExe" -ForegroundColor Cyan
-Write-Host "  Revit Years: $($InstalledYears -join ', ')" -ForegroundColor Cyan
+Write-Host "  MCP Server      : $ServerExe" -ForegroundColor Cyan
+Write-Host "  Revit Years     : $($InstalledYears -join ', ')" -ForegroundColor Cyan
+if ($InstalledNavisYears.Count -gt 0) {
+    Write-Host "  Navisworks Years: $($InstalledNavisYears -join ', ')" -ForegroundColor Cyan
+}

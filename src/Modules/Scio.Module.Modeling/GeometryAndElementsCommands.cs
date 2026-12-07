@@ -76,11 +76,17 @@ namespace Scio.Module.Modeling
     [ScioTool("scio_create_elements", "modeling", "Create Revit elements (wall, floor, level, grid, family_instance, room) in mm coordinates with dry-run preview and post-commit verification.", ReadOnly = false)]
     public sealed class CreateElementsCommand : IRevitCommand
     {
-        [ScioParam("items", "Array of creation specs. Per-kind fields: wall { kind:'wall', start_mm:[x,y], end_mm:[x,y], level|level_id, type|type_id, height_mm?, offset_mm?, structural? }; floor { kind:'floor', boundary_mm:[[x,y],...], level|level_id, type|type_id? }; level { kind:'level', elevation_mm, name? }; grid { kind:'grid', start_mm:[x,y], end_mm:[x,y], name? }; family_instance { kind:'family_instance', location_mm:[x,y,z_rel_mm?], family?, type|type_id, level|level_id, host_id?, sill_height_mm?, offset_mm?, z_is_absolute?, structural_type? }; room { kind:'room', location_mm:[x,y], level|level_id, name?, number? }.", Required = true)]
+        [ScioParam("items", "Array of creation specs. Per-kind fields: wall { kind:'wall', start_mm:[x,y], end_mm:[x,y], level|level_id, type|type_id, height_mm?, offset_mm?, structural? }; floor { kind:'floor', boundary_mm:[[x,y],...], level|level_id, type|type_id? }; level { kind:'level', elevation_mm, name? }; grid { kind:'grid', start_mm:[x,y], end_mm:[x,y], name? }; family_instance { kind:'family_instance', location_mm:[x,y,z_rel_mm?], family?, type|type_id, level|level_id, host_id?, sill_height_mm?, offset_mm?, z_is_absolute?, rotation_deg?, flip_hand?, flip_facing?, mark?, comments?, parameters?, structural_type? }; room { kind:'room', location_mm:[x,y], level|level_id, name?, number? }.", Required = true)]
         public JArray Items { get; set; } = new JArray();
 
         [ScioParam("dry_run", "If true (default), previews creation and rolls back.")]
         public bool DryRun { get; set; } = true;
+
+        [ScioParam("deduplicate_tolerance_mm", "Optional XY tolerance in mm (>0) to skip duplicate family_instance items of the same type and level within this batch (default 0 = disabled).")]
+        public double DeduplicateToleranceMm { get; set; } = 0.0;
+
+        [ScioParam("compact", "When true, returns flat created_ids and summary counts instead of per-element objects to save tokens on large batches (default false).")]
+        public bool Compact { get; set; } = false;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CreateElementsCommand));
 
@@ -92,6 +98,8 @@ namespace Scio.Module.Modeling
                 return ToolResponse.Refusal(request.RequestId, "missing_items", "Provide a non-empty 'items' array.");
 
             bool dryRun = request.DryRun ?? request.Arguments.Value<bool?>("dry_run") ?? true;
+            double dedupTolMm = Math.Max(0.0, request.Arguments.Value<double?>("deduplicate_tolerance_mm") ?? 0.0);
+            bool compact = request.Arguments.Value<bool?>("compact") ?? false;
 
             return TransactionPipeline.RunVerified(
                 doc,
@@ -101,21 +109,48 @@ namespace Scio.Module.Modeling
                 d =>
                 {
                     var created = new JArray();
+                    var createdIds = new JArray();
                     var errors = new JArray();
+                    var seenPlacements = new List<(string key, double xMm, double yMm)>();
+                    int skippedDuplicates = 0;
 
                     foreach (var spec in items.OfType<JObject>())
                     {
                         string kind = (spec.Value<string>("kind") ?? string.Empty).Trim().ToLowerInvariant();
                         try
                         {
-                            Element el = CreateOne(d, kind, spec);
-                            created.Add(new JObject
+                            if (dedupTolMm > 0.0 && kind == "family_instance" && spec["location_mm"] != null)
                             {
-                                ["kind"] = kind,
-                                ["id"] = IdCompat.ToInt64(el.Id),
-                                ["unique_id"] = el.UniqueId,
-                                ["name"] = el.Name ?? string.Empty
-                            });
+                                var ptCheck = ModelingGeometryKit.ParsePointMm(spec["location_mm"]);
+                                double xMm = UnitKit.FeetToMm(ptCheck.X);
+                                double yMm = UnitKit.FeetToMm(ptCheck.Y);
+                                string key = $"{spec.Value<long?>("type_id")}|{spec.Value<string>("family")}|{spec.Value<string>("type")}|{spec.Value<long?>("level_id")}|{spec.Value<string>("level")}".ToLowerInvariant();
+                                bool isDup = seenPlacements.Any(p =>
+                                    p.key == key &&
+                                    Math.Sqrt((p.xMm - xMm) * (p.xMm - xMm) + (p.yMm - yMm) * (p.yMm - yMm)) <= dedupTolMm);
+                                if (isDup)
+                                {
+                                    skippedDuplicates++;
+                                    continue;
+                                }
+                                seenPlacements.Add((key, xMm, yMm));
+                            }
+
+                            Element el = CreateOne(d, kind, spec);
+                            ApplyPostCreateParameters(el, spec);
+
+                            long elId = IdCompat.ToInt64(el.Id);
+                            createdIds.Add(elId);
+                            if (!compact)
+                            {
+                                created.Add(new JObject
+                                {
+                                    ["kind"] = kind,
+                                    ["id"] = elId,
+                                    ["unique_id"] = el.UniqueId,
+                                    ["name"] = el.Name ?? string.Empty
+                                });
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -123,23 +158,69 @@ namespace Scio.Module.Modeling
                         }
                     }
 
-                    return new JObject
+                    var payload = new JObject
                     {
-                        ["created_count"] = created.Count,
-                        ["error_count"] = errors.Count,
-                        ["created"] = created,
-                        ["errors"] = errors
+                        ["created_count"] = createdIds.Count,
+                        ["error_count"] = errors.Count
                     };
+                    if (skippedDuplicates > 0) payload["skipped_duplicates"] = skippedDuplicates;
+                    if (compact)
+                    {
+                        payload["created_ids"] = createdIds;
+                        if (errors.Count > 0) payload["errors"] = errors;
+                    }
+                    else
+                    {
+                        payload["created"] = created;
+                        payload["errors"] = errors;
+                    }
+                    return payload;
                 },
                 (d, staged) =>
                 {
                     int verified = 0;
                     if (staged["created"] is JArray arr)
                         verified = arr.Count(t => RevitElementKit.ResolveElement(d, t["id"]) != null);
+                    else if (staged["created_ids"] is JArray idArr)
+                        verified = idArr.Count(t => RevitElementKit.ResolveElement(d, t) != null);
                     staged["verified_count"] = verified;
                     return staged;
                 },
                 $"Created elements from {items.Count} spec(s).");
+        }
+
+        private static void ApplyPostCreateParameters(Element el, JObject spec)
+        {
+            string? mark = spec.Value<string>("mark");
+            if (mark != null)
+            {
+                var p = el.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);
+                if (p != null && !p.IsReadOnly) p.Set(mark);
+            }
+
+            string? comments = spec.Value<string>("comments");
+            if (comments != null)
+            {
+                var p = el.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS);
+                if (p != null && !p.IsReadOnly) p.Set(comments);
+            }
+
+            if (spec["parameters"] is JObject paramMap)
+            {
+                foreach (var prop in paramMap.Properties())
+                {
+                    var p = RevitElementKit.FindParameter(el, prop.Name);
+                    if (p == null || p.IsReadOnly) continue;
+                    JToken valTok = prop.Value;
+                    string pUnit = "auto";
+                    if (prop.Value is JObject specObj && specObj["value"] != null)
+                    {
+                        valTok = specObj["value"]!;
+                        pUnit = specObj.Value<string>("unit") ?? "auto";
+                    }
+                    RevitElementKit.TrySetParameter(p, valTok, out _, pUnit);
+                }
+            }
         }
 
         private static Element CreateOne(Document doc, string kind, JObject spec)
@@ -193,10 +274,10 @@ namespace Scio.Module.Modeling
                     var rawPt = ModelingGeometryKit.ParsePointMm(spec["location_mm"]);
                     bool zIsAbsolute = spec.Value<bool?>("z_is_absolute") ?? false;
                     double? sillMm = spec.Value<double?>("sill_height_mm") ?? spec.Value<double?>("offset_mm");
-                    double zFeet = sillMm.HasValue
-                        ? lvl.Elevation + UnitKit.MmToFeet(sillMm.Value)
-                        : (zIsAbsolute ? rawPt.Z : lvl.Elevation + rawPt.Z);
-                    var pt = new XYZ(rawPt.X, rawPt.Y, zFeet);
+                    double relOffsetFeet = sillMm.HasValue
+                        ? UnitKit.MmToFeet(sillMm.Value)
+                        : (zIsAbsolute ? rawPt.Z - lvl.Elevation : rawPt.Z);
+                    double absZFeet = lvl.Elevation + relOffsetFeet;
 
                     FamilySymbol sym = ResolveFamilySymbol(doc, spec.Value<string>("family"), spec.Value<string>("type"), spec.Value<long?>("type_id"))
                         ?? throw new InvalidOperationException("Matching FamilySymbol not found.");
@@ -206,17 +287,42 @@ namespace Scio.Module.Modeling
                     var st = Enum.TryParse<StructuralType>(spec.Value<string>("structural_type") ?? "NonStructural", true, out var parsedSt)
                         ? parsedSt : StructuralType.NonStructural;
 
+                    // Revit API treats location.Z as a level-relative offset for OneLevelBased / WorkPlaneBased
+                    // unhosted families when calling NewFamilyInstance(pt, sym, lvl, st). Passing lvl.Elevation
+                    // doubles the level elevation (+lvl.Elevation twice).
+                    bool zIsRelativeInApi = host == null && sym.Family != null &&
+                        (sym.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased ||
+                         sym.Family.FamilyPlacementType == FamilyPlacementType.WorkPlaneBased);
+                    var pt = new XYZ(rawPt.X, rawPt.Y, zIsRelativeInApi ? relOffsetFeet : absZFeet);
+
                     FamilyInstance fi = host != null
                         ? doc.Create.NewFamilyInstance(pt, sym, host, lvl, st)
                         : doc.Create.NewFamilyInstance(pt, sym, lvl, st);
 
-                    if (sillMm.HasValue)
+                    // Always normalize the instance elevation/offset parameter to the requested level-relative offset
+                    // so families with non-zero defaults or Revit's Z-doubling quirk never drift off the target level.
+                    Parameter? elevParam = host != null
+                        ? (fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM)
+                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
+                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM))
+                        : (fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
+                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM)
+                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM));
+                    if (elevParam != null && !elevParam.IsReadOnly && Math.Abs(elevParam.AsDouble() - relOffsetFeet) > 1e-6)
+                        elevParam.Set(relOffsetFeet);
+
+                    double? rotDeg = spec.Value<double?>("rotation_deg");
+                    if (rotDeg.HasValue && Math.Abs(rotDeg.Value) > 1e-6)
                     {
-                        var sillParam = fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM)
-                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM);
-                        if (sillParam != null && !sillParam.IsReadOnly)
-                            sillParam.Set(UnitKit.MmToFeet(sillMm.Value));
+                        var axis = Line.CreateBound(new XYZ(rawPt.X, rawPt.Y, absZFeet), new XYZ(rawPt.X, rawPt.Y, absZFeet + 1.0));
+                        ElementTransformUtils.RotateElement(doc, fi.Id, axis, rotDeg.Value * Math.PI / 180.0);
                     }
+
+                    if ((spec.Value<bool?>("flip_hand") ?? false) && fi.CanFlipHand)
+                        fi.flipHand();
+                    if ((spec.Value<bool?>("flip_facing") ?? false) && fi.CanFlipFacing)
+                        fi.flipFacing();
+
                     return fi;
                 }
                 case "room":

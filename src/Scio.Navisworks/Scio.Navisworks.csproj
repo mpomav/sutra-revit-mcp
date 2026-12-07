@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Sutra — Autodesk Navisworks Manage MCP add-in (Scio.Navisworks).
+    Navisworks Manage 2025, 2026, and 2027 all run on .NET Framework 4.8 (net48).
+    Autodesk.Navisworks.Api.dll and Autodesk.Navisworks.Clash.dll are referenced
+    with Private=false; Navisworks provides them at load time.
+  -->
+  <PropertyGroup>
+    <NavisYear Condition="'$(NavisYear)' == ''">2025</NavisYear>
+    <NavisDir Condition="'$(NavisDir)' == ''">C:\Program Files\Autodesk\Navisworks Manage $(NavisYear)</NavisDir>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Scio.Navisworks</AssemblyName>
+    <RootNamespace>Scio.Navisworks</RootNamespace>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DefineConstants>NAVIS$(NavisYear)</DefineConstants>
+    <Deterministic>true</Deterministic>
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
+    <EnableSourceLink>false</EnableSourceLink>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="ScioNavisYear" Value="$(NavisYear)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Autodesk.Navisworks.Api">
+      <HintPath>$(NavisDir)\Autodesk.Navisworks.Api.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Autodesk.Navisworks.Clash">
+      <HintPath>$(NavisDir)\Autodesk.Navisworks.Clash.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

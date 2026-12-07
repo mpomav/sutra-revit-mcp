@@ -23,7 +23,7 @@ namespace Scio.Revit.Ui
             ScioTheme.Refresh();
 
             var win = new Window();
-            ScioTheme.ApplyWindowChrome(win, owner, "Acerca de Sutra — Revit MCP", 560, null, resizable: false);
+            ScioTheme.ApplyWindowChrome(win, owner, "Acerca de Sutra — Revit MCP", 600, null, resizable: false);
             win.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) win.Close(); };
 
             var root = new StackPanel { Background = ScioTheme.Ground };
@@ -43,9 +43,10 @@ namespace Scio.Revit.Ui
 
             var emblem = new Image
             {
-                Source = RibbonIconRenderer.Render(RibbonIconKind.About, 48),
+                Source = RibbonIconRenderer.Render(RibbonIconKind.About, 96),
                 Width = 48,
                 Height = 48,
+                Stretch = Stretch.Uniform,
                 Margin = new Thickness(0, 0, 16, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };

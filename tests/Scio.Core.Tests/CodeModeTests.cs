@@ -284,5 +284,64 @@ namespace Scio.Core.Tests
             Assert.Contains("structure", active);
             Assert.Contains("mep", active);
         }
+
+        [Fact]
+        public async Task CodeMode_TraceModeNoneAndErrors_OmitsOrFiltersTraceAndPreservesSec01()
+        {
+            var registry = new ServerToolRegistry { MockMode = true };
+            var host = new McpStdioHost(registry, schemaMode: "codemode");
+
+            var noneResp = await host.HandleJsonRpcLineAsync(new JObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 10,
+                ["method"] = "tools/call",
+                ["params"] = new JObject
+                {
+                    ["name"] = "scio_code_mode",
+                    ["arguments"] = new JObject
+                    {
+                        ["trace_mode"] = "none",
+                        ["code"] = "const h = scio.call('scio_health', {}); return { ok: true, h };"
+                    }
+                }
+            }.ToString(), CancellationToken.None);
+
+            var noneData = noneResp!["result"]!["structuredContent"]!["data"] as JObject;
+            Assert.NotNull(noneData);
+            Assert.Null(noneData!["trace"]);
+            Assert.Equal("none", noneData["stats"]!["trace_mode"]!.Value<string>());
+
+            var errResp = await host.HandleJsonRpcLineAsync(new JObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 11,
+                ["method"] = "tools/call",
+                ["params"] = new JObject
+                {
+                    ["name"] = "scio_code_mode",
+                    ["arguments"] = new JObject
+                    {
+                        ["trace_mode"] = "errors",
+                        ["code"] = "scio.call('scio_health', {}); return { done: 1 };"
+                    }
+                }
+            }.ToString(), CancellationToken.None);
+
+            var errData = errResp!["result"]!["structuredContent"]!["data"] as JObject;
+            Assert.NotNull(errData);
+            var errTrace = errData!["trace"] as JArray;
+            Assert.NotNull(errTrace);
+            Assert.Empty(errTrace!);
+
+            // SEC-01: when trace_mode='none', stats.captured_view=true stamped by CodeModeTool still authorizes inline image
+            string fakePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sutra-trace-none.png");
+            var cmAuthorized = new JObject
+            {
+                ["result"] = new JObject { ["image_path"] = fakePath },
+                ["stats"] = new JObject { ["captured_view"] = true, ["trace_mode"] = "none" }
+            };
+            Assert.Equal(fakePath, McpStdioHost.ExtractCapturedImagePath(CodeModeTool.ToolName, new JObject(), cmAuthorized));
+        }
     }
 }

@@ -33,6 +33,106 @@ namespace Scio.Module.CadIfc
             return counts;
         }
 
+        public sealed class CadBlockGroup
+        {
+            public string Name { get; set; } = string.Empty;
+            public int TotalCount { get; set; }
+            public int[]? LocalSizeMm { get; set; }
+            public List<double[]> Instances { get; } = new List<double[]>();
+        }
+
+        public static List<CadBlockGroup> ExtractBlockInstances(
+            Document doc,
+            ImportInstance cad,
+            string? layerFilter,
+            int maxInstances,
+            out int totalFound)
+        {
+            var groups = new Dictionary<string, CadBlockGroup>(StringComparer.OrdinalIgnoreCase);
+            totalFound = 0;
+            var opt = new Options { ComputeReferences = false, IncludeNonVisibleObjects = false };
+            var geom = cad.get_Geometry(opt);
+            if (geom == null) return new List<CadBlockGroup>();
+
+            CollectBlocks(doc, geom, Transform.Identity, 0, layerFilter, groups, maxInstances, ref totalFound);
+            return groups.Values.OrderByDescending(g => g.TotalCount).ToList();
+        }
+
+        private static void CollectBlocks(
+            Document doc,
+            GeometryElement geom,
+            Transform xform,
+            int depth,
+            string? layerFilter,
+            Dictionary<string, CadBlockGroup> groups,
+            int maxInstances,
+            ref int totalFound)
+        {
+            foreach (GeometryObject obj in geom)
+            {
+                if (obj is not GeometryInstance gi) continue;
+                Transform combined = xform.Multiply(gi.Transform);
+                GeometryElement? symGeom = gi.GetSymbolGeometry();
+
+                // Depth 0 is the root ImportInstance wrapper; depth >= 1 are nested CAD block inserts.
+                if (depth >= 1)
+                {
+                    bool layerMatch = string.IsNullOrWhiteSpace(layerFilter) || BlockMatchesLayer(doc, gi, symGeom, layerFilter!);
+                    if (layerMatch)
+                    {
+                        ElementId symId = gi.GetSymbolGeometryId().SymbolId;
+                        string? name = symId != ElementId.InvalidElementId ? doc.GetElement(symId)?.Name : null;
+                        if (string.IsNullOrWhiteSpace(name)) name = "(Anonymous)";
+                        if (!groups.TryGetValue(name!, out var grp))
+                        {
+                            grp = new CadBlockGroup { Name = name! };
+                            var bb = symGeom?.GetBoundingBox();
+                            if (bb != null && bb.Max.X >= bb.Min.X && bb.Max.Y >= bb.Min.Y)
+                            {
+                                grp.LocalSizeMm = new[]
+                                {
+                                    (int)Math.Round(UnitKit.FeetToMm(bb.Max.X - bb.Min.X)),
+                                    (int)Math.Round(UnitKit.FeetToMm(bb.Max.Y - bb.Min.Y))
+                                };
+                            }
+                            groups[name!] = grp;
+                        }
+
+                        grp.TotalCount++;
+                        totalFound++;
+                        if (totalFound <= maxInstances)
+                        {
+                            double xMm = Math.Round(UnitKit.FeetToMm(combined.Origin.X), 1);
+                            double yMm = Math.Round(UnitKit.FeetToMm(combined.Origin.Y), 1);
+                            double rotDeg = Math.Round(Math.Atan2(combined.BasisX.Y, combined.BasisX.X) * 180.0 / Math.PI, 1);
+                            grp.Instances.Add(new[] { xMm, yMm, rotDeg });
+                        }
+                    }
+                }
+
+                if (symGeom != null && depth < 4)
+                    CollectBlocks(doc, symGeom, combined, depth + 1, layerFilter, groups, maxInstances, ref totalFound);
+            }
+        }
+
+        private static bool BlockMatchesLayer(Document doc, GeometryInstance gi, GeometryElement? symGeom, string layerFilter)
+        {
+            if (gi.GraphicsStyleId != ElementId.InvalidElementId &&
+                doc.GetElement(gi.GraphicsStyleId) is GraphicsStyle gs &&
+                string.Equals(gs.GraphicsStyleCategory?.Name, layerFilter, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (symGeom == null) return false;
+            foreach (GeometryObject child in symGeom)
+            {
+                if (child.GraphicsStyleId != ElementId.InvalidElementId &&
+                    doc.GetElement(child.GraphicsStyleId) is GraphicsStyle cgs &&
+                    string.Equals(cgs.GraphicsStyleCategory?.Name, layerFilter, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         private static void CollectLines(
             Document doc,
             GeometryElement geom,
@@ -194,7 +294,7 @@ namespace Scio.Module.CadIfc
         }
     }
 
-    [ScioTool("scio_cad_inspect", "cad_ifc", "Inspect linked or imported CAD instances (DWG/DXF): list layers, line counts per layer, bounding boxes in mm, and optional compact [x1,y1,x2,y2] mm geometry for a layer.", ReadOnly = true)]
+    [ScioTool("scio_cad_inspect", "cad_ifc", "Inspect linked or imported CAD instances (DWG/DXF): list layers, host level, total transform in mm, line counts per layer, bounding boxes, optional nested CAD block inserts ([x_mm,y_mm,rot_deg]), and optional [x1,y1,x2,y2] mm geometry for a layer.", ReadOnly = true)]
     public sealed class CadInspectCommand : IRevitCommand
     {
         [ScioParam("import_id", "Optional ImportInstance ElementId to inspect in detail.")]
@@ -203,10 +303,16 @@ namespace Scio.Module.CadIfc
         [ScioParam("include_counts", "Include per-layer line/polyline segment counts (default true when import_id is specified).")]
         public bool? IncludeCounts { get; set; }
 
+        [ScioParam("include_blocks", "When true, extract nested CAD block inserts grouped by block name with Revit-space [x_mm,y_mm,rot_deg] positions (default false).")]
+        public bool IncludeBlocks { get; set; } = false;
+
+        [ScioParam("max_block_instances", "Maximum total block instances to return when include_blocks=true (default 1000, max 5000).")]
+        public int MaxBlockInstances { get; set; } = 1000;
+
         [ScioParam("include_geometry", "When true, return compact integer-mm [x1,y1,x2,y2] segments for 'layer_name' (default false).")]
         public bool IncludeGeometry { get; set; } = false;
 
-        [ScioParam("layer_name", "CAD layer name to extract geometry from when include_geometry=true.")]
+        [ScioParam("layer_name", "CAD layer name to filter geometry or blocks when include_geometry=true or include_blocks=true.")]
         public string LayerName { get; set; } = string.Empty;
 
         [ScioParam("max_segments", "Maximum geometry segments to return when include_geometry=true (default 1000, max 5000).")]
@@ -219,6 +325,8 @@ namespace Scio.Module.CadIfc
             var doc = context.RequireActiveDocument(request.TargetDocument);
             long? idArg = request.Arguments.Value<long?>("import_id");
             bool includeCounts = request.Arguments.Value<bool?>("include_counts") ?? idArg.HasValue;
+            bool includeBlocks = request.Arguments.Value<bool?>("include_blocks") ?? false;
+            int maxBlockInstances = Math.Max(1, Math.Min(5000, request.Arguments.Value<int?>("max_block_instances") ?? 1000));
             bool includeGeometry = request.Arguments.Value<bool?>("include_geometry") ?? false;
             string layerFilter = request.Arguments.Value<string>("layer_name") ?? string.Empty;
             int maxSegments = Math.Max(1, Math.Min(5000, request.Arguments.Value<int?>("max_segments") ?? 1000));
@@ -237,11 +345,26 @@ namespace Scio.Module.CadIfc
                         layers.Add(sub.Name);
                 }
 
+                var lvl = inst.LevelId != ElementId.InvalidElementId ? doc.GetElement(inst.LevelId) as Level : null;
+                Transform totalXform = inst.GetTotalTransform();
+                var xformObj = new JObject
+                {
+                    ["origin_mm"] = new JArray(
+                        Math.Round(UnitKit.FeetToMm(totalXform.Origin.X), 1),
+                        Math.Round(UnitKit.FeetToMm(totalXform.Origin.Y), 1),
+                        Math.Round(UnitKit.FeetToMm(totalXform.Origin.Z), 1)),
+                    ["rotation_deg"] = Math.Round(Math.Atan2(totalXform.BasisX.Y, totalXform.BasisX.X) * 180.0 / Math.PI, 2),
+                    ["scale"] = Math.Round(totalXform.Scale, 4)
+                };
+
                 var item = new JObject
                 {
                     ["id"] = IdCompat.ToInt64(inst.Id),
                     ["name"] = inst.Category?.Name ?? inst.Name,
                     ["is_linked"] = inst.IsLinked,
+                    ["level_id"] = lvl != null ? IdCompat.ToInt64(lvl.Id) : -1,
+                    ["level_name"] = lvl?.Name ?? string.Empty,
+                    ["transform_mm"] = xformObj,
                     ["layer_count"] = layers.Count,
                     ["layers"] = layers,
                     ["bbox_mm"] = RevitElementKit.SerializeBoundingBoxMm(inst.get_BoundingBox(null))
@@ -254,6 +377,30 @@ namespace Scio.Module.CadIfc
                     foreach (var kv in counts.OrderByDescending(k => k.Value))
                         countsObj[kv.Key] = kv.Value;
                     item["layer_counts"] = countsObj;
+                }
+
+                if (includeBlocks)
+                {
+                    var blockGroups = CadGeometryKit.ExtractBlockInstances(doc, inst, layerFilter, maxBlockInstances, out int totalFound);
+                    var blocksArr = new JArray();
+                    foreach (var g in blockGroups)
+                    {
+                        var instArr = new JArray();
+                        foreach (var pt in g.Instances)
+                            instArr.Add(new JArray(pt[0], pt[1], pt[2]));
+                        var bObj = new JObject
+                        {
+                            ["block_name"] = g.Name,
+                            ["count"] = g.TotalCount,
+                            ["instances"] = instArr
+                        };
+                        if (g.LocalSizeMm != null)
+                            bObj["local_size_mm"] = new JArray(g.LocalSizeMm[0], g.LocalSizeMm[1]);
+                        blocksArr.Add(bObj);
+                    }
+                    item["block_types_count"] = blocksArr.Count;
+                    item["total_block_instances"] = totalFound;
+                    item["blocks"] = blocksArr;
                 }
 
                 if (includeGeometry)
@@ -885,40 +1032,75 @@ namespace Scio.Module.CadIfc
         }
     }
 
-    [ScioTool("scio_georeference", "cad_ifc", "Inspect Project Base Point, Survey Point, Shared Site ProjectPosition (N/S, E/W, Elevation, True North angle), and SiteLocation.", ReadOnly = true)]
+    [ScioTool("scio_georeference", "cad_ifc", "Inspect Project Base Point, Survey Point (both internal and shared E/N/Elev coordinates), Shared Site ProjectPosition (N/S, E/W, Elevation, True North angle + sign convention), and SiteLocation.", ReadOnly = true)]
     public sealed class GeoreferenceCommand : IRevitCommand
     {
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(GeoreferenceCommand));
+
+        private static JObject FormatSharedCoords(ProjectPosition? pp, XYZ? fallbackShared)
+        {
+            if (pp != null)
+            {
+                return new JObject
+                {
+                    ["east_west_m"] = Math.Round(UnitKit.FeetToMm(pp.EastWest) / 1000.0, 3),
+                    ["north_south_m"] = Math.Round(UnitKit.FeetToMm(pp.NorthSouth) / 1000.0, 3),
+                    ["elevation_m"] = Math.Round(UnitKit.FeetToMm(pp.Elevation) / 1000.0, 3)
+                };
+            }
+            if (fallbackShared != null)
+            {
+                return new JObject
+                {
+                    ["east_west_m"] = Math.Round(UnitKit.FeetToMm(fallbackShared.X) / 1000.0, 3),
+                    ["north_south_m"] = Math.Round(UnitKit.FeetToMm(fallbackShared.Y) / 1000.0, 3),
+                    ["elevation_m"] = Math.Round(UnitKit.FeetToMm(fallbackShared.Z) / 1000.0, 3)
+                };
+            }
+            return new JObject();
+        }
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
             var site = doc.SiteLocation;
-            var pos = doc.ActiveProjectLocation?.GetProjectPosition(XYZ.Zero);
+            var activeLoc = doc.ActiveProjectLocation;
+            var pos = activeLoc?.GetProjectPosition(XYZ.Zero);
             var pbp = BasePoint.GetProjectBasePoint(doc);
             var sp = BasePoint.GetSurveyPoint(doc);
 
+            ProjectPosition? pbpPos = pbp != null ? activeLoc?.GetProjectPosition(pbp.Position) : null;
+            ProjectPosition? spPos = sp != null ? activeLoc?.GetProjectPosition(sp.Position) : null;
+
+            double trueNorthCcwDeg = pos == null ? 0.0 : Math.Round(UnitKit.RadToDeg(pos.Angle), 3);
+            double trueNorthCwDeg = pos == null ? 0.0 : Math.Round(((-UnitKit.RadToDeg(pos.Angle)) % 360.0 + 360.0) % 360.0, 3);
+
             var data = new JObject
             {
+                ["document"] = doc.Title,
                 ["place_name"] = site?.PlaceName ?? string.Empty,
                 ["latitude_deg"] = site == null ? 0 : Math.Round(UnitKit.RadToDeg(site.Latitude), 6),
                 ["longitude_deg"] = site == null ? 0 : Math.Round(UnitKit.RadToDeg(site.Longitude), 6),
                 ["time_zone"] = site?.TimeZone ?? 0,
+                ["angle_convention"] = "Revit API ProjectPosition.Angle: positive = counter-clockwise (CCW) from Project North (+Y internal) to True North (+Y shared). Use angle_to_true_north_cw_deg for clockwise compass azimuth.",
                 ["project_position_m"] = pos == null ? null : new JObject
                 {
                     ["east_west_m"] = Math.Round(UnitKit.FeetToMm(pos.EastWest) / 1000.0, 3),
                     ["north_south_m"] = Math.Round(UnitKit.FeetToMm(pos.NorthSouth) / 1000.0, 3),
                     ["elevation_m"] = Math.Round(UnitKit.FeetToMm(pos.Elevation) / 1000.0, 3),
-                    ["true_north_deg"] = Math.Round(UnitKit.RadToDeg(pos.Angle), 3)
+                    ["true_north_deg"] = trueNorthCcwDeg,
+                    ["angle_to_true_north_cw_deg"] = trueNorthCwDeg
                 },
                 ["project_base_point_m"] = pbp == null ? null : new JArray(
                     Math.Round(UnitKit.FeetToMm(pbp.Position.X) / 1000.0, 3),
                     Math.Round(UnitKit.FeetToMm(pbp.Position.Y) / 1000.0, 3),
                     Math.Round(UnitKit.FeetToMm(pbp.Position.Z) / 1000.0, 3)),
+                ["project_base_point_shared_m"] = pbp == null ? null : FormatSharedCoords(pbpPos, pbp.SharedPosition),
                 ["survey_point_m"] = sp == null ? null : new JArray(
                     Math.Round(UnitKit.FeetToMm(sp.Position.X) / 1000.0, 3),
                     Math.Round(UnitKit.FeetToMm(sp.Position.Y) / 1000.0, 3),
-                    Math.Round(UnitKit.FeetToMm(sp.Position.Z) / 1000.0, 3))
+                    Math.Round(UnitKit.FeetToMm(sp.Position.Z) / 1000.0, 3)),
+                ["survey_point_shared_m"] = sp == null ? null : FormatSharedCoords(spPos, sp.SharedPosition)
             };
             return ToolResponse.Success(request.RequestId, data, $"Georeference read for '{doc.Title}'.");
         }

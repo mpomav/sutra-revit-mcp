@@ -31,7 +31,7 @@ namespace Scio.Server
                 return plus > 0 ? info.InformationalVersion.Substring(0, plus) : info.InformationalVersion;
             }
             var v = asm.GetName().Version;
-            return v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.3.0";
+            return v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.5.0";
         }
         private readonly ServerToolRegistry _registry;
         private readonly string _schemaMode;
@@ -75,7 +75,7 @@ namespace Scio.Server
                 {
                     Name = "scio_target",
                     Pack = "core",
-                    Description = "List active Revit and AutoCAD/Civil 3D sessions or pin a specific host, Revit year, or PID for subsequent tool calls.",
+                    Description = "List active Revit, AutoCAD/Civil 3D, and Navisworks Manage sessions or pin a specific host, Revit year, or PID for subsequent tool calls.",
                     ReadOnly = true,
                     InputSchema = new JObject
                     {
@@ -85,11 +85,11 @@ namespace Scio.Server
                             ["host"] = new JObject
                             {
                                 ["type"] = "string",
-                                ["enum"] = new JArray("revit", "autocad", "civil3d", "cad", "auto"),
-                                ["description"] = "Optional desktop host to pin ('revit', 'autocad', 'civil3d', 'cad') or 'auto' to clear."
+                                ["enum"] = new JArray("revit", "autocad", "civil3d", "cad", "navisworks", "auto"),
+                                ["description"] = "Optional desktop host to pin ('revit', 'autocad', 'civil3d', 'cad', 'navisworks') or 'auto' to clear."
                             },
                             ["revit_year"] = new JObject { ["type"] = "integer", ["description"] = "Optional Revit year (2023-2027) to target." },
-                            ["pid"] = new JObject { ["type"] = "integer", ["description"] = "Optional Revit or AutoCAD/Civil 3D process ID to pin." },
+                            ["pid"] = new JObject { ["type"] = "integer", ["description"] = "Optional Revit, AutoCAD/Civil 3D, or Navisworks process ID to pin." },
                             ["clear"] = new JObject { ["type"] = "boolean", ["description"] = "Clear any pinned session and return to auto-discovery." }
                         },
                         ["additionalProperties"] = false
@@ -99,6 +99,7 @@ namespace Scio.Server
                 {
                     var revitSessions = SessionRegistry.DiscoverLiveSessions();
                     var cadSessions = CadSessionRegistry.DiscoverLiveCadSessions();
+                    var navisSessions = CadSessionRegistry.DiscoverLiveNavisSessions();
                     bool targetChanged = false;
 
                     string? hostArg = req.Arguments.Value<string>("host")?.Trim().ToLowerInvariant();
@@ -108,6 +109,7 @@ namespace Scio.Server
                         _registry.PreferredRevitYear = null;
                         _registry.PinnedHost = null;
                         _registry.PinnedCadPid = null;
+                        _registry.PinnedNavisPid = null;
                         targetChanged = true;
                     }
                     else
@@ -118,11 +120,13 @@ namespace Scio.Server
                         {
                             var byRevitPid = revitSessions.FirstOrDefault(s => s.Pid == pid.Value);
                             var byCadPid = cadSessions.FirstOrDefault(s => s.Pid == pid.Value);
+                            var byNavisPid = navisSessions.FirstOrDefault(s => s.Pid == pid.Value);
                             if (byRevitPid != null)
                             {
                                 _registry.PinnedPipeName = byRevitPid.PipeName;
                                 _registry.PinnedHost = "revit";
                                 _registry.PinnedCadPid = null;
+                                _registry.PinnedNavisPid = null;
                                 targetChanged = true;
                             }
                             else if (byCadPid != null)
@@ -130,11 +134,20 @@ namespace Scio.Server
                                 _registry.PinnedCadPid = byCadPid.Pid;
                                 _registry.PinnedHost = byCadPid.Host;
                                 _registry.PinnedPipeName = null;
+                                _registry.PinnedNavisPid = null;
+                                targetChanged = true;
+                            }
+                            else if (byNavisPid != null)
+                            {
+                                _registry.PinnedNavisPid = byNavisPid.Pid;
+                                _registry.PinnedHost = "navisworks";
+                                _registry.PinnedPipeName = null;
+                                _registry.PinnedCadPid = null;
                                 targetChanged = true;
                             }
                             else
                             {
-                                return ToolResponse.Refusal(req.RequestId, "session_not_found", $"No live Revit or AutoCAD/Civil 3D session with PID {pid.Value}.");
+                                return ToolResponse.Refusal(req.RequestId, "session_not_found", $"No live Revit, AutoCAD/Civil 3D, or Navisworks session with PID {pid.Value}.");
                             }
                         }
                         else if (!string.IsNullOrWhiteSpace(hostArg))
@@ -146,12 +159,23 @@ namespace Scio.Server
                                     return ToolResponse.Refusal(req.RequestId, "session_not_found", $"No live '{hostArg}' session found.");
                                 _registry.PinnedHost = hostArg;
                                 _registry.PinnedCadPid = matchingCad.Count == 1 ? matchingCad[0].Pid : (int?)null;
+                                _registry.PinnedNavisPid = null;
+                                targetChanged = true;
+                            }
+                            else if (ServerToolRegistry.IsNavisHostFilter(hostArg))
+                            {
+                                if (navisSessions.Count == 0)
+                                    return ToolResponse.Refusal(req.RequestId, "session_not_found", "No live Navisworks Manage session found.");
+                                _registry.PinnedHost = "navisworks";
+                                _registry.PinnedNavisPid = navisSessions.Count == 1 ? navisSessions[0].Pid : (int?)null;
+                                _registry.PinnedCadPid = null;
                                 targetChanged = true;
                             }
                             else if (hostArg == "revit")
                             {
                                 _registry.PinnedHost = "revit";
                                 _registry.PinnedCadPid = null;
+                                _registry.PinnedNavisPid = null;
                                 targetChanged = true;
                             }
                         }
@@ -161,6 +185,7 @@ namespace Scio.Server
                             _registry.PinnedPipeName = null;
                             _registry.PinnedHost = "revit";
                             _registry.PinnedCadPid = null;
+                            _registry.PinnedNavisPid = null;
                             targetChanged = true;
                         }
                     }
@@ -169,20 +194,25 @@ namespace Scio.Server
 
                     var sanitizedRevit = SanitizeSessions(JArray.FromObject(revitSessions));
                     var sanitizedCad = SanitizeSessions(JArray.FromObject(cadSessions));
+                    var sanitizedNavis = SanitizeSessions(JArray.FromObject(navisSessions));
 
                     var activeCad = _registry.ResolveCadTarget(out _);
+                    var activeNavis = _registry.ResolveNavisTarget(out _);
                     var data = new JObject
                     {
                         ["active_pipe"] = _registry.ResolveTargetPipe(),
                         ["active_cad_pipe"] = activeCad?.PipeName,
+                        ["active_navis_pipe"] = activeNavis?.PipeName,
                         ["pinned_host"] = _registry.PinnedHost,
                         ["pinned_cad_pid"] = _registry.PinnedCadPid,
+                        ["pinned_navis_pid"] = _registry.PinnedNavisPid,
                         ["preferred_year"] = _registry.PreferredRevitYear,
-                        ["targets_found"] = revitSessions.Count + cadSessions.Count,
+                        ["targets_found"] = revitSessions.Count + cadSessions.Count + navisSessions.Count,
                         ["sessions"] = sanitizedRevit,
-                        ["cad_sessions"] = sanitizedCad
+                        ["cad_sessions"] = sanitizedCad,
+                        ["navisworks_sessions"] = sanitizedNavis
                     };
-                    return ToolResponse.Success(req.RequestId, data, $"Found {revitSessions.Count} Revit and {cadSessions.Count} CAD session(s).");
+                    return ToolResponse.Success(req.RequestId, data, $"Found {revitSessions.Count} Revit, {cadSessions.Count} CAD, and {navisSessions.Count} Navisworks session(s).");
                 });
 
             _registry.RegisterServerTool(
@@ -191,6 +221,7 @@ namespace Scio.Server
 
             LocalToolsRegistrar.RegisterAll(_registry);
             CadToolsRegistrar.RegisterAll(_registry);
+            NavisToolsRegistrar.RegisterAll(_registry);
 
             _registry.RegisterRemoteTool(new ToolDescriptor
             {
@@ -309,11 +340,13 @@ namespace Scio.Server
                 },
                 async (req, ct) =>
                 {
+                    var innerArgs = req.Arguments["arguments"] as JObject ?? new JObject();
                     var inner = new ToolRequest
                     {
                         RequestId = req.RequestId,
                         Tool = req.Arguments.Value<string>("tool") ?? string.Empty,
-                        Arguments = req.Arguments["arguments"] as JObject ?? new JObject()
+                        Arguments = innerArgs,
+                        TargetDocument = innerArgs.Value<string>("document") ?? innerArgs.Value<string>("target_document")
                     };
                     return await _registry.DispatchAsync(inner, ct).ConfigureAwait(false);
                 });
@@ -364,7 +397,8 @@ namespace Scio.Server
                         ["capabilities"] = new JObject
                         {
                             ["tools"] = new JObject { ["listChanged"] = true },
-                            ["resources"] = new JObject { ["listChanged"] = false }
+                            ["resources"] = new JObject { ["listChanged"] = false },
+                            ["prompts"] = new JObject { ["listChanged"] = false }
                         },
                         ["serverInfo"] = new JObject
                         {
@@ -389,6 +423,12 @@ namespace Scio.Server
 
                 case "resources/read":
                     return await HandleResourceReadAsync(id, @params, ct).ConfigureAwait(false);
+
+                case "prompts/list":
+                    return MakeJsonRpcResult(id, McpPromptCatalog.BuildPromptsList());
+
+                case "prompts/get":
+                    return HandlePromptGet(id, @params);
 
                 default:
                     return MakeJsonRpcError(id, -32601, $"Method not found: {method}");
@@ -451,7 +491,7 @@ namespace Scio.Server
             {
                 Tool = toolName,
                 Arguments = args,
-                TargetDocument = args.Value<string>("target_document"),
+                TargetDocument = args.Value<string>("document") ?? args.Value<string>("target_document"),
                 DryRun = args.Value<bool?>("dry_run"),
                 Verbosity = args.Value<string>("verbosity") ?? "standard"
             };
@@ -532,12 +572,13 @@ namespace Scio.Server
             if (string.Equals(toolName, CodeModeTool.ToolName, StringComparison.Ordinal) && data is JObject cmObj)
             {
                 // Security guard (SEC-01): only attach an inline image from Code Mode when
-                // scio_capture_view actually ran and succeeded in this execution trace.
+                // scio_capture_view actually ran and succeeded in this execution trace (or server-stamped stats).
                 bool capturedInTrace = cmObj["trace"] is JArray traceArr && traceArr.Any(t =>
                     t is JObject step &&
                     step.Value<bool?>("ok") == true &&
                     string.Equals(step.Value<string>("tool"), "scio_capture_view", StringComparison.Ordinal));
-                if (!capturedInTrace) return null;
+                bool capturedInStats = cmObj["stats"] is JObject statsObj && statsObj.Value<bool?>("captured_view") == true;
+                if (!capturedInTrace && !capturedInStats) return null;
 
                 if (cmObj["result"] is JObject resObj)
                     return resObj.Value<string>("image_path");
@@ -613,6 +654,16 @@ namespace Scio.Server
                     ["text"] = JObject.FromObject(desc).ToString(Formatting.Indented)
                 })
             });
+        }
+
+        private static JObject HandlePromptGet(JToken id, JObject @params)
+        {
+            string name = @params.Value<string>("name") ?? string.Empty;
+            var arguments = @params["arguments"] as JObject ?? new JObject();
+            if (!McpPromptCatalog.TryGetPrompt(name, arguments, out JObject result, out string error))
+                return MakeJsonRpcError(id, -32602, error);
+
+            return MakeJsonRpcResult(id, result);
         }
 
         private static JArray SanitizeSessions(JArray sessions)

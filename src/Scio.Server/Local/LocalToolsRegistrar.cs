@@ -51,6 +51,15 @@ namespace Scio.Server
 
             Register(
                 registry,
+                name: "scio_bi_export",
+                pack: "local",
+                description: "Local-first BI star-schema & cut-off history engine over scio_local.db: tag_cutoff, list_cutoffs, scurve, and export_powerbi (fact/dim CSVs, S-curve, DAX measures, and JSON cut-off log).",
+                readOnly: false,
+                openWorld: true,
+                executor: (args, ct) => BiExportTool.Handle(args, ct));
+
+            Register(
+                registry,
                 name: "scio_suggest_workflow",
                 pack: "core",
                 description: "Recommend Sutra v1.0.0 tools and workflow steps for a natural-language BIM goal (ES/EN).",
@@ -138,6 +147,15 @@ namespace Scio.Server
                 readOnly: false,
                 openWorld: false,
                 executor: (args, ct) => AuditAccessTool.HandleRequestPythonAccess(args, ct));
+
+            Register(
+                registry,
+                name: "scio_naming",
+                pack: "local",
+                description: "Configurable N-field nomenclature engine (host-agnostic: Civil 3D, AutoCAD, Revit, or local folders). Supports ISO 19650 7-field, 9-field extended, 10-field linear infrastructure, or arbitrary custom schemas saved in %USERPROFILE%\\.scio\\naming-schemas.json: generate, validate (name/names/folder_path), parse, list_schemas, get_schema, save_schema, delete_schema.",
+                readOnly: false,
+                openWorld: true,
+                executor: (args, ct) => NamingTool.Handle(args, ct));
 
             registry.RegisterServerTool(
                 new ToolDescriptor
