@@ -56,7 +56,7 @@ namespace Scio.Server
                 TargetHost = "cad",
                 Pack = "cad",
                 ReadOnly = true,
-                Description = "Read DBText, format-stripped MText, and BlockReference attribute texts from AutoCAD/Civil 3D with coordinates normalized to mm (matching linked DWGs in Revit). Defaults to compact [x_mm, y_mm, height_mm, text, layer] rows to minimize tokens.",
+                Description = "Read DBText, format-stripped MText, and BlockReference attribute texts from AutoCAD/Civil 3D with 64-bit double coordinates in mm (rounded to 0.1 mm, UTM-safe). Defaults to compact [x_mm, y_mm, height_mm, text, layer] rows (with optional [x1, y1, x2, y2] extents when include_extents=true), optional origin_mm relative shift (defaults to lower-left of bbox_mm when bbox_mm is set), and units_override.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""properties"": {
@@ -65,9 +65,12 @@ namespace Scio.Server
     ""text_filter"": { ""type"": ""string"" },
     ""include_mtext"": { ""type"": ""boolean"", ""default"": true },
     ""include_attributes"": { ""type"": ""boolean"", ""default"": true },
+    ""include_extents"": { ""type"": ""boolean"", ""default"": false },
     ""compact"": { ""type"": ""boolean"", ""default"": true },
     ""bbox_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },
     ""bbox"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },
+    ""origin_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 2 },
+    ""units_override"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 5000, ""default"": 500 }
   },
   ""additionalProperties"": false
@@ -81,20 +84,24 @@ namespace Scio.Server
                 TargetHost = "cad",
                 Pack = "cad",
                 ReadOnly = true,
-                Description = "Compact high-density AutoCAD/Civil 3D reader for TEXT, MTEXT, INSERT (with dynamic block effective name & attributes), and HATCH (outer boundary polygon <= 100mm chord). Coordinates normalized to integer mm in WCS, with nested block traversal, spatial deduplication, bbox_mm filter, and offset/max_items pagination.",
+                Description = "Compact high-density AutoCAD/Civil 3D reader for TEXT, MTEXT, INSERT (dynamic block effective name & attributes), HATCH (outer boundary polygon <= 100mm chord), LINE, and LWPOLYLINE (segments [x1, y1, x2, y2, layer] with min_length_mm filter). Uses 64-bit double mm rounded to 0.1 mm (UTM-safe), optional origin_mm relative shift (defaults to lower-left of bbox_mm when bbox_mm is set), include_extents, units_override, nested block traversal, spatial deduplication, bbox_mm filter, and offset/max_items pagination.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""required"": [""types""],
   ""properties"": {
-    ""types"": { ""type"": ""array"", ""minItems"": 1, ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""INSERT"", ""HATCH""] } },
+    ""types"": { ""type"": ""array"", ""minItems"": 1, ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""INSERT"", ""HATCH"", ""LINE"", ""LWPOLYLINE""] } },
     ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
     ""layer_match"": { ""type"": ""string"", ""enum"": [""exact"", ""contains""], ""default"": ""exact"" },
     ""bbox_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },
+    ""origin_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 2 },
+    ""units_override"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
     ""space"": { ""type"": ""string"", ""enum"": [""model"", ""paper"", ""all""], ""default"": ""model"" },
     ""explode_nested"": { ""type"": ""boolean"", ""default"": true },
     ""include_attributes"": { ""type"": ""boolean"", ""default"": true },
     ""include_hatch_boundary"": { ""type"": ""boolean"", ""default"": true },
+    ""include_extents"": { ""type"": ""boolean"", ""default"": false },
     ""text_contains"": { ""type"": [""string"", ""null""] },
+    ""min_length_mm"": { ""type"": ""number"", ""minimum"": 0, ""default"": 0 },
     ""dedupe_tolerance_mm"": { ""type"": ""number"", ""minimum"": 0, ""default"": 5 },
     ""max_items"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 5000, ""default"": 2000 },
     ""offset"": { ""type"": ""integer"", ""minimum"": 0, ""default"": 0 }

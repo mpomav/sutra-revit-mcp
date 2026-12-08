@@ -37,7 +37,7 @@ namespace Scio.Module.CadIfc
         {
             public string Name { get; set; } = string.Empty;
             public int TotalCount { get; set; }
-            public int[]? LocalSizeMm { get; set; }
+            public double[]? LocalSizeMm { get; set; }
             public List<double[]> Instances { get; } = new List<double[]>();
         }
 
@@ -91,8 +91,8 @@ namespace Scio.Module.CadIfc
                             {
                                 grp.LocalSizeMm = new[]
                                 {
-                                    (int)Math.Round(UnitKit.FeetToMm(bb.Max.X - bb.Min.X)),
-                                    (int)Math.Round(UnitKit.FeetToMm(bb.Max.Y - bb.Min.Y))
+                                    Math.Round(UnitKit.FeetToMm(bb.Max.X - bb.Min.X), 1),
+                                    Math.Round(UnitKit.FeetToMm(bb.Max.Y - bb.Min.Y), 1)
                                 };
                             }
                             groups[name!] = grp;
@@ -309,7 +309,7 @@ namespace Scio.Module.CadIfc
         [ScioParam("max_block_instances", "Maximum total block instances to return when include_blocks=true (default 1000, max 5000).")]
         public int MaxBlockInstances { get; set; } = 1000;
 
-        [ScioParam("include_geometry", "When true, return compact integer-mm [x1,y1,x2,y2] segments for 'layer_name' (default false).")]
+        [ScioParam("include_geometry", "When true, return compact mm [x1,y1,x2,y2] segments (double rounded to 0.1 mm) for 'layer_name' (default false).")]
         public bool IncludeGeometry { get; set; } = false;
 
         [ScioParam("layer_name", "CAD layer name to filter geometry or blocks when include_geometry=true or include_blocks=true.")]
@@ -412,10 +412,10 @@ namespace Scio.Module.CadIfc
                         var p0 = ln.GetEndPoint(0);
                         var p1 = ln.GetEndPoint(1);
                         segArr.Add(new JArray(
-                            (int)Math.Round(UnitKit.FeetToMm(p0.X)),
-                            (int)Math.Round(UnitKit.FeetToMm(p0.Y)),
-                            (int)Math.Round(UnitKit.FeetToMm(p1.X)),
-                            (int)Math.Round(UnitKit.FeetToMm(p1.Y))));
+                            Math.Round(UnitKit.FeetToMm(p0.X), 1),
+                            Math.Round(UnitKit.FeetToMm(p0.Y), 1),
+                            Math.Round(UnitKit.FeetToMm(p1.X), 1),
+                            Math.Round(UnitKit.FeetToMm(p1.Y), 1)));
                     }
                     item["geometry_layer"] = string.IsNullOrWhiteSpace(layerFilter) ? "(all)" : layerFilter;
                     item["total_segments"] = segs.Count;

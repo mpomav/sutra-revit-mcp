@@ -1,5 +1,23 @@
 # Changelog — Sutra (Revit, AutoCAD, Civil 3D & Navisworks MCP by SCIO DC)
 
+## [Unreleased]
+
+### English
+- **UTM Coordinates Fix & Table Reading Enhancements (`scio_cad_texts`, `scio_cad_entities`, `scio_cad_inspect`):**
+  - Replaced `int32` coordinate casts with 64-bit `double` rounded to `0.1 mm` across AutoCAD (`CadTextsCommand`, `CadEntitiesCommand`) and Revit (`CadInspectCommand`), eliminating `int.MaxValue` (`2147483647`) saturation on UTM Northing coordinates (~9.4 × 10⁹ mm).
+  - Added optional `origin_mm: [x, y]` relative coordinate shift (auto-defaults to the lower-left corner of `bbox_mm` when `bbox_mm` is set) and reported `origin_mm` in responses.
+  - Added `include_extents: bool` to return `[x1, y1, x2, y2]` text bounding boxes without changing the compact `[x_mm, y_mm, height_mm, text, layer]` column order.
+  - Added `LINE` and `LWPOLYLINE` support in `scio_cad_entities` as `[x1, y1, x2, y2, layer]` segments under `"lines"` with `min_length_mm` filtering, exact segment-vs-bbox intersection, and canonical `Int64` deduplication.
+  - Added `units_override: "m" | "mm" | "cm"` for DWGs with misconfigured `INSUNITS`, and fixed `HATCH` polygon extraction/deduplication and shoelace area precision at UTM scale.
+
+### Español
+- **Corrección de coordenadas UTM y mejoras para lectura de cuadros (`scio_cad_texts`, `scio_cad_entities`, `scio_cad_inspect`):**
+  - Se reemplazaron los casts `int32` por `double` de 64 bits redondeado a `0.1 mm` en AutoCAD (`CadTextsCommand`, `CadEntitiesCommand`) y Revit (`CadInspectCommand`), eliminando la saturación en `2147483647` con coordenadas Norte UTM (~9.4 × 10⁹ mm).
+  - Se agregó `origin_mm: [x, y]` opcional para coordenadas relativas (si se omite y hay `bbox_mm`, usa la esquina inferior izquierda de `bbox_mm`) y se incluye `origin_mm` en la respuesta.
+  - Se agregó `include_extents: bool` para devolver la caja del texto `[x1, y1, x2, y2]` sin alterar el orden del formato compacto `[x_mm, y_mm, height_mm, text, layer]`.
+  - Se agregaron los tipos `LINE` y `LWPOLYLINE` en `scio_cad_entities` como segmentos `[x1, y1, x2, y2, layer]` en `"lines"`, con filtro `min_length_mm`, intersección exacta con `bbox_mm` y deduplicación canónica en `Int64`.
+  - Se agregó `units_override: "m" | "mm" | "cm"` para DWG con `INSUNITS` errado, y se corrigió la precisión de polígonos, deduplicación y área `HATCH` en escala UTM.
+
 ## v1.6.0 — Muro de Contención (2026-12-07)
 
 ### English
