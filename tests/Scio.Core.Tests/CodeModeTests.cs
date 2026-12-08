@@ -387,5 +387,56 @@ namespace Scio.Core.Tests
             Assert.NotNull(fullResources);
             Assert.Contains(fullResources!, r => r.Value<string>("uri") == "scio://contract/tools/scio_health");
         }
+
+        [Fact]
+        public async Task CodeMode_SupportsBitwiseExponentiationAndRegexLiterals()
+        {
+            var registry = new ServerToolRegistry { MockMode = true };
+            var host = new McpStdioHost(registry, schemaMode: "codemode");
+
+            string script = @"
+var x = (123.7 | 0);
+var mask = (1 | 4) & 5;
+var xr = 6 ^ 3;
+var neg = ~0;
+var sh = (1 << 4) >> 2;
+var ush = (-1 >>> 24);
+var pw = 2 ** 3;
+var acc = 3; acc |= 4; acc &= 5; acc ^= 1; acc %= 3;
+var divCheck = (10 + 20) / 2;
+var matched = /SS\.HH|BAÑO/i.test('Nivel 1 | ss.hh');
+var parts = 'Walls | Nivel 1 | 200'.split(/\s*\|\s*/);
+var cleaned = 'a|b|c'.replace(/a|c/g, 'X');
+return { x, mask, xr, neg, sh, ush, pw, acc, divCheck, matched, parts, cleaned };
+";
+
+            var resp = await host.HandleJsonRpcLineAsync(new JObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 20,
+                ["method"] = "tools/call",
+                ["params"] = new JObject
+                {
+                    ["name"] = "scio_code_mode",
+                    ["arguments"] = new JObject { ["code"] = script }
+                }
+            }.ToString(), CancellationToken.None);
+
+            Assert.NotNull(resp);
+            Assert.False(resp!["result"]!["isError"]!.Value<bool>());
+            var res = resp["result"]!["structuredContent"]!["data"]!["result"]!;
+            Assert.Equal(123, res["x"]!.Value<int>());
+            Assert.Equal(5, res["mask"]!.Value<int>());
+            Assert.Equal(5, res["xr"]!.Value<int>());
+            Assert.Equal(-1, res["neg"]!.Value<int>());
+            Assert.Equal(4, res["sh"]!.Value<int>());
+            Assert.Equal(255, res["ush"]!.Value<int>());
+            Assert.Equal(8, res["pw"]!.Value<int>());
+            Assert.Equal(1, res["acc"]!.Value<int>());
+            Assert.Equal(15, res["divCheck"]!.Value<int>());
+            Assert.True(res["matched"]!.Value<bool>());
+            Assert.Equal(new[] { "Walls", "Nivel 1", "200" }, res["parts"]!.ToObject<string[]>());
+            Assert.Equal("X|b|X", res["cleaned"]!.Value<string>());
+        }
     }
 }
