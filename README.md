@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://github.com/mpomav/sutra-revit-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/mpomav/sutra-revit-mcp?label=release&color=E06400" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Revit-2023%E2%80%932027-0696D7" alt="Revit 2023-2027" />
-  <img src="https://img.shields.io/badge/tools-130%20clean--room-1F9D68" alt="130 clean-room tools" />
+  <img src="https://img.shields.io/badge/tools-190%2B%20clean--room-1F9D68" alt="190+ clean-room tools" />
   <img src="https://img.shields.io/badge/Code%20Mode-default-E06400" alt="Code Mode default" />
   <a href="PROVENANCE.md"><img src="https://img.shields.io/badge/architecture-modular%20clean--room-6E56CF" alt="Modular clean-room architecture" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0" /></a>
@@ -26,13 +26,25 @@
 
 **Sutra** *(from the Nepali/Sanskrit **Sutradhara** — the master builder who holds the layout cord)* is a **clean-room, modular MCP server and Autodesk Revit 2023–2027 add-in** connecting AI assistants (**Claude Desktop, Claude Code, Codex, Cursor, Windsurf, ChatGPT Work**) to a live Revit session on Windows.
 
-Built from scratch across **9 domain modules** and **130 verified tools** (118 Revit module tools + 9 host-resident tools — see [PROVENANCE.md](PROVENANCE.md)).
+Built from scratch with **190+ verified tools** (**143** across Revit modules + Python/C#, **19** for AutoCAD/Civil 3D, **8** for Navisworks Manage, and **22** host-resident local/server tools — see [PROVENANCE.md](PROVENANCE.md)).
 
 ### Why Sutra is built differently
 
 1. **Transactional safety (`rehearse → commit → re-read`):** Typed mutating tools default to `dry_run: true`, run inside Revit transactions, and verify post-commit state directly from the model.
 2. **In-process C# + local SQLite for real Revit bottlenecks:** Heavy inventories and takeoffs execute in-process inside Revit, write full CSVs locally, and index into SQLite (`scio_query_local`, `scio_progress_takeoff`, `scio_report`, `scio_batch_audit`) so large models never clog the chat.
-3. **Clean context without tool-selection degradation (`Code Mode` default):** Exposing 100+ tool schemas at once saturates initial context and degrades LLM tool selection. **Sutra v1.0.0** defaults to **Code Mode** (`SCIO_SCHEMA_MODE=codemode`), exposing 4 meta-tools with on-demand `scio_list_tools` / `scio_describe_tool` and a hardened, fail-closed local JS sandbox (`read_only: true` default, strict memory/step/timeout limits, zero raw Python access).
+3. **Clean context without tool-selection degradation (`Code Mode` default):** Exposing 100+ tool schemas at once saturates initial context and degrades LLM tool selection. **Sutra** defaults to **Code Mode** (`SCIO_SCHEMA_MODE=codemode`), exposing 4 meta-tools with on-demand `scio_list_tools` / `scio_describe_tool` and a hardened, fail-closed local JS sandbox (`read_only: true` default, strict memory/step/timeout limits, zero raw Python access).
+
+### Architectural comparison
+
+| Capability | Sutra (Local-First MCP) | Vendor-locked / Revit 2027-only MCP | Cloud AI Wrappers |
+| --- | --- | --- | --- |
+| **Revit version coverage** | **2023 – 2027** (+ Civil 3D & Navisworks) | 2027+ only | Varies (often cloud-bound) |
+| **AI client freedom** | **Any MCP client** (Claude, Codex, Cursor, etc.) | Tied to vendor ecosystem | Locked to wrapper's built-in chat |
+| **Composable code / sandbox** | **Hardened `Code Mode` JS** + owner-gated Python/C# | No custom code execution | Opaque server-side prompts |
+| **Transactional QA & audit** | **`dry_run → commit → re-read`** + local `audit_log` | Limited | Often unverified one-shot writes |
+| **IT & data privacy** | **0 open ports**, Named Pipes (SID ACL), 100% local | Cloud-dependent | Sends model context to 3rd-party SaaS |
+
+> Corporate IT review? Share [docs/SECURITY-IT-ONEPAGER.md](docs/SECURITY-IT-ONEPAGER.md).
 
 ---
 
@@ -44,7 +56,7 @@ Switch between **`codemode`** *(default)*, **`facade`**, and **`full`** via `SCI
 
 ---
 
-## Clean-Room Modular Architecture (130 tools)
+## Clean-Room Modular Architecture (190+ tools)
 
 | Layer / Module | Role |
 | --- | --- |
@@ -63,7 +75,7 @@ Switch between **`codemode`** *(default)*, **`facade`**, and **`full`** via `SCI
 Close all Autodesk Revit sessions before installing.
 
 ### From release installer (recommended)
-Download `sutra-revit-mcp-1.4.0-setup.exe` from [GitHub Releases](https://github.com/mpomav/sutra-revit-mcp/releases/latest) and run it. The installer automatically detects and upgrades previous Sutra/SCIO installations across all installed Revit versions (`2023–2027`).
+Download `sutra-revit-mcp-1.6.0-setup.exe` from [GitHub Releases](https://github.com/mpomav/sutra-revit-mcp/releases/latest) and run it. The installer automatically detects and upgrades previous Sutra/SCIO installations across all installed Revit versions (`2023–2027`).
 
 ### Build from source (requires .NET SDK)
 ```powershell

@@ -368,7 +368,8 @@ namespace Scio.Revit.Host
                 RegisteredTools = _dispatcher.ListDescriptors().Count,
                 PermissionProfile = _dispatcher.PermissionProfile,
                 IsPaused = _dispatcher.IsPaused,
-                LoadedModules = new List<string>(_dispatcher.LoadedModules)
+                LoadedModules = new List<string>(_dispatcher.LoadedModules),
+                ModuleLoadErrors = new List<string>(_dispatcher.ModuleLoadErrors)
             };
             ScioBridgeUiHooks.TogglePause = () =>
             {

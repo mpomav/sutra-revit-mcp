@@ -100,6 +100,7 @@ foreach ($yr in $Years) {
         $projDir = Split-Path -Parent $proj
         Copy-Item -Path (Join-Path $RepoRoot "$projDir\bin\$Configuration\$tfm\*") -Destination $payloadDir -Recurse -Force
     }
+    Get-ChildItem -Path $payloadDir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 
     $escapedAssembly = [System.Security.SecurityElement]::Escape("$payloadDir\Scio.Revit.Host.dll")
     $manifest = @"
@@ -200,11 +201,40 @@ $($NavisComponentsXml.ToString().TrimEnd())
     Write-Host "  Deployed Navisworks bundle -> $NavisBundleDir" -ForegroundColor Green
 }
 
+$InstalledCadYears = @()
+$InstallCadScript = Join-Path $RepoRoot "scripts\install-cad.ps1"
+if (Test-Path $InstallCadScript) {
+    if (Get-Process -Name "acad" -ErrorAction SilentlyContinue) {
+        Write-Warning "AutoCAD / Civil 3D (acad.exe) is running; skipping Scio.Cad deployment. Close AutoCAD/Civil 3D and re-run install.ps1 to update it."
+    }
+    else {
+        try {
+            Write-Host "=== Checking & Installing AutoCAD / Civil 3D (Scio.Cad) ===" -ForegroundColor Cyan
+            & $InstallCadScript -SkipProcessCheck
+            $cadBundle = Join-Path $env:APPDATA "Autodesk\ApplicationPlugins\SutraCad.bundle"
+            if (Test-Path $cadBundle) {
+                Get-ChildItem -Path $cadBundle -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+                $InstalledCadYears = @(Get-ChildItem -Path (Join-Path $cadBundle "Contents") -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+            }
+        }
+        catch {
+            if ($_.Exception.Message -notmatch "No supported AutoCAD") {
+                Write-Warning "Scio.Cad deployment skipped: $($_.Exception.Message)"
+            }
+        }
+    }
+}
+
+Get-ChildItem -Path $ServerDst -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+
 if (-not $SkipMcpConfig) {
-    $cfgScript = Join-Path $RepoRoot "scripts\configure-mcp-clients.ps1"
-    if (Test-Path $cfgScript) {
-        Write-Host "=== Configuring detected AI clients (MCP) ===" -ForegroundColor Cyan
-        & $cfgScript -ServerExe $ServerExe -AutoDetect
+    Write-Host "=== Configuring detected AI clients (MCP) ===" -ForegroundColor Cyan
+    & $ServerExe --configure-clients --server-exe $ServerExe --auto-detect
+    if ($LASTEXITCODE -ne 0) {
+        $cfgScript = Join-Path $RepoRoot "scripts\configure-mcp-clients.ps1"
+        if (Test-Path $cfgScript) {
+            & $cfgScript -ServerExe $ServerExe -AutoDetect
+        }
     }
 }
 
@@ -212,6 +242,9 @@ Write-Host ""
 Write-Host "Sutra — Revit MCP installed cleanly." -ForegroundColor Green
 Write-Host "  MCP Server      : $ServerExe" -ForegroundColor Cyan
 Write-Host "  Revit Years     : $($InstalledYears -join ', ')" -ForegroundColor Cyan
+if ($InstalledCadYears.Count -gt 0) {
+    Write-Host "  CAD / Civil 3D  : $($InstalledCadYears -join ', ')" -ForegroundColor Cyan
+}
 if ($InstalledNavisYears.Count -gt 0) {
     Write-Host "  Navisworks Years: $($InstalledNavisYears -join ', ')" -ForegroundColor Cyan
 }

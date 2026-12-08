@@ -1,0 +1,14 @@
+{
+  "standard_profile": "example-project-bep",
+  "continue_on_error": true,
+  "models": [
+    "Torre_A_Estructuras.rvt",
+    "Torre_A_Arquitectura.rvt",
+    "Torre_A_MEP.rvt"
+  ],
+  "operations": [
+    "scio_audit_model",
+    "scio_censo",
+    "scio_metrado_partidas"
+  ]
+}

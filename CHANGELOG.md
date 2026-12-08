@@ -1,5 +1,29 @@
 # Changelog — Sutra (Revit, AutoCAD, Civil 3D & Navisworks MCP by SCIO DC)
 
+## v1.6.0 — Muro de Contención (2026-12-07)
+
+### English
+Enterprise governance, tamper-evident audit trails, local Firm Brain BIM standards, unattended multi-model batch orchestration, self-contained Web Bundles, GPO-proof native MCP client setup, and O(1) MCP Resource Templates.
+
+- **Attributable Audit Trail (`scio_audit_log` + `SqliteIngestor`):** user-attributable local SQLite audit log of mutating BIM operations (`query`, `summary`, `export`) with OS user, host app, document title, procedure run ID, and SHA-256 integrity hashes.
+- **Firm Brain Local Standards (`scio_standards` + `FirmBrainResourceProvider`):** organisation-neutral local BIM standard / BEP profiles loaded on demand from `%USERPROFILE%\.scio\standards`, `SCIO_STANDARDS_DIR`, or `.sutra/standards` (`list`, `read`, `validate`, plus `sutra://standards/index` and `sutra://standards/{name}` MCP resources, with strict path-traversal containment and example profile in `docs/examples/standard-profile.example.json`).
+- **Unattended Multi-Model Batch Queue (`scio_batch_queue` + `scripts/run-sutra-batch.ps1`):** fault-tolerant batch orchestrator (`plan`, `run`, `status`) for read-only audits and takeoffs across multiple Revit models with SQLite ingestion and consolidated reporting (`docs/examples/batch-job.example.json`).
+- **QA Harness Checkpoints (`scio_run_procedure`):** added `reconcile`, `export_dossier`, and optional `enforce_gates` checkpoints for governed QA workflows, plus a new built-in MCP Prompt in `McpPromptCatalog`.
+- **Self-Contained Web Bundle Export (`scio_bi_export` + `docs/WEB-BUNDLE-SCHEMA.md`):** new `export_web_bundle` operation generating a verified folder (`bundle.manifest.json` with SHA-256 hashes, `metrados.json`, `elements.json`, `qa_findings.json`, `audit_summary.json`, and optional `geometry/` copy) for offline web viewers and micro-apps.
+- **O(1) MCP Resources & Resource Templates (`McpStdioHost`):** added `resources/templates/list` (`scio://contract/tools/{name}`, `sutra://standards/{name}`) and stopped enumerating per-tool contract resources in `codemode` and `facade`, cutting `resources/list` from **8,960 B** (and ~30 KB with Revit) down to **213 B** while keeping `resources/read` working on demand. Updated `docs/TOKEN-MODES.md`, `docs/assets/token-comparison.svg`, `README.md`, and `README.es.md` with measured v1.5+/v1.6 numbers (190+ tools, ~97% initial token savings in `codemode`).
+- **GPO-Proof Native MCP Client Configurator & IT Governance (`McpClientConfigurator`, `sutra-revit-mcp.iss`, `scripts/diagnose-sutra.ps1`, `docs/SECURITY-IT-ONEPAGER.md`):** native `scio-revit-mcp.exe --configure-clients` CLI (JSONC-safe, `.bak` backups, OneDrive/AV retry-safe atomic writes), corporate IT security one-pager, and diagnostics script.
+
+### Español
+Gobernanza empresarial, bitácora de auditoría verificable, estándares BIM locales (*Firm Brain*), orquestación por lotes desatendida, paquetes Web Bundle autocontenidos, configurador nativo resistente a GPO y *Resource Templates* O(1).
+
+- **Bitácora de Auditoría Atribuible (`scio_audit_log` + `SqliteIngestor`):** registro local en SQLite de operaciones mutantes (`query`, `summary`, `export`) con usuario de Windows, host, documento, `procedure_run_id` y hashes de integridad SHA-256.
+- **Estándares Locales Firm Brain (`scio_standards` + `FirmBrainResourceProvider`):** perfiles BIM/BEP neutros por organización cargados bajo demanda desde `%USERPROFILE%\.scio\standards`, `SCIO_STANDARDS_DIR` o `.sutra/standards` (`list`, `read`, `validate`, además de recursos MCP `sutra://standards/index` y `sutra://standards/{name}`, con contención anti-traversal y plantilla en `docs/examples/standard-profile.example.json`).
+- **Cola Batch Multimodelo Desatendida (`scio_batch_queue` + `scripts/run-sutra-batch.ps1`):** orquestador tolerante a fallos (`plan`, `run`, `status`) para auditorías y metrados de solo lectura sobre múltiples modelos Revit con ingesta en SQLite y reporte consolidado (`docs/examples/batch-job.example.json`).
+- **Compuertas QA en Procedimientos (`scio_run_procedure`):** nuevas operaciones `reconcile`, `export_dossier` y validación opcional `enforce_gates`, más un nuevo Prompt MCP en `McpPromptCatalog`.
+- **Exportación Web Bundle Autocontenida (`scio_bi_export` + `docs/WEB-BUNDLE-SCHEMA.md`):** nueva operación `export_web_bundle` que genera una carpeta verificada con `bundle.manifest.json` (hashes SHA-256), `metrados.json`, `elements.json`, `qa_findings.json`, `audit_summary.json` y copia opcional de `geometry/`.
+- **Recursos MCP O(1) y Resource Templates (`McpStdioHost`):** soporte para `resources/templates/list` (`scio://contract/tools/{name}`, `sutra://standards/{name}`) y eliminación de la enumeración por herramienta en `resources/list` bajo `codemode`/`facade`, reduciendo `resources/list` de **8 960 B** (~30 KB con Revit) a **213 B** sin perder `resources/read` bajo demanda. Se actualizaron `docs/TOKEN-MODES.md`, `docs/assets/token-comparison.svg`, `README.md` y `README.es.md` con métricas medidas reales (190+ herramientas, ~97% de ahorro inicial en `codemode`).
+- **Configurador Nativo Resistente a GPO y Seguridad TI (`McpClientConfigurator`, `sutra-revit-mcp.iss`, `scripts/diagnose-sutra.ps1`, `docs/SECURITY-IT-ONEPAGER.md`):** CLI nativo `scio-revit-mcp.exe --configure-clients` (compatible con JSONC, respaldos `.bak`, escrituras atómicas tolerantes a OneDrive/antivirus), ficha de seguridad para TI corporativo y script de diagnóstico.
+
 ## v1.5.2 — Lentes de Obra (Cristal Pulido) (2026-12-07)
 
 ### English

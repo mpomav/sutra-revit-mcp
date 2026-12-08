@@ -13,6 +13,7 @@ param(
     [string]$Clients = "",
     [switch]$AutoDetect,
     [string]$SchemaMode = "codemode",
+    [switch]$ForceSchemaMode,
     [string]$SummaryFile = ""
 )
 
@@ -26,11 +27,28 @@ function Write-AtomicUtf8 {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
     }
     if (Test-Path -LiteralPath $Path) {
-        Copy-Item -LiteralPath $Path -Destination "$Path.bak" -Force
+        try { Copy-Item -LiteralPath $Path -Destination "$Path.bak" -Force } catch {}
     }
     $tmp = "$Path.tmp"
     [System.IO.File]::WriteAllText($tmp, $Content, $Utf8NoBom)
-    Move-Item -LiteralPath $tmp -Destination $Path -Force
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        try {
+            Move-Item -LiteralPath $tmp -Destination $Path -Force
+            return
+        }
+        catch {
+            if ($attempt -eq 3) { throw }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+}
+
+function Remove-JsoncComments {
+    param([string]$Text)
+    # Strip /* ... */ and // ... outside quoted strings, plus trailing commas before } or ]
+    $noBlock = [regex]::Replace($Text, '/\*[\s\S]*?\*/', '')
+    $noLine = [regex]::Replace($noBlock, '(?m)(^|[^:\\])//.*$', '$1')
+    return [regex]::Replace($noLine, ',\s*([}\]])', '$1')
 }
 
 function Set-JsonProperty {
@@ -75,7 +93,8 @@ function Update-JsonMcpConfig {
         if (-not [string]::IsNullOrWhiteSpace($raw)) {
             # Keep the parsed PSCustomObject graph untouched so 0- and 1-element arrays
             # in unrelated sections (e.g. Claude Desktop's preferences.*) are never unrolled.
-            $root = $raw | ConvertFrom-Json
+            $cleanJson = Remove-JsoncComments -Text $raw
+            $root = $cleanJson | ConvertFrom-Json
         }
     }
 
@@ -96,7 +115,7 @@ function Update-JsonMcpConfig {
             foreach ($p in $oldEnv.PSObject.Properties) { $existingEnv[$p.Name] = $p.Value }
         }
     }
-    if (-not $existingEnv.Contains("SCIO_SCHEMA_MODE")) {
+    if ($ForceSchemaMode -or -not $existingEnv.Contains("SCIO_SCHEMA_MODE")) {
         $existingEnv["SCIO_SCHEMA_MODE"] = $SchemaMode
     }
 
@@ -117,11 +136,11 @@ function Update-CodexToml {
     param([string]$ConfigPath)
     $escapedExe = $ServerExe.Replace('\', '\\')
     $block = @"
-[mcp_servers.scio-revit]
+[mcp_servers."scio-revit"]
 command = "$escapedExe"
 args = []
 
-[mcp_servers.scio-revit.env]
+[mcp_servers."scio-revit".env]
 SCIO_SCHEMA_MODE = "$SchemaMode"
 "@
 

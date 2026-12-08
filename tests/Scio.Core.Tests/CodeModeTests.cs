@@ -343,5 +343,49 @@ namespace Scio.Core.Tests
             };
             Assert.Equal(fakePath, McpStdioHost.ExtractCapturedImagePath(CodeModeTool.ToolName, new JObject(), cmAuthorized));
         }
+
+        [Fact]
+        public async Task ResourcesList_IsConstantSizeInCodeMode_AndExposesResourceTemplates()
+        {
+            var cmRegistry = new ServerToolRegistry { MockMode = true };
+            var cmHost = new McpStdioHost(cmRegistry, schemaMode: "codemode");
+
+            // 1. resources/list in codemode omits per-tool contract entries (O(1))
+            var cmResResp = await cmHost.HandleJsonRpcLineAsync(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\",\"params\":{}}",
+                CancellationToken.None);
+            var cmResources = cmResResp!["result"]!["resources"] as JArray;
+            Assert.NotNull(cmResources);
+            Assert.DoesNotContain(cmResources!, r => (r.Value<string>("uri") ?? "").StartsWith("scio://contract/tools/"));
+            Assert.Contains(cmResources!, r => r.Value<string>("uri") == "sutra://standards/index");
+
+            // 2. resources/templates/list advertises the tool-contract and standard-profile templates
+            var tmplResp = await cmHost.HandleJsonRpcLineAsync(
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"resources/templates/list\",\"params\":{}}",
+                CancellationToken.None);
+            var templates = tmplResp!["result"]!["resourceTemplates"] as JArray;
+            Assert.NotNull(templates);
+            Assert.Contains(templates!, t => t.Value<string>("uriTemplate") == "scio://contract/tools/{name}");
+            Assert.Contains(templates!, t => t.Value<string>("uriTemplate") == "sutra://standards/{name}");
+
+            // 3. resources/read still resolves any tool contract on demand in codemode
+            var readResp = await cmHost.HandleJsonRpcLineAsync(
+                "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/read\",\"params\":{\"uri\":\"scio://contract/tools/scio_health\"}}",
+                CancellationToken.None);
+            var contents = readResp!["result"]!["contents"] as JArray;
+            Assert.NotNull(contents);
+            Assert.Single(contents!);
+            Assert.Contains("scio_health", contents![0]!.Value<string>("text") ?? "");
+
+            // 4. full mode preserves per-tool contract enumeration in resources/list
+            var fullRegistry = new ServerToolRegistry { MockMode = true };
+            var fullHost = new McpStdioHost(fullRegistry, schemaMode: "full");
+            var fullResResp = await fullHost.HandleJsonRpcLineAsync(
+                "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/list\",\"params\":{}}",
+                CancellationToken.None);
+            var fullResources = fullResResp!["result"]!["resources"] as JArray;
+            Assert.NotNull(fullResources);
+            Assert.Contains(fullResources!, r => r.Value<string>("uri") == "scio://contract/tools/scio_health");
+        }
     }
 }

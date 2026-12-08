@@ -13,6 +13,60 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+function Invoke-SutraCodeSign {
+    param(
+        [Parameter(Mandatory = $true)][string[]]$Paths
+    )
+    $existing = @($Paths | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
+    if ($existing.Count -eq 0) { return }
+
+    $customCmd = $env:SCIO_SIGN_CMD
+    $pfxPath = $env:SCIO_SIGN_CERT_PFX
+    $thumbprint = $env:SCIO_SIGN_THUMBPRINT
+    $timestampUrl = if ([string]::IsNullOrWhiteSpace($env:SCIO_SIGN_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:SCIO_SIGN_TIMESTAMP_URL }
+
+    if ([string]::IsNullOrWhiteSpace($customCmd) -and [string]::IsNullOrWhiteSpace($pfxPath) -and [string]::IsNullOrWhiteSpace($thumbprint)) {
+        Write-Host "  Code signing skipped (set SCIO_SIGN_CERT_PFX, SCIO_SIGN_THUMBPRINT, or SCIO_SIGN_CMD to enable)." -ForegroundColor DarkGray
+        return
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($customCmd)) {
+        foreach ($file in $existing) {
+            $cmdLine = $customCmd.Replace("{file}", "`"$file`"")
+            Write-Host "  Signing (custom): $(Split-Path -Leaf $file)" -ForegroundColor DarkCyan
+            & cmd.exe /C $cmdLine
+            if ($LASTEXITCODE -ne 0) { throw "Custom code signing failed for $file" }
+        }
+        return
+    }
+
+    $signTool = Get-Command signtool.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
+    if (-not $signTool) {
+        $signTool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -ExpandProperty FullName -First 1
+    }
+    if (-not $signTool) {
+        throw "Code signing requested via SCIO_SIGN_* but signtool.exe was not found."
+    }
+
+    foreach ($file in $existing) {
+        Write-Host "  Signing: $(Split-Path -Leaf $file)" -ForegroundColor DarkCyan
+        $signArgs = @("sign", "/fd", "SHA256", "/tr", $timestampUrl, "/td", "SHA256")
+        if (-not [string]::IsNullOrWhiteSpace($pfxPath)) {
+            $signArgs += @("/f", $pfxPath)
+            if (-not [string]::IsNullOrWhiteSpace($env:SCIO_SIGN_CERT_PASSWORD)) {
+                $signArgs += @("/p", $env:SCIO_SIGN_CERT_PASSWORD)
+            }
+        }
+        elseif (-not [string]::IsNullOrWhiteSpace($thumbprint)) {
+            $signArgs += @("/sha1", $thumbprint)
+        }
+        $signArgs += $file
+        & $signTool @signArgs
+        if ($LASTEXITCODE -ne 0) { throw "signtool.exe failed for $file" }
+    }
+}
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $PropsPath = Join-Path $RepoRoot "Directory.Build.props"
 $PropsXml = [xml](Get-Content -LiteralPath $PropsPath)
@@ -136,20 +190,35 @@ try {
         }
     }
 
+    $SkippedNavisYears = @($NavisYears | Where-Object { $BuiltNavisYears -notcontains $_ })
+    if ($SkippedNavisYears.Count -gt 0) {
+        Write-Host "  Note: Navisworks Manage year(s) not installed on this build machine and omitted from package: $($SkippedNavisYears -join ', ')" -ForegroundColor Yellow
+    }
+
     if ($BuiltYears.Count -eq 0 -and $BuiltCadYears.Count -eq 0 -and $BuiltNavisYears.Count -eq 0) {
         throw "No Revit (2023-2027), AutoCAD / Civil 3D (2023-2026), or Navisworks Manage (2024-2027) installations found to package."
     }
 
-    foreach ($doc in @("README.md", "README.es.md", "CHANGELOG.md", "LICENSE", "PROVENANCE.md", "THIRD-PARTY-NOTICES.md", "install.ps1")) {
+    foreach ($doc in @("README.md", "README.es.md", "CHANGELOG.md", "LICENSE", "PROVENANCE.md", "THIRD-PARTY-NOTICES.md", "install.ps1", "docs\SECURITY-IT-ONEPAGER.md")) {
         $src = Join-Path $RepoRoot $doc
         if (Test-Path $src) { Copy-Item -Path $src -Destination $StageDir -Force }
     }
 
+    $SignTargets = @()
+    $SignTargets += Get-ChildItem -Path $ServerStage -Filter "scio-revit-mcp.exe" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    $SignTargets += Get-ChildItem -Path $ServerStage -Filter "Scio.*.dll" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    $SignTargets += Get-ChildItem -Path $AddinsStage -Recurse -Filter "Scio.*.dll" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    $SignTargets += Get-ChildItem -Path $CadAddinsStage -Recurse -Filter "Scio.*.dll" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    $SignTargets += Get-ChildItem -Path $NavisAddinsStage -Recurse -Filter "Scio.*.dll" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    Invoke-SutraCodeSign -Paths $SignTargets
+
     $ScriptsStage = Join-Path $StageDir "scripts"
     New-Item -ItemType Directory -Force -Path $ScriptsStage | Out-Null
-    $McpCfgScript = Join-Path $RepoRoot "scripts\configure-mcp-clients.ps1"
-    if (Test-Path $McpCfgScript) {
-        Copy-Item -Path $McpCfgScript -Destination (Join-Path $ScriptsStage "configure-mcp-clients.ps1") -Force
+    foreach ($helperScript in @("configure-mcp-clients.ps1", "diagnose-sutra.ps1")) {
+        $srcScript = Join-Path $RepoRoot "scripts\$helperScript"
+        if (Test-Path $srcScript) {
+            Copy-Item -Path $srcScript -Destination (Join-Path $ScriptsStage $helperScript) -Force
+        }
     }
 
     $VerifyManifests = Join-Path $PSScriptRoot "verify-manifests.ps1"
@@ -180,6 +249,8 @@ try {
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SetupPath)) {
         throw "ISCC compilation failed."
     }
+
+    Invoke-SutraCodeSign -Paths @($SetupPath)
 
     $SumPath = Join-Path $DistDir "SHA256SUMS.txt"
     $Hashes = @()

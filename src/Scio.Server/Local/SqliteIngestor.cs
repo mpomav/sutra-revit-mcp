@@ -317,6 +317,25 @@ namespace Scio.Server
                     notes TEXT,
                     updated_utc TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_utc TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    procedure_run_id TEXT,
+                    os_user TEXT NOT NULL,
+                    machine_name TEXT NOT NULL,
+                    host_app TEXT NOT NULL,
+                    document_title TEXT,
+                    tool_name TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    host_verified INTEGER NOT NULL DEFAULT 0,
+                    args_redacted_json TEXT,
+                    affected_element_ids_json TEXT,
+                    affected_count INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL,
+                    elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                    summary TEXT
+                );
                 CREATE INDEX IF NOT EXISTS idx_runs_cmd_ts ON runs(command, timestamp_utc);
                 CREATE INDEX IF NOT EXISTS idx_censo_run ON censo_elements(run_id);
                 CREATE INDEX IF NOT EXISTS idx_censo_category ON censo_elements(categoria);
@@ -329,6 +348,10 @@ namespace Scio.Server
                 CREATE INDEX IF NOT EXISTS idx_query_rows_run ON query_rows(run_id);
                 CREATE INDEX IF NOT EXISTS idx_naming_results_run ON naming_results(run_id);
                 CREATE INDEX IF NOT EXISTS idx_run_cutoffs_date ON run_cutoffs(cutoff_date);
+                CREATE INDEX IF NOT EXISTS idx_audit_log_ts ON audit_log(timestamp_utc);
+                CREATE INDEX IF NOT EXISTS idx_audit_log_tool ON audit_log(tool_name);
+                CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log(os_user);
+                CREATE INDEX IF NOT EXISTS idx_audit_log_proc ON audit_log(procedure_run_id);
 
                 CREATE VIEW IF NOT EXISTS v_bi_dim_cutoff AS
                 SELECT
@@ -992,6 +1015,172 @@ namespace Scio.Server
             }
 
             return null;
+        }
+
+        public static bool RecordAuditEvent(AuditLogEntry entry, string dbPathOverride = null)
+        {
+            if (entry == null || string.IsNullOrWhiteSpace(entry.ToolName)) return false;
+            lock (SyncLock)
+            {
+                try
+                {
+                    string dbPath = string.IsNullOrWhiteSpace(dbPathOverride) ? GetDatabasePath() : dbPathOverride;
+                    string dir = Path.GetDirectoryName(dbPath);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+                    byte[] dbPathUtf8 = Encoding.UTF8.GetBytes(dbPath + "\0");
+                    int rc = sqlite3_open_v2(dbPathUtf8, out IntPtr db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, IntPtr.Zero);
+                    if (rc != SQLITE_OK || db == IntPtr.Zero) return false;
+                    try
+                    {
+                        EnsureSchema(db, dbPath);
+                        string sql = $@"
+                            INSERT INTO audit_log (
+                                timestamp_utc, session_id, procedure_run_id, os_user, machine_name,
+                                host_app, document_title, tool_name, mode, host_verified,
+                                args_redacted_json, affected_element_ids_json, affected_count,
+                                status, elapsed_ms, summary
+                            ) VALUES (
+                                '{Escape(entry.TimestampUtc)}',
+                                '{Escape(entry.SessionId)}',
+                                {(string.IsNullOrWhiteSpace(entry.ProcedureRunId) ? "NULL" : $"'{Escape(entry.ProcedureRunId)}'")},
+                                '{Escape(entry.OsUser)}',
+                                '{Escape(entry.MachineName)}',
+                                '{Escape(entry.HostApp)}',
+                                '{Escape(entry.DocumentTitle ?? string.Empty)}',
+                                '{Escape(entry.ToolName)}',
+                                '{Escape(entry.Mode)}',
+                                {(entry.HostVerified ? 1 : 0)},
+                                '{Escape(entry.ArgsRedactedJson ?? "{}")}',
+                                '{Escape(entry.AffectedElementIdsJson ?? "[]")}',
+                                {entry.AffectedCount},
+                                '{Escape(entry.Status)}',
+                                {entry.ElapsedMs},
+                                '{Escape(entry.Summary ?? string.Empty)}'
+                            );";
+                        return ExecuteSql(db, sql);
+                    }
+                    finally
+                    {
+                        sqlite3_close_v2(db);
+                    }
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
+
+        public static JObject QueryAuditLog(
+            string toolName = null,
+            string osUser = null,
+            string mode = null,
+            string procedureRunId = null,
+            long? elementId = null,
+            int limit = 25,
+            string dbPathOverride = null)
+        {
+            string dbPath = string.IsNullOrWhiteSpace(dbPathOverride) ? GetDatabasePath() : dbPathOverride;
+            if (!File.Exists(dbPath))
+            {
+                return new JObject { ["ok"] = true, ["rows"] = new JArray(), ["count"] = 0, ["db_path"] = dbPath };
+            }
+
+            int safeLimit = Math.Max(1, Math.Min(limit, 500));
+            var where = new List<string>();
+            if (!string.IsNullOrWhiteSpace(toolName)) where.Add($"tool_name = '{Escape(toolName.Trim())}'");
+            if (!string.IsNullOrWhiteSpace(osUser)) where.Add($"os_user LIKE '%{Escape(osUser.Trim())}%'");
+            if (!string.IsNullOrWhiteSpace(mode)) where.Add($"mode = '{Escape(mode.Trim().ToLowerInvariant())}'");
+            if (!string.IsNullOrWhiteSpace(procedureRunId)) where.Add($"procedure_run_id = '{Escape(procedureRunId.Trim())}'");
+            if (elementId.HasValue)
+            {
+                string idStr = elementId.Value.ToString(CultureInfo.InvariantCulture);
+                where.Add($"(affected_element_ids_json LIKE '%[{idStr}]%' OR affected_element_ids_json LIKE '%[{idStr},%' OR affected_element_ids_json LIKE '%,{idStr},%' OR affected_element_ids_json LIKE '%,{idStr}]%')");
+            }
+
+            string whereClause = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : string.Empty;
+            string sql = $@"
+                SELECT id, timestamp_utc, session_id, procedure_run_id, os_user, machine_name,
+                       host_app, document_title, tool_name, mode, host_verified,
+                       args_redacted_json, affected_element_ids_json, affected_count,
+                       status, elapsed_ms, summary
+                FROM audit_log
+                {whereClause}
+                ORDER BY id DESC
+                LIMIT {safeLimit}";
+
+            return ExecuteSelectOnPath(dbPath, sql, safeLimit);
+        }
+
+        public static JObject ExecuteSelectOnPath(string dbPath, string sql, int maxRows = 200)
+        {
+            var rows = new JArray();
+            if (string.IsNullOrWhiteSpace(dbPath) || !File.Exists(dbPath))
+            {
+                return new JObject { ["ok"] = true, ["rows"] = rows, ["count"] = 0 };
+            }
+
+            lock (SyncLock)
+            {
+                byte[] dbPathUtf8 = Encoding.UTF8.GetBytes(dbPath + "\0");
+                int rc = sqlite3_open_v2(dbPathUtf8, out IntPtr db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, IntPtr.Zero);
+                if (rc != SQLITE_OK || db == IntPtr.Zero)
+                    return new JObject { ["ok"] = false, ["error"] = "Failed to open SQLite database.", ["rows"] = rows, ["count"] = 0 };
+
+                try
+                {
+                    EnsureSchema(db, dbPath);
+                    byte[] sqlUtf8 = Encoding.UTF8.GetBytes(sql + "\0");
+                    int prep = sqlite3_prepare_v2(db, sqlUtf8, -1, out IntPtr stmt, out _);
+                    if (prep != SQLITE_OK || stmt == IntPtr.Zero)
+                    {
+                        string err = ReadUtf8(sqlite3_errmsg(db)) ?? "SQL prepare error";
+                        return new JObject { ["ok"] = false, ["error"] = err, ["rows"] = rows, ["count"] = 0 };
+                    }
+                    try
+                    {
+                        int colCount = sqlite3_column_count(stmt);
+                        int rowNum = 0;
+                        while (rowNum < maxRows && sqlite3_step(stmt) == SQLITE_ROW)
+                        {
+                            var obj = new JObject();
+                            for (int i = 0; i < colCount; i++)
+                            {
+                                string colName = ReadUtf8(sqlite3_column_name(stmt, i)) ?? $"col_{i}";
+                                int colType = sqlite3_column_type(stmt, i);
+                                switch (colType)
+                                {
+                                    case SQLITE_INTEGER:
+                                        obj[colName] = sqlite3_column_int64(stmt, i);
+                                        break;
+                                    case SQLITE_FLOAT:
+                                        obj[colName] = sqlite3_column_double(stmt, i);
+                                        break;
+                                    case SQLITE_NULL:
+                                        obj[colName] = JValue.CreateNull();
+                                        break;
+                                    default:
+                                        obj[colName] = ReadUtf8(sqlite3_column_text(stmt, i)) ?? string.Empty;
+                                        break;
+                                }
+                            }
+                            rows.Add(obj);
+                            rowNum++;
+                        }
+                    }
+                    finally
+                    {
+                        sqlite3_finalize(stmt);
+                    }
+                }
+                finally
+                {
+                    sqlite3_close_v2(db);
+                }
+            }
+
+            return new JObject { ["ok"] = true, ["rows"] = rows, ["count"] = rows.Count, ["db_path"] = dbPath };
         }
 
         private static bool ExecuteSql(IntPtr db, string sql)

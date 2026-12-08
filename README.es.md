@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://github.com/mpomav/sutra-revit-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/mpomav/sutra-revit-mcp?label=release&color=E06400" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Revit-2023%E2%80%932027-0696D7" alt="Revit 2023-2027" />
-  <img src="https://img.shields.io/badge/herramientas-130%20clean--room-1F9D68" alt="130 herramientas clean-room" />
+  <img src="https://img.shields.io/badge/herramientas-190%2B%20clean--room-1F9D68" alt="190+ herramientas clean-room" />
   <img src="https://img.shields.io/badge/Code%20Mode-por%20defecto-E06400" alt="Code Mode por defecto" />
   <a href="PROVENANCE.md"><img src="https://img.shields.io/badge/arquitectura-modular%20clean--room-6E56CF" alt="Arquitectura modular clean-room" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-Apache--2.0-blue" alt="Apache-2.0" /></a>
@@ -26,13 +26,25 @@
 
 **Sutra** *(del nepalí/sánscrito **Sutradhara** — el maestro constructor que sostiene el hilo de replanteo)* es un **servidor MCP y add-in clean-room modular para Autodesk Revit 2023–2027** que conecta asistentes de IA (**Claude Desktop, Claude Code, Codex, Cursor, Windsurf, ChatGPT Work**) con una sesión viva de Revit en Windows.
 
-Construido desde cero en **9 módulos de dominio** con **130 herramientas verificadas** (118 herramientas en módulos de Revit + 9 herramientas locales en el servidor — ver [PROVENANCE.md](PROVENANCE.md)).
+Construido desde cero con **190+ herramientas verificadas** (**143** en módulos de Revit + Python/C#, **19** en AutoCAD/Civil 3D, **8** en Navisworks Manage y **22** herramientas locales/servidor — ver [PROVENANCE.md](PROVENANCE.md)).
 
 ### Por qué Sutra está diseñado distinto
 
 1. **Seguridad transaccional (`ensayo → commit → relectura`):** toda escritura tipada arranca en `dry_run: true`, se ejecuta dentro de una transacción de Revit y verifica el resultado post-commit directamente sobre el modelo.
 2. **C# in-process + SQLite local para el cuello de botella real de Revit:** los censos y metrados pesados corren en proceso dentro de Revit, escriben CSVs locales y se indexan en SQLite (`scio_query_local`, `scio_progress_takeoff`, `scio_report`, `scio_batch_audit`) sin saturar el chat.
-3. **Contexto limpio sin degradación de herramientas (`Code Mode` por defecto):** exponer más de 100 esquemas a la vez satura el contexto inicial y degrada la precisión del LLM al elegir herramienta. **Sutra v1.0.0** arranca en **Code Mode** (`SCIO_SCHEMA_MODE=codemode`), exponiendo 4 meta-herramientas con `scio_list_tools` / `scio_describe_tool` bajo demanda y un sandbox JS local endurecido (`read_only: true` por defecto, límites estrictos de memoria/pasos/tiempo y bloqueo total de Python crudo).
+3. **Contexto limpio sin degradación de herramientas (`Code Mode` por defecto):** exponer más de 100 esquemas a la vez satura el contexto inicial y degrada la precisión del LLM al elegir herramienta. **Sutra** arranca en **Code Mode** (`SCIO_SCHEMA_MODE=codemode`), exponiendo 4 meta-herramientas con `scio_list_tools` / `scio_describe_tool` bajo demanda y un sandbox JS local endurecido (`read_only: true` por defecto, límites estrictos de memoria/pasos/tiempo y bloqueo total de Python crudo).
+
+### Comparativa arquitectónica
+
+| Capacidad | Sutra (MCP Local-First) | MCP oficial ligado a 2027+ | Wrappers IA en la nube |
+| --- | --- | --- | --- |
+| **Cobertura de versiones** | **Revit 2023 – 2027** (+ Civil 3D y Navisworks) | Solo Revit 2027+ | Variable / dependiente de nube |
+| **Libertad de cliente IA** | **Cualquier cliente MCP** (Claude, Codex, Cursor, etc.) | Ligado a asistente propietario | Encerrado en el chat del wrapper |
+| **Lógica componible / sandbox** | **`Code Mode` JS endurecido** + Python/C# bajo autorización | Sin ejecución de código | Prompts opacos en servidor tercero |
+| **QA transaccional y auditoría** | **`dry_run → commit → re-read`** + `audit_log` local | Limitado | Escrituras sin verificación post-commit |
+| **Seguridad para TI** | **0 puertos abiertos**, Named Pipes (ACL SID), 100% local | Dependiente de nube | Envía contexto del modelo a SaaS tercero |
+
+> ¿Necesitas aprobación de TI corporativo? Comparte [docs/SECURITY-IT-ONEPAGER.md](docs/SECURITY-IT-ONEPAGER.md).
 
 ---
 
@@ -44,7 +56,7 @@ Cambia entre **`codemode`** *(por defecto)*, **`facade`** y **`full`** mediante 
 
 ---
 
-## Arquitectura Clean-Room Modular (130 herramientas)
+## Arquitectura Clean-Room Modular (190+ herramientas)
 
 | Capa / Módulo | Rol |
 | --- | --- |
@@ -63,7 +75,7 @@ Cambia entre **`codemode`** *(por defecto)*, **`facade`** y **`full`** mediante 
 Cierra todas las sesiones de Autodesk Revit antes de instalar.
 
 ### Desde el instalador oficial (recomendado)
-Descarga `sutra-revit-mcp-1.4.0-setup.exe` desde [GitHub Releases](https://github.com/mpomav/sutra-revit-mcp/releases/latest) y ejecútalo. El instalador detecta y actualiza automáticamente instalaciones previas de Sutra/SCIO en todas las versiones de Revit instaladas (`2023–2027`).
+Descarga `sutra-revit-mcp-1.6.0-setup.exe` desde [GitHub Releases](https://github.com/mpomav/sutra-revit-mcp/releases/latest) y ejecútalo. El instalador detecta y actualiza automáticamente instalaciones previas de Sutra/SCIO en todas las versiones de Revit instaladas (`2023–2027`).
 
 ### Compilar desde código fuente
 ```powershell

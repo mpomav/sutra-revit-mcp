@@ -40,6 +40,33 @@ namespace Scio.Server
                 openWorld: true,
                 executor: (args, ct) => BatchAuditTool.Handle(args, ct));
 
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_batch_queue",
+                    Pack = "local",
+                    Description = "Fault-tolerant unattended multi-model batch orchestrator (operation: plan, run, status) for read-only audits/takeoffs across Revit models.",
+                    ReadOnly = false,
+                    OpenWorld = true,
+                    InputSchema = new JObject { ["type"] = "object", ["additionalProperties"] = true }
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await BatchQueueOrchestrator.HandleAsync(registry, req.Arguments, ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_batch_queue completed.");
+                    }
+                    catch (ToolRefusalException ex)
+                    {
+                        return ToolResponse.Refusal(req.RequestId, "refused", ex.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        return ToolResponse.Failure(req.RequestId, "batch_queue_error", ex.Message);
+                    }
+                });
+
             Register(
                 registry,
                 name: "scio_progress_takeoff",
@@ -53,7 +80,7 @@ namespace Scio.Server
                 registry,
                 name: "scio_bi_export",
                 pack: "local",
-                description: "Local-first BI star-schema & cut-off history engine over scio_local.db: tag_cutoff, list_cutoffs, scurve, and export_powerbi (fact/dim CSVs, S-curve, DAX measures, and JSON cut-off log).",
+                description: "Local-first BI star-schema, cut-off history, Power BI & Web Bundle engine over scio_local.db: tag_cutoff, list_cutoffs, scurve, export_powerbi, and export_web_bundle.",
                 readOnly: false,
                 openWorld: true,
                 executor: (args, ct) => BiExportTool.Handle(args, ct));
@@ -125,10 +152,10 @@ namespace Scio.Server
                 registry,
                 name: "scio_run_procedure",
                 pack: "local",
-                description: "Stateful guided BIM procedure runner (start, advance, decide, record, reconcile, status, abandon) with built-in QA playbooks.",
+                description: "Stateful guided BIM procedure & QA harness runner (start, advance, decide, record, reconcile, export_dossier, status, abandon) with optional enforce_gates checkpoints.",
                 readOnly: false,
                 openWorld: false,
-                executor: (args, ct) => ProcedureRunnerTool.Handle(args, ct));
+                executor: (args, ct) => ProcedureRunnerTool.Handle(args, ct, registry: registry));
 
             Register(
                 registry,
@@ -138,6 +165,24 @@ namespace Scio.Server
                 readOnly: true,
                 openWorld: false,
                 executor: (args, ct) => AuditAccessTool.HandleAuditAccess(registry));
+
+            Register(
+                registry,
+                name: "scio_audit_log",
+                pack: "local",
+                description: "Query, summarize, or export the user-attributable SQLite audit trail of mutating BIM operations (operation: query, summary, export) with SHA-256 integrity hashes.",
+                readOnly: true,
+                openWorld: false,
+                executor: (args, ct) => AuditLogTool.Handle(args, ct));
+
+            Register(
+                registry,
+                name: "scio_standards",
+                pack: "local",
+                description: "List, read, or validate local BIM standard / BEP profiles (Firm Brain) from ~/.scio/standards or .sutra/standards (operation: list, read, validate).",
+                readOnly: true,
+                openWorld: false,
+                executor: (args, ct) => FirmBrainResourceProvider.HandleTool(args));
 
             Register(
                 registry,

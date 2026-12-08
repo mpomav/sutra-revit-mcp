@@ -10,6 +10,11 @@ namespace Scio.Server
     {
         public static async Task<int> Main(string[] args)
         {
+            if (McpClientConfigurator.TryRunFromCliArgs(args, out int cfgExit))
+            {
+                return cfgExit;
+            }
+
             if (args != null && args.Length == 1 && TryPrintHiddenEpigraph(args[0]))
             {
                 return 0;

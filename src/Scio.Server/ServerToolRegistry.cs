@@ -30,6 +30,7 @@ namespace Scio.Server
         public HashSet<string> ActivePacks { get; set; } = ToolPackResolver.ResolveActivePacks(null);
         public string SchemaMode { get; set; } = "codemode";
         public bool MockMode { get; set; }
+        public string? ActiveProcedureRunId { get; set; }
         public SessionTraceRecorder TraceRecorder { get; } = new SessionTraceRecorder();
         public AsyncJobManager Jobs { get; } = new AsyncJobManager();
 
@@ -178,6 +179,7 @@ namespace Scio.Server
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
                 TelemetryTool.RecordToolCall(request.Tool, response.Ok, sw.ElapsedMilliseconds, SchemaMode);
+                AuditLogTool.RecordFromDispatch(this, request, response, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
                 return response;
             }
 
@@ -247,6 +249,7 @@ namespace Scio.Server
                 TryAutoIngest(request.Tool, response);
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
+                AuditLogTool.RecordFromDispatch(this, request, response, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
                 return response;
             }
 
@@ -288,6 +291,7 @@ namespace Scio.Server
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
                 TelemetryTool.RecordToolCall(request.Tool, response.Ok, sw.ElapsedMilliseconds, SchemaMode);
+                AuditLogTool.RecordFromDispatch(this, request, response, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
                 return response;
             }
 
@@ -308,6 +312,7 @@ namespace Scio.Server
             TryAutoIngest(request.Tool, response);
             sw.Stop();
             TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
+            AuditLogTool.RecordFromDispatch(this, request, response, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
             TelemetryTool.RecordToolCall(request.Tool, response.Ok, sw.ElapsedMilliseconds, SchemaMode);
             return response;
         }

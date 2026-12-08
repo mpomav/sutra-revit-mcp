@@ -40,6 +40,7 @@ Hoy la mayoría de equipos BIM en LATAM pierden horas repitiendo tareas mecánic
    - `sutra_bi_powerbi_package` — Exportación de paquete estrella Power BI + DAX.
 4. **Analítica sin infraestructura pesada:** Todo metrado, censo o exportación Civil 3D/Navisworks se ingesta automáticamente en **SQLite local (`scio_local.db`)**. No necesitas instalar PostgreSQL, pgAdmin ni mantener pipelines de pandas para alimentar Power BI.
 5. **100% Clean-Room y neutral por diseño:** Cero código propietario de terceros (`build/audit-clean-room.ps1`), cero estándares hardcodeados (las reglas de nomenclatura y QA entran por parámetro o esquema configurable).
+6. **Aprobación rápida con TI:** Documentación lista para equipos de seguridad en [docs/SECURITY-IT-ONEPAGER.md](SECURITY-IT-ONEPAGER.md), cobertura real desde **Revit 2023 hasta 2027** (sin depender de migrar a 2027) y sin suscripciones cautivas a *wrappers* propietarios.
 
 ---
 
