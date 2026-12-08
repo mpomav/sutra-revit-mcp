@@ -28,6 +28,26 @@ namespace Scio.Server
         public int? PinnedNavisPid { get; set; }
         public PermissionProfile PermissionProfile { get; set; } = PermissionProfile.SafeWrite;
         public HashSet<string> ActivePacks { get; set; } = ToolPackResolver.ResolveActivePacks(null);
+
+        public PermissionProfile GetEffectivePermissionProfile()
+        {
+            if (PermissionProfile == PermissionProfile.UnsafeCode)
+                return PermissionProfile.UnsafeCode;
+            if (PermissionProfile == PermissionProfile.SafeWrite && SutraSettings.IsPythonAuthorized())
+                return PermissionProfile.UnsafeCode;
+            return PermissionProfile;
+        }
+
+        public HashSet<string> GetEffectiveActivePacks()
+        {
+            var effectiveProfile = GetEffectivePermissionProfile();
+            if (effectiveProfile == PermissionProfile.UnsafeCode && !ActivePacks.Contains("unsafe_code"))
+            {
+                var expanded = new HashSet<string>(ActivePacks, StringComparer.OrdinalIgnoreCase) { "unsafe_code" };
+                return expanded;
+            }
+            return ActivePacks;
+        }
         public string SchemaMode { get; set; } = "codemode";
         public bool MockMode { get; set; }
         public string? ActiveProcedureRunId { get; set; }
@@ -135,8 +155,10 @@ namespace Scio.Server
 
         public IReadOnlyList<ToolDescriptor> ListVisibleTools()
         {
+            var effectiveProfile = GetEffectivePermissionProfile();
+            var effectivePacks = GetEffectiveActivePacks();
             return _descriptors.Values
-                .Where(d => ToolPackResolver.IsToolVisible(d, ActivePacks, PermissionProfile))
+                .Where(d => ToolPackResolver.IsToolVisible(d, effectivePacks, effectiveProfile))
                 .OrderBy(d => d.Name, StringComparer.Ordinal)
                 .ToList();
         }
@@ -183,16 +205,19 @@ namespace Scio.Server
                 return response;
             }
 
+            var effectiveProfile = GetEffectivePermissionProfile();
+            var effectivePacks = GetEffectiveActivePacks();
             if (_descriptors.TryGetValue(request.Tool, out var desc) &&
-                !ToolPackResolver.IsCallPermitted(desc, request.Arguments, ActivePacks, PermissionProfile))
+                !ToolPackResolver.IsCallPermitted(desc, request.Arguments, effectivePacks, effectiveProfile))
             {
                 response = ToolResponse.Refusal(
                     request.RequestId,
                     "tool_not_permitted",
-                    $"Tool '{request.Tool}' is not enabled under the active packs or permission profile ({PermissionProfile}).");
+                    $"Tool '{request.Tool}' is not enabled under the active packs or permission profile ({effectiveProfile}).");
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
                 TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                AuditLogTool.RecordFromDispatch(this, request, response, desc, sw.ElapsedMilliseconds);
                 return response;
             }
 

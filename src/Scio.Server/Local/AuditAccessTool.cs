@@ -18,15 +18,19 @@ namespace Scio.Server
     {
         public static JObject HandleAuditAccess(ServerToolRegistry registry)
         {
-            bool pyAuthorized = IsPythonAuthorized();
+            bool pyAuthorized = IsPythonAuthorized(registry);
+            PermissionProfile effectiveProfile = registry.GetEffectivePermissionProfile();
+            var allowedRoots = SutraSettings.ReadAllowedScriptRoots();
             return new JObject
             {
-                ["permission_profile"] = registry.PermissionProfile.ToString(),
+                ["permission_profile"] = effectiveProfile.ToString(),
                 ["schema_mode"] = registry.SchemaMode,
                 ["mock_mode"] = registry.MockMode,
-                ["active_packs"] = new JArray(registry.ActivePacks.OrderBy(p => p, StringComparer.Ordinal)),
+                ["active_packs"] = new JArray(registry.GetEffectiveActivePacks().OrderBy(p => p, StringComparer.Ordinal)),
                 ["visible_tool_count"] = registry.ListVisibleTools().Count,
                 ["python_authorized"] = pyAuthorized,
+                ["allowed_script_roots"] = new JArray(allowedRoots),
+                ["settings_path"] = SutraSettings.SettingsPath,
                 ["telemetry_opt_in"] = TelemetryTool.IsOptedIn(),
                 ["trace_recording_enabled"] = registry.TraceRecorder.Enabled
             };
@@ -81,16 +85,11 @@ namespace Scio.Server
             };
         }
 
-        private static bool IsPythonAuthorized()
+        internal static bool IsPythonAuthorized(ServerToolRegistry? registry = null)
         {
-            try
-            {
-                string path = Path.Combine(ScioRuntimePaths.DataRoot, "settings.json");
-                if (!File.Exists(path)) return false;
-                var obj = JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
-                return obj["allow_execute_python"]?.Type == JTokenType.Boolean && (bool)obj["allow_execute_python"]!;
-            }
-            catch { return false; }
+            if (registry != null && registry.PermissionProfile == PermissionProfile.UnsafeCode)
+                return true;
+            return SutraSettings.IsPythonAuthorized();
         }
     }
 }
