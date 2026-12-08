@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -403,14 +404,16 @@ namespace Scio.Server
 
         private enum TokKind
         {
-            Eof, Number, String, Template, Ident,
+            Eof, Number, String, Template, Regex, Ident,
             LParen, RParen, LBrace, RBrace, LBracket, RBracket,
             Comma, Dot, QuestionDot, Semi, Colon, Question, Arrow,
-            Plus, Minus, Star, Slash, Percent,
+            Plus, Minus, Star, StarStar, Slash, Percent,
             PlusPlus, MinusMinus,
-            Eq, PlusEq, MinusEq, StarEq, SlashEq,
+            Eq, PlusEq, MinusEq, StarEq, SlashEq, PercentEq, PipeEq, AmpEq, CaretEq,
             EqEq, EqEqEq, BangEq, BangEqEq,
             Lt, LtEq, Gt, GtEq,
+            LtLt, GtGt, GtGtGt,
+            Pipe, Amp, Caret, Tilde,
             AndAnd, OrOr, QuestionQuestion, Bang
         }
 
@@ -418,10 +421,40 @@ namespace Scio.Server
         {
             public readonly TokKind Kind;
             public readonly string Text;
+            public readonly string Extra;
             public readonly double NumValue;
             public readonly int Line;
-            public Token(TokKind k, string t, int line, double num = 0)
-            { Kind = k; Text = t; Line = line; NumValue = num; }
+            public Token(TokKind k, string t, int line, double num = 0, string extra = null)
+            { Kind = k; Text = t; Line = line; NumValue = num; Extra = extra; }
+        }
+
+        private sealed class RegexValue
+        {
+            public string Pattern { get; }
+            public string Flags { get; }
+            public bool Global { get; }
+            public Regex Compiled { get; }
+
+            public RegexValue(string pattern, string flags)
+            {
+                Pattern = pattern ?? string.Empty;
+                Flags = flags ?? string.Empty;
+                Global = Flags.IndexOf('g') >= 0;
+                RegexOptions opts = RegexOptions.None;
+                if (Flags.IndexOf('i') >= 0) opts |= RegexOptions.IgnoreCase;
+                if (Flags.IndexOf('m') >= 0) opts |= RegexOptions.Multiline;
+                if (Flags.IndexOf('s') >= 0) opts |= RegexOptions.Singleline;
+                try
+                {
+                    Compiled = new Regex(Pattern, opts, TimeSpan.FromMilliseconds(200));
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new CodeModeException("syntax_error", $"Invalid regular expression '/{Pattern}/{Flags}': {ex.Message}");
+                }
+            }
+
+            public override string ToString() => $"/{Pattern}/{Flags}";
         }
 
         private static class Lexer
@@ -455,6 +488,36 @@ namespace Scio.Server
                         }
                         if (i + 1 >= n) throw new CodeModeException("syntax_error", $"Unterminated block comment at line {line}.");
                         i += 2;
+                        continue;
+                    }
+
+                    // Regex literal (/pattern/flags) when '/' cannot be division
+                    if (c == '/' && CanStartRegex(tokens))
+                    {
+                        int startLine = line;
+                        i++;
+                        var sb = new StringBuilder();
+                        bool inClass = false;
+                        while (i < n && (src[i] != '/' || inClass))
+                        {
+                            if (src[i] == '\n')
+                                throw new CodeModeException("syntax_error", $"Unterminated regular expression at line {startLine}.");
+                            if (src[i] == '\\' && i + 1 < n)
+                            {
+                                sb.Append(src[i++]);
+                                sb.Append(src[i++]);
+                                continue;
+                            }
+                            if (src[i] == '[') inClass = true;
+                            else if (src[i] == ']') inClass = false;
+                            sb.Append(src[i++]);
+                        }
+                        if (i >= n)
+                            throw new CodeModeException("syntax_error", $"Unterminated regular expression at line {startLine}.");
+                        i++; // closing '/'
+                        var flagsSb = new StringBuilder();
+                        while (i < n && char.IsLetter(src[i])) flagsSb.Append(src[i++]);
+                        tokens.Add(new Token(TokKind.Regex, sb.ToString(), startLine, 0, flagsSb.ToString()));
                         continue;
                     }
 
@@ -561,11 +624,15 @@ namespace Scio.Server
                     string three = i + 2 < n ? src.Substring(i, 3) : "";
                     if (three == "===") { tokens.Add(new Token(TokKind.EqEqEq, three, line)); i += 3; continue; }
                     if (three == "!==") { tokens.Add(new Token(TokKind.BangEqEq, three, line)); i += 3; continue; }
+                    if (three == ">>>") { tokens.Add(new Token(TokKind.GtGtGt, three, line)); i += 3; continue; }
                     if (two == "=>") { tokens.Add(new Token(TokKind.Arrow, two, line)); i += 2; continue; }
                     if (two == "==") { tokens.Add(new Token(TokKind.EqEq, two, line)); i += 2; continue; }
                     if (two == "!=") { tokens.Add(new Token(TokKind.BangEq, two, line)); i += 2; continue; }
                     if (two == "<=") { tokens.Add(new Token(TokKind.LtEq, two, line)); i += 2; continue; }
                     if (two == ">=") { tokens.Add(new Token(TokKind.GtEq, two, line)); i += 2; continue; }
+                    if (two == "<<") { tokens.Add(new Token(TokKind.LtLt, two, line)); i += 2; continue; }
+                    if (two == ">>") { tokens.Add(new Token(TokKind.GtGt, two, line)); i += 2; continue; }
+                    if (two == "**") { tokens.Add(new Token(TokKind.StarStar, two, line)); i += 2; continue; }
                     if (two == "&&") { tokens.Add(new Token(TokKind.AndAnd, two, line)); i += 2; continue; }
                     if (two == "||") { tokens.Add(new Token(TokKind.OrOr, two, line)); i += 2; continue; }
                     if (two == "??") { tokens.Add(new Token(TokKind.QuestionQuestion, two, line)); i += 2; continue; }
@@ -576,6 +643,10 @@ namespace Scio.Server
                     if (two == "-=") { tokens.Add(new Token(TokKind.MinusEq, two, line)); i += 2; continue; }
                     if (two == "*=") { tokens.Add(new Token(TokKind.StarEq, two, line)); i += 2; continue; }
                     if (two == "/=") { tokens.Add(new Token(TokKind.SlashEq, two, line)); i += 2; continue; }
+                    if (two == "%=") { tokens.Add(new Token(TokKind.PercentEq, two, line)); i += 2; continue; }
+                    if (two == "|=") { tokens.Add(new Token(TokKind.PipeEq, two, line)); i += 2; continue; }
+                    if (two == "&=") { tokens.Add(new Token(TokKind.AmpEq, two, line)); i += 2; continue; }
+                    if (two == "^=") { tokens.Add(new Token(TokKind.CaretEq, two, line)); i += 2; continue; }
 
                     switch (c)
                     {
@@ -599,11 +670,40 @@ namespace Scio.Server
                         case '<': tokens.Add(new Token(TokKind.Lt, "<", line)); i++; continue;
                         case '>': tokens.Add(new Token(TokKind.Gt, ">", line)); i++; continue;
                         case '!': tokens.Add(new Token(TokKind.Bang, "!", line)); i++; continue;
+                        case '|': tokens.Add(new Token(TokKind.Pipe, "|", line)); i++; continue;
+                        case '&': tokens.Add(new Token(TokKind.Amp, "&", line)); i++; continue;
+                        case '^': tokens.Add(new Token(TokKind.Caret, "^", line)); i++; continue;
+                        case '~': tokens.Add(new Token(TokKind.Tilde, "~", line)); i++; continue;
                     }
                     throw new CodeModeException("syntax_error", $"Unexpected character '{c}' at line {line}.");
                 }
                 tokens.Add(new Token(TokKind.Eof, "", line));
                 return tokens;
+            }
+
+            private static bool CanStartRegex(List<Token> tokens)
+            {
+                if (tokens.Count == 0) return true;
+                Token prev = tokens[tokens.Count - 1];
+                switch (prev.Kind)
+                {
+                    case TokKind.Number:
+                    case TokKind.String:
+                    case TokKind.Template:
+                    case TokKind.Regex:
+                    case TokKind.RParen:
+                    case TokKind.RBracket:
+                    case TokKind.RBrace:
+                    case TokKind.PlusPlus:
+                    case TokKind.MinusMinus:
+                        return false;
+                    case TokKind.Ident:
+                        return prev.Text == "return" || prev.Text == "throw" || prev.Text == "case"
+                            || prev.Text == "in" || prev.Text == "typeof" || prev.Text == "await"
+                            || prev.Text == "else" || prev.Text == "do";
+                    default:
+                        return true;
+                }
             }
         }
 
@@ -831,7 +931,8 @@ namespace Scio.Server
                 if (TryParseArrow(out Expr arrow)) return arrow;
 
                 Expr left = ParseTernary();
-                if (At(TokKind.Eq) || At(TokKind.PlusEq) || At(TokKind.MinusEq) || At(TokKind.StarEq) || At(TokKind.SlashEq))
+                if (At(TokKind.Eq) || At(TokKind.PlusEq) || At(TokKind.MinusEq) || At(TokKind.StarEq) || At(TokKind.SlashEq)
+                    || At(TokKind.PercentEq) || At(TokKind.PipeEq) || At(TokKind.AmpEq) || At(TokKind.CaretEq))
                 {
                     string op = Advance().Text;
                     Expr right = ParseAssign();
@@ -905,8 +1006,29 @@ namespace Scio.Server
 
             private Expr ParseAnd()
             {
+                Expr e = ParseBitOr();
+                while (Match(TokKind.AndAnd)) e = new BinaryExpr { Op = "&&", Left = e, Right = ParseBitOr() };
+                return e;
+            }
+
+            private Expr ParseBitOr()
+            {
+                Expr e = ParseBitXor();
+                while (Match(TokKind.Pipe)) e = new BinaryExpr { Op = "|", Left = e, Right = ParseBitXor() };
+                return e;
+            }
+
+            private Expr ParseBitXor()
+            {
+                Expr e = ParseBitAnd();
+                while (Match(TokKind.Caret)) e = new BinaryExpr { Op = "^", Left = e, Right = ParseBitAnd() };
+                return e;
+            }
+
+            private Expr ParseBitAnd()
+            {
                 Expr e = ParseEquality();
-                while (Match(TokKind.AndAnd)) e = new BinaryExpr { Op = "&&", Left = e, Right = ParseEquality() };
+                while (Match(TokKind.Amp)) e = new BinaryExpr { Op = "&", Left = e, Right = ParseEquality() };
                 return e;
             }
 
@@ -920,8 +1042,16 @@ namespace Scio.Server
 
             private Expr ParseCompare()
             {
-                Expr e = ParseAdd();
+                Expr e = ParseShift();
                 while (At(TokKind.Lt) || At(TokKind.LtEq) || At(TokKind.Gt) || At(TokKind.GtEq) || AtKw("in"))
+                    e = new BinaryExpr { Op = Advance().Text, Left = e, Right = ParseShift() };
+                return e;
+            }
+
+            private Expr ParseShift()
+            {
+                Expr e = ParseAdd();
+                while (At(TokKind.LtLt) || At(TokKind.GtGt) || At(TokKind.GtGtGt))
                     e = new BinaryExpr { Op = Advance().Text, Left = e, Right = ParseAdd() };
                 return e;
             }
@@ -936,9 +1066,17 @@ namespace Scio.Server
 
             private Expr ParseMul()
             {
-                Expr e = ParseUnary();
+                Expr e = ParsePow();
                 while (At(TokKind.Star) || At(TokKind.Slash) || At(TokKind.Percent))
-                    e = new BinaryExpr { Op = Advance().Text, Left = e, Right = ParseUnary() };
+                    e = new BinaryExpr { Op = Advance().Text, Left = e, Right = ParsePow() };
+                return e;
+            }
+
+            private Expr ParsePow()
+            {
+                Expr e = ParseUnary();
+                if (Match(TokKind.StarStar))
+                    return new BinaryExpr { Op = "**", Left = e, Right = ParsePow() };
                 return e;
             }
 
@@ -946,7 +1084,7 @@ namespace Scio.Server
             {
                 if (MatchKw("await")) return ParseUnary(); // accept `await` transparently
                 if (MatchKw("typeof")) return new UnaryExpr { Op = "typeof", Operand = ParseUnary() };
-                if (At(TokKind.Bang) || At(TokKind.Minus) || At(TokKind.Plus) || At(TokKind.PlusPlus) || At(TokKind.MinusMinus))
+                if (At(TokKind.Bang) || At(TokKind.Tilde) || At(TokKind.Minus) || At(TokKind.Plus) || At(TokKind.PlusPlus) || At(TokKind.MinusMinus))
                     return new UnaryExpr { Op = Advance().Text, Operand = ParseUnary() };
                 return ParsePostfix();
             }
@@ -1006,6 +1144,7 @@ namespace Scio.Server
                 if (At(TokKind.Number)) return new LiteralExpr { Value = Advance().NumValue };
                 if (At(TokKind.String)) return new LiteralExpr { Value = Advance().Text };
                 if (At(TokKind.Template)) return ParseTemplate(Advance().Text);
+                if (At(TokKind.Regex)) { Token rt = Advance(); return new LiteralExpr { Value = new RegexValue(rt.Text, rt.Extra) }; }
                 if (MatchKw("true")) return new LiteralExpr { Value = true };
                 if (MatchKw("false")) return new LiteralExpr { Value = false };
                 if (MatchKw("null")) return new LiteralExpr { Value = null };
@@ -1378,6 +1517,7 @@ namespace Scio.Server
                 switch (ue.Op)
                 {
                     case "!": return !IsTruthy(v);
+                    case "~": return (double)(~ToInt32(v));
                     case "-": return -ToNumber(v);
                     case "+": return ToNumber(v);
                     case "typeof":
@@ -1416,6 +1556,13 @@ namespace Scio.Server
                     case "*": return ToNumber(a) * ToNumber(b);
                     case "/": return ToNumber(a) / ToNumber(b);
                     case "%": return ToNumber(a) % ToNumber(b);
+                    case "**": return Math.Pow(ToNumber(a), ToNumber(b));
+                    case "|": return (double)(ToInt32(a) | ToInt32(b));
+                    case "&": return (double)(ToInt32(a) & ToInt32(b));
+                    case "^": return (double)(ToInt32(a) ^ ToInt32(b));
+                    case "<<": return (double)(ToInt32(a) << (ToInt32(b) & 31));
+                    case ">>": return (double)(ToInt32(a) >> (ToInt32(b) & 31));
+                    case ">>>": return (double)((uint)ToInt32(a) >> (ToInt32(b) & 31));
                     case "==": return LooseEquals(a, b);
                     case "!=": return !LooseEquals(a, b);
                     case "===": return StrictEquals(a, b);
@@ -1445,6 +1592,10 @@ namespace Scio.Server
                         case "-=": rhs = ToNumber(cur) - ToNumber(rhs); break;
                         case "*=": rhs = ToNumber(cur) * ToNumber(rhs); break;
                         case "/=": rhs = ToNumber(cur) / ToNumber(rhs); break;
+                        case "%=": rhs = ToNumber(cur) % ToNumber(rhs); break;
+                        case "|=": rhs = (double)(ToInt32(cur) | ToInt32(rhs)); break;
+                        case "&=": rhs = (double)(ToInt32(cur) & ToInt32(rhs)); break;
+                        case "^=": rhs = (double)(ToInt32(cur) ^ ToInt32(rhs)); break;
                     }
                 }
                 AssignTarget(ae.Target, rhs, env);
@@ -1488,6 +1639,39 @@ namespace Scio.Server
                     return dict.TryGetValue(prop, out object v) ? v : UndefinedValue.Instance;
                 if (target is List<object> list) return GetArrayMember(list, prop);
                 if (target is string str) return GetStringMember(str, prop);
+                if (target is RegexValue rv) return GetRegexMember(rv, prop);
+                return UndefinedValue.Instance;
+            }
+
+            private static int ToInt32(object v)
+            {
+                double d = ToNumber(v);
+                if (double.IsNaN(d) || double.IsInfinity(d) || d == 0.0) return 0;
+                double t = Math.Truncate(d) % 4294967296.0;
+                if (t < 0) t += 4294967296.0;
+                return unchecked((int)(uint)t);
+            }
+
+            private object GetRegexMember(RegexValue rv, string prop)
+            {
+                switch (prop)
+                {
+                    case "source": return rv.Pattern;
+                    case "flags": return rv.Flags;
+                    case "test":
+                        return (HostCallable)(args => args.Count > 0 && rv.Compiled.IsMatch(FormatValue(args[0])));
+                    case "exec":
+                        return (HostCallable)(args =>
+                        {
+                            if (args.Count == 0) return null;
+                            Match m = rv.Compiled.Match(FormatValue(args[0]));
+                            if (!m.Success) return null;
+                            var res = new List<object>(m.Groups.Count);
+                            for (int g = 0; g < m.Groups.Count; g++)
+                                res.Add(m.Groups[g].Success ? (object)m.Groups[g].Value : UndefinedValue.Instance);
+                            return res;
+                        });
+                }
                 return UndefinedValue.Instance;
             }
 
@@ -1689,6 +1873,8 @@ namespace Scio.Server
                         return (HostCallable)(args =>
                         {
                             if (args.Count == 0) return new List<object> { s };
+                            if (args[0] is RegexValue rvSplit)
+                                return rvSplit.Compiled.Split(s).Cast<object>().ToList();
                             string sep = FormatValue(args[0]);
                             if (sep.Length == 0) return s.Select(c => (object)c.ToString()).ToList();
                             return s.Split(new[] { sep }, StringSplitOptions.None).Cast<object>().ToList();
@@ -1697,12 +1883,60 @@ namespace Scio.Server
                         return (HostCallable)(args =>
                         {
                             if (args.Count < 2) return s;
-                            string find = FormatValue(args[0]), rep = FormatValue(args[1]);
+                            string rep = FormatValue(args[1]);
+                            if (args[0] is RegexValue rvRep)
+                            {
+                                string replaced = rvRep.Global ? rvRep.Compiled.Replace(s, rep) : rvRep.Compiled.Replace(s, rep, 1);
+                                if (replaced.Length > _limits.MaxStringLength)
+                                    throw new CodeModeException("memory_limit", $"Replaced string exceeded max ({_limits.MaxStringLength} chars).");
+                                return replaced;
+                            }
+                            string find = FormatValue(args[0]);
                             int idx = s.IndexOf(find, StringComparison.Ordinal);
                             return idx < 0 ? s : s.Substring(0, idx) + rep + s.Substring(idx + find.Length);
                         });
                     case "replaceAll":
-                        return (HostCallable)(args => args.Count < 2 ? s : s.Replace(FormatValue(args[0]), FormatValue(args[1])));
+                        return (HostCallable)(args =>
+                        {
+                            if (args.Count < 2) return s;
+                            string rep = FormatValue(args[1]);
+                            if (args[0] is RegexValue rvAll)
+                            {
+                                string replaced = rvAll.Compiled.Replace(s, rep);
+                                if (replaced.Length > _limits.MaxStringLength)
+                                    throw new CodeModeException("memory_limit", $"Replaced string exceeded max ({_limits.MaxStringLength} chars).");
+                                return replaced;
+                            }
+                            return s.Replace(FormatValue(args[0]), rep);
+                        });
+                    case "match":
+                        return (HostCallable)(args =>
+                        {
+                            if (args.Count == 0) return null;
+                            RegexValue rv = args[0] is RegexValue existing ? existing : new RegexValue(FormatValue(args[0]), "");
+                            if (rv.Global)
+                            {
+                                var matches = rv.Compiled.Matches(s);
+                                if (matches.Count == 0) return null;
+                                var list = new List<object>(matches.Count);
+                                foreach (Match m in matches) list.Add(m.Value);
+                                return list;
+                            }
+                            Match single = rv.Compiled.Match(s);
+                            if (!single.Success) return null;
+                            var groups = new List<object>(single.Groups.Count);
+                            for (int g = 0; g < single.Groups.Count; g++)
+                                groups.Add(single.Groups[g].Success ? (object)single.Groups[g].Value : UndefinedValue.Instance);
+                            return groups;
+                        });
+                    case "search":
+                        return (HostCallable)(args =>
+                        {
+                            if (args.Count == 0) return 0.0;
+                            RegexValue rv = args[0] is RegexValue existing ? existing : new RegexValue(FormatValue(args[0]), "");
+                            Match m = rv.Compiled.Match(s);
+                            return m.Success ? (double)m.Index : -1.0;
+                        });
                     case "slice":
                     case "substring":
                         return (HostCallable)(args =>

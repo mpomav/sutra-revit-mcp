@@ -9,6 +9,9 @@
   - Added `include_extents: bool` to return `[x1, y1, x2, y2]` text bounding boxes without changing the compact `[x_mm, y_mm, height_mm, text, layer]` column order.
   - Added `LINE` and `LWPOLYLINE` support in `scio_cad_entities` as `[x1, y1, x2, y2, layer]` segments under `"lines"` with `min_length_mm` filtering, exact segment-vs-bbox intersection, and canonical `Int64` deduplication.
   - Added `units_override: "m" | "mm" | "cm"` for DWGs with misconfigured `INSUNITS`, and fixed `HATCH` polygon extraction/deduplication and shoelace area precision at UTM scale.
+- **Code Mode JS Evaluator (`scio_code_mode` / `CodeModeEngine`):**
+  - Added bitwise and exponentiation operators (`|`, `&`, `^`, `~`, `<<`, `>>`, `>>>`, `**`, `|=`, `&=`, `^=`, `%=`) with ECMAScript precedence and `ToInt32` semantics (fixing `Unexpected character '|'` on expressions like `x | 0`).
+  - Added ReDoS-safe regex literal support (`/pattern/flags`, 200 ms timeout) with `.test()`, `.exec()`, `.source`, `.flags`, plus regex support in `String.prototype.replace`, `replaceAll`, `split`, `match`, and `search`.
 
 ### Español
 - **Corrección de coordenadas UTM y mejoras para lectura de cuadros (`scio_cad_texts`, `scio_cad_entities`, `scio_cad_inspect`):**
@@ -17,6 +20,9 @@
   - Se agregó `include_extents: bool` para devolver la caja del texto `[x1, y1, x2, y2]` sin alterar el orden del formato compacto `[x_mm, y_mm, height_mm, text, layer]`.
   - Se agregaron los tipos `LINE` y `LWPOLYLINE` en `scio_cad_entities` como segmentos `[x1, y1, x2, y2, layer]` en `"lines"`, con filtro `min_length_mm`, intersección exacta con `bbox_mm` y deduplicación canónica en `Int64`.
   - Se agregó `units_override: "m" | "mm" | "cm"` para DWG con `INSUNITS` errado, y se corrigió la precisión de polígonos, deduplicación y área `HATCH` en escala UTM.
+- **Evaluador JS de Code Mode (`scio_code_mode` / `CodeModeEngine`):**
+  - Se agregaron operadores bitwise y potencia (`|`, `&`, `^`, `~`, `<<`, `>>`, `>>>`, `**`, `|=`, `&=`, `^=`, `%=`) con precedencia ECMAScript y semántica `ToInt32` (corrige `Unexpected character '|'` en expresiones como `x | 0`).
+  - Se agregó soporte seguro de literales regex (`/patrón/flags`, timeout de 200 ms anti-ReDoS) con `.test()`, `.exec()`, `.source`, `.flags` y compatibilidad en `replace`, `replaceAll`, `split`, `match` y `search`.
 
 ## v1.6.0 — Muro de Contención (2026-12-07)
 
