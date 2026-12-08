@@ -1,6 +1,6 @@
 # Changelog — Sutra (Revit, AutoCAD, Civil 3D & Navisworks MCP by SCIO DC)
 
-## v1.6.1 — Coordenadas UTM & Code Mode (2026-12-08)
+## v1.6.1 — Muro de Contención (Contrafuerte) (2026-12-08)
 
 ### English
 - **UTM Coordinates Fix & Table Reading Enhancements (`scio_cad_texts`, `scio_cad_entities`, `scio_cad_inspect`):**
@@ -17,6 +17,14 @@
   - Enabled `scio_execute_python` and `scio_promote_script` (`list`, `show`, `invocation`) inside `scio_code_mode` strictly when `python_authorized = true` and `read_only = false`, enforcing `allowed_script_roots` containment for file scripts (`code_path` / `script_path`).
   - Added `dry_run` to `scio_execute_python` using a Revit `TransactionGroup` that rolls back all script transactions while returning output and created element count (`elements_created_count`).
   - Recorded every `scio_execute_python` call in `scio_audit_log` with `script_path`, `script_sha256`, redacted `args`, document title, and outcome.
+- **Authorized AutoLISP Execution in AutoCAD (`scio_cad_run_lisp`, `CadRunLispCommand`, `SutraSettings`):**
+  - Added `scio_cad_run_lisp` (`cad_run_lisp`) to synchronously invoke non-interactive AutoLISP functions registered with `(vl-acad-defun)` via `Application.Invoke(ResultBuffer)` inside `ExecuteInCommandContextAsync` + `DocumentLock` (never `SendStringToExecute`), loading each `.lsp`/`.fas`/`.vlx` once per document and converting typed arguments (`RTREAL`, `RTSTR`, `RTLB`/`RTLE`) and return values to JSON.
+  - Enforced owner authorization (`lisp_authorized = true` persisted in `settings.json`, plus owner toggle in AutoCAD's `SUTRASTATUS` window and live reporting in `scio_audit_access`), `allowed_lisp_roots`, optional `allowed_lisp_functions`, `dry_run = true` default, `target_document` matching, `CMDACTIVE <> 0` guard, rejection of `c:` interactive commands and `(` expressions, per-call `timeout_s` (default 60s, max 300s), DWG-folder `files_created` diffing, Code Mode gating (`read_only = false`), and `scio_audit_log` recording with `sha256_lisp`.
+- **Autodesk Navisworks TimeLiner (4D) & Full Clash Detective (`scio_navis_timeliner`, `scio_navis_timeliner_simulate`, `scio_navis_clashes`, `scio_navis_context`):**
+  - Added `scio_navis_timeliner` (`summary`, `list`, `export_csv`, `create_task`, `update_task`, `delete_task`, `attach_selection` via dynamic Selection/Search Sets, current selection or search, `select_task_items`, `recalculate`, and `create_task_type` with custom `SimulationAppearance`).
+  - Added `scio_navis_timeliner_simulate` (`inspect_date` with planned/actual/variance/cumulative cost, `apply_date` using temporary viewport visibility & color overrides without dirtying NWF/NWD materials, `select_by_date`, and `reset_view`).
+  - Expanded `scio_navis_clashes` beyond read-only inspection with `create_test` (including 4D `simulation_type: "timeliner"` clash tests), `delete_test`, `run_test`, `clear_results` (including `compact`), `update_result` (status, assignee, approver, priority, description, comments), `focus_result`, and `capture_image` (PNG export), with full API compatibility across Navisworks Manage 2024–2027.
+  - Updated `scio_navis_context` to include `timeliner_task_count` and `timeliner_data_source_count`, and registered argument-aware `ReadOnly` policies in `ToolPackResolver`.
 
 ### Español
 - **Corrección de coordenadas UTM y mejoras para lectura de cuadros (`scio_cad_texts`, `scio_cad_entities`, `scio_cad_inspect`):**
@@ -33,6 +41,14 @@
   - Se habilitó `scio_execute_python` y `scio_promote_script` (`list`, `show`, `invocation`) dentro de `scio_code_mode` únicamente cuando `python_authorized = true` y `read_only = false`, validando `allowed_script_roots` para archivos (`code_path` / `script_path`).
   - Se agregó `dry_run` a `scio_execute_python` mediante un `TransactionGroup` de Revit que revierte todas las transacciones del script devolviendo la salida y el conteo de elementos creados (`elements_created_count`).
   - Cada ejecución de `scio_execute_python` se registra en `scio_audit_log` con ruta, SHA-256 del script, argumentos redactados, documento y resultado.
+- **Ejecución autorizada de AutoLISP en AutoCAD (`scio_cad_run_lisp`, `CadRunLispCommand`, `SutraSettings`):**
+  - Se agregó `scio_cad_run_lisp` (`cad_run_lisp`) para invocar síncronamente funciones AutoLISP no interactivas registradas con `(vl-acad-defun)` mediante `Application.Invoke(ResultBuffer)` dentro de `ExecuteInCommandContextAsync` + `DocumentLock` (sin `SendStringToExecute`), cargando cada `.lsp`/`.fas`/`.vlx` una sola vez por documento y convirtiendo argumentos tipados (`RTREAL`, `RTSTR`, `RTLB`/`RTLE`) y valores de retorno a JSON.
+  - Se implementó autorización persistente del propietario (`lisp_authorized = true` en `settings.json`, botón en `SUTRASTATUS` de AutoCAD y reporte en vivo en `scio_audit_access`), `allowed_lisp_roots`, lista blanca opcional `allowed_lisp_functions`, `dry_run = true` por defecto, verificación de `target_document` y `CMDACTIVE <> 0`, rechazo de comandos interactivos `c:` y expresiones que inicien con `(`, `timeout_s` por llamada (60s por defecto, máx. 300s), detección de `files_created` en la carpeta del DWG, habilitación en `scio_code_mode` solo con `read_only = false` y registro en `scio_audit_log` con `sha256_lisp`.
+- **Autodesk Navisworks TimeLiner (4D) y Clash Detective completo (`scio_navis_timeliner`, `scio_navis_timeliner_simulate`, `scio_navis_clashes`, `scio_navis_context`):**
+  - Se agregó `scio_navis_timeliner` (`summary`, `list`, `export_csv`, `create_task`, `update_task`, `delete_task`, `attach_selection` vía Selection/Search Sets dinámicos, selección actual o búsqueda, `select_task_items`, `recalculate` y `create_task_type` con apariencias personalizadas).
+  - Se agregó `scio_navis_timeliner_simulate` (`inspect_date` con estado planificado/real, desviación y costo acumulado, `apply_date` con overrides temporales de visibilidad/color sin ensuciar materiales del NWF/NWD, `select_by_date` y `reset_view`).
+  - Se amplió `scio_navis_clashes` con `create_test` (incluyendo pruebas 4D ligadas a TimeLiner), `delete_test`, `run_test`, `clear_results` (con opción `compact`), `update_result` (estado, asignado, aprobador, prioridad, descripción y comentarios), `focus_result` y `capture_image` (PNG), con compatibilidad multi-versión para Navisworks Manage 2024–2027.
+  - Se actualizó `scio_navis_context` con `timeliner_task_count` y `timeliner_data_source_count`, y se configuraron políticas `ReadOnly` por operación en `ToolPackResolver`.
 
 ## v1.6.0 — Muro de Contención (2026-12-07)
 

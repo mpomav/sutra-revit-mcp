@@ -221,6 +221,24 @@ namespace Scio.Server
                 return response;
             }
 
+            if (string.Equals(request.Tool, "scio_cad_run_lisp", StringComparison.OrdinalIgnoreCase))
+            {
+                ToolResponse? lispRefusal = ValidateCadRunLispRequest(request);
+                if (lispRefusal != null)
+                {
+                    sw.Stop();
+                    TraceRecorder.Record(request, lispRefusal, sw.ElapsedMilliseconds);
+                    TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                    AuditLogTool.RecordFromDispatch(this, request, lispRefusal, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
+                    return lispRefusal;
+                }
+
+                int timeoutSec = request.Arguments?.Value<int?>("timeout_s") ?? 60;
+                if (timeoutSec < 1) timeoutSec = 1;
+                if (timeoutSec > 300) timeoutSec = 300;
+                request.TimeoutMs = Math.Max(request.TimeoutMs, timeoutSec * 1000 + 5000);
+            }
+
             if (MockMode)
             {
                 response = ToolResponse.Success(
@@ -534,6 +552,46 @@ namespace Scio.Server
             }
 
             return sessions[0].PipeName;
+        }
+
+        private static ToolResponse? ValidateCadRunLispRequest(ToolRequest request)
+        {
+            if (!SutraSettings.IsLispAuthorized())
+            {
+                return ToolResponse.Refusal(
+                    request.RequestId,
+                    "lisp_not_authorized",
+                    $"AutoLISP execution is disabled (lisp_authorized=false). Set \"lisp_authorized\": true in {SutraSettings.SettingsPath} or authorize via Sutra CAD status window.");
+            }
+
+            var args = request.Arguments ?? new JObject();
+            string? lispPath = args.Value<string>("lisp_path");
+            if (!SutraSettings.ValidateAllowedLispPath(lispPath, out _, out string? pathErr))
+            {
+                return ToolResponse.Refusal(
+                    request.RequestId,
+                    "lisp_path_not_allowed",
+                    pathErr ?? "lisp_path is not allowed.");
+            }
+
+            string? funcName = args.Value<string>("function");
+            if (!SutraSettings.ValidateLispFunctionName(funcName, out _, out string? fnErr))
+            {
+                return ToolResponse.Refusal(
+                    request.RequestId,
+                    "lisp_function_not_allowed",
+                    fnErr ?? "AutoLISP function name is not allowed.");
+            }
+
+            if (!SutraSettings.ValidateLispArgs(args["args"] as JArray, out string? argsErr))
+            {
+                return ToolResponse.Refusal(
+                    request.RequestId,
+                    "invalid_lisp_args",
+                    argsErr ?? "Invalid AutoLISP arguments.");
+            }
+
+            return null;
         }
     }
 }

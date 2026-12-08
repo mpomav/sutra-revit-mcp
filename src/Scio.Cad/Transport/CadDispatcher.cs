@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Threading;
 using Newtonsoft.Json.Linq;
 using Scio.Cad.Core;
@@ -8,6 +9,7 @@ using Scio.Cad.Core;
 namespace Scio.Cad.Transport
 {
     internal delegate JObject CadCommandHandler(JObject args);
+    internal delegate Task<JObject> CadAsyncCommandHandler(JObject args);
 
     /// <summary>
     /// Marshals incoming named-pipe commands onto AutoCAD's main UI thread,
@@ -18,6 +20,8 @@ namespace Scio.Cad.Transport
         private readonly Dispatcher _uiDispatcher;
         private readonly Dictionary<string, CadCommandHandler> _handlers =
             new Dictionary<string, CadCommandHandler>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, CadAsyncCommandHandler> _asyncHandlers =
+            new Dictionary<string, CadAsyncCommandHandler>(StringComparer.OrdinalIgnoreCase);
         private readonly SemaphoreSlim _executionGate = new SemaphoreSlim(1, 1);
 
         public CadDispatcher(Dispatcher uiDispatcher)
@@ -30,16 +34,28 @@ namespace Scio.Cad.Transport
             _handlers[command] = handler;
         }
 
+        public void RegisterAsync(string command, CadAsyncCommandHandler handler)
+        {
+            _asyncHandlers[command] = handler;
+        }
+
         public List<string> CommandNames()
         {
-            var list = new List<string>(_handlers.Keys);
+            var set = new HashSet<string>(_handlers.Keys, StringComparer.OrdinalIgnoreCase);
+            foreach (string k in _asyncHandlers.Keys) set.Add(k);
+            var list = new List<string>(set);
             list.Sort(StringComparer.Ordinal);
             return list;
         }
 
         public JObject Execute(string id, string command, JObject args, int timeoutMs)
         {
-            if (!_handlers.TryGetValue(command ?? "", out CadCommandHandler handler))
+            CadCommandHandler syncHandler = null;
+            CadAsyncCommandHandler asyncHandler = null;
+            bool hasSync = _handlers.TryGetValue(command ?? "", out syncHandler);
+            bool hasAsync = !hasSync && _asyncHandlers.TryGetValue(command ?? "", out asyncHandler);
+
+            if (!hasSync && !hasAsync)
             {
                 return Envelope(id, false, null, "Unknown CAD command '" + command + "'.");
             }
@@ -58,24 +74,49 @@ namespace Scio.Cad.Transport
                 {
                     _uiDispatcher.BeginInvoke(new Action(() =>
                     {
-                        try
+                        if (hasSync)
                         {
-                            data = handler(args ?? new JObject());
+                            try
+                            {
+                                data = syncHandler(args ?? new JObject());
+                            }
+                            catch (Exception ex)
+                            {
+                                error = ex;
+                            }
+                            finally
+                            {
+                                done.Set();
+                            }
                         }
-                        catch (Exception ex)
+                        else
                         {
-                            error = ex;
-                        }
-                        finally
-                        {
-                            done.Set();
+                            try
+                            {
+                                Task<JObject> task = asyncHandler(args ?? new JObject());
+                                task.ContinueWith(t =>
+                                {
+                                    if (t.IsFaulted)
+                                        error = t.Exception?.InnerException ?? t.Exception;
+                                    else if (t.IsCanceled)
+                                        error = new OperationCanceledException("AutoCAD command '" + command + "' was canceled.");
+                                    else
+                                        data = t.Result;
+                                    try { done.Set(); } catch (ObjectDisposedException) { }
+                                }, TaskScheduler.Default);
+                            }
+                            catch (Exception ex)
+                            {
+                                error = ex;
+                                try { done.Set(); } catch (ObjectDisposedException) { }
+                            }
                         }
                     }), DispatcherPriority.Normal);
 
                     if (!done.Wait(timeoutMs))
                     {
                         CadLog.Warn("Command '" + command + "' timed out on AutoCAD UI thread after " + timeoutMs + " ms.");
-                        return Envelope(id, false, null, "AutoCAD did not finish '" + command + "' within " + timeoutMs + " ms (a modal dialog may be open).");
+                        return Envelope(id, false, null, "AutoCAD did not finish '" + command + "' within " + timeoutMs + " ms (a modal dialog may be open or execution exceeded timeout).");
                     }
                 }
 

@@ -19,8 +19,11 @@ namespace Scio.Server
         public static JObject HandleAuditAccess(ServerToolRegistry registry)
         {
             bool pyAuthorized = IsPythonAuthorized(registry);
+            bool lispAuthorized = SutraSettings.IsLispAuthorized();
             PermissionProfile effectiveProfile = registry.GetEffectivePermissionProfile();
             var allowedRoots = SutraSettings.ReadAllowedScriptRoots();
+            var allowedLispRoots = SutraSettings.ReadAllowedLispRoots();
+            var allowedLispFunctions = SutraSettings.ReadAllowedLispFunctions();
             return new JObject
             {
                 ["permission_profile"] = effectiveProfile.ToString(),
@@ -30,6 +33,9 @@ namespace Scio.Server
                 ["visible_tool_count"] = registry.ListVisibleTools().Count,
                 ["python_authorized"] = pyAuthorized,
                 ["allowed_script_roots"] = new JArray(allowedRoots),
+                ["lisp_authorized"] = lispAuthorized,
+                ["allowed_lisp_roots"] = new JArray(allowedLispRoots),
+                ["allowed_lisp_functions"] = new JArray(allowedLispFunctions),
                 ["settings_path"] = SutraSettings.SettingsPath,
                 ["telemetry_opt_in"] = TelemetryTool.IsOptedIn(),
                 ["trace_recording_enabled"] = registry.TraceRecorder.Enabled

@@ -252,7 +252,16 @@ namespace Scio.Cad.Transport
                     return;
                 }
 
-                JObject reply = _dispatcher.Execute(id, command, args, _commandTimeoutMs);
+                int effectiveTimeoutMs = _commandTimeoutMs;
+                if (string.Equals(command, "cad_run_lisp", StringComparison.OrdinalIgnoreCase))
+                {
+                    int timeoutS = args.Value<int?>("timeout_s") ?? 60;
+                    if (timeoutS < 1) timeoutS = 1;
+                    if (timeoutS > 300) timeoutS = 300;
+                    effectiveTimeoutMs = timeoutS * 1000;
+                }
+
+                JObject reply = _dispatcher.Execute(id, command, args, effectiveTimeoutMs);
                 WriteReply(pipe, reply);
             }
             catch (Exception ex)
