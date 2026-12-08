@@ -108,6 +108,26 @@ namespace Scio.Server
             },
             new PromptDefinition
             {
+                Name = "sutra_incremental_harness",
+                Description = "Incremental QA-gated BIM modeling/remediation harness: enforces step-by-step dry_run, post-commit verification, warning checks, and audit dossier export.",
+                Arguments = new[]
+                {
+                    new PromptArgument { Name = "playbook", Description = "Playbook name (incremental_modeling_qa, cad_to_bim_verified, pre_delivery_gate).", Required = false },
+                    new PromptArgument { Name = "standard_profile", Description = "Optional local Firm Brain standard profile name from sutra://standards/.", Required = false }
+                },
+                BuildUserMessage = args =>
+                {
+                    string playbook = Arg(args, "playbook", "incremental_modeling_qa");
+                    string profile = Arg(args, "standard_profile", "none");
+                    return $"Run a Sutra incremental QA harness using playbook `{playbook}` (standard_profile: `{profile}`):\n" +
+                           $"1. If a standard_profile is set, load it via `scio_standards` (`operation=\"read\"`) or MCP resource `sutra://standards/{profile}`.\n" +
+                           $"2. Start the gated procedure via `scio_run_procedure` (`operation=\"start\"`, `procedure=\"{playbook}\"`, `enforce_gates=true`).\n" +
+                           $"3. For each step, run `dry_run=true` first, verify post-commit state and warnings, record compact evidence with `scio_run_procedure` (`operation=\"record\"`, `gate_passed=true`), and advance only when the gate passes (or ask me for explicit signoff via `operation=\"decide\"`).\n" +
+                           $"4. Finish by exporting the verifiable QA dossier (`operation=\"export_dossier\"`) and `scio_audit_log` summary.";
+                }
+            },
+            new PromptDefinition
+            {
                 Name = "sutra_bi_powerbi_package",
                 Description = "Export local SQLite historical takeoff runs as a Power BI Desktop star-schema package (fact/dim CSVs, S-curve, DAX measures, and JSON run log).",
                 Arguments = new[]

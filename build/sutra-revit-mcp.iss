@@ -7,10 +7,10 @@
 #define AppPublisher   "SCIO DC"
 #define AppUrl         "https://github.com/mpomav/sutra-revit-mcp"
 #ifndef AppVersion
-  #define AppVersion "1.5.2"
+  #define AppVersion "1.6.0"
 #endif
 #ifndef StageDir
-  #define StageDir "..\dist\sutra-1.5.2"
+  #define StageDir "..\dist\sutra-1.6.0"
 #endif
 
 [Setup]
@@ -55,10 +55,10 @@ es.CadRunning=AutoCAD / Civil 3D está abierto. Cierra todas las ventanas de Aut
 en.CadRunning=AutoCAD / Civil 3D is currently running. Close all AutoCAD / Civil 3D windows before continuing Sutra installation or upgrade.
 es.NavisRunning=Autodesk Navisworks Manage está abierto. Cierra todas las ventanas de Navisworks antes de continuar con la instalación o actualización de Sutra.
 en.NavisRunning=Autodesk Navisworks Manage is currently running. Close all Navisworks windows before continuing Sutra installation or upgrade.
-es.FinishedInstall=Sutra MCP v%1 se instaló correctamente.%n%nRuta del servidor MCP:%n%2%n%nRevit actualizado: %3%nAutoCAD / Civil 3D actualizado: %4%nNavisworks Manage actualizado: %5%nClientes MCP configurados: %6%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en el ícono de la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks (acepta "Cargar siempre" si aparece el aviso).
-en.FinishedInstall=Sutra MCP v%1 was installed successfully.%n%nMCP Server path:%n%2%n%nUpdated Revit versions: %3%nUpdated AutoCAD / Civil 3D versions: %4%nUpdated Navisworks Manage versions: %5%nConfigured MCP clients: %6%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks (choose "Always Load" if prompted).
-es.FinishedUpgrade=Sutra MCP se actualizó correctamente (%1 -> v%2).%n%nRuta del servidor MCP:%n%3%n%nRevit actualizado: %4%nAutoCAD / Civil 3D actualizado: %5%nNavisworks Manage actualizado: %6%nClientes MCP actualizados: %7%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks para cargar la nueva versión.
-en.FinishedUpgrade=Sutra MCP was upgraded successfully (%1 -> v%2).%n%nMCP Server path:%n%3%n%nUpdated Revit versions: %4%nUpdated AutoCAD / Civil 3D versions: %5%nUpdated Navisworks Manage versions: %6%nUpdated MCP clients: %7%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks to load the new version.
+es.FinishedInstall=Sutra MCP v%1 se instaló correctamente.%n%nServidor MCP unificado (Revit + AutoCAD/Civil 3D + Navisworks):%n%2%n%nRevit actualizado: %3%nAutoCAD / Civil 3D actualizado: %4%nNavisworks actualizado: %5%nClientes MCP configurados: %6%nModo de herramientas: %7%n%nNota: En "Code Mode" verás 4 meta-herramientas en tu cliente IA; desde ellas la IA descubre y ejecuta bajo demanda las 140+ herramientas ahorrando >85%% de tokens.%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en el ícono de la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks.
+en.FinishedInstall=Sutra MCP v%1 was installed successfully.%n%nUnified MCP Server (Revit + AutoCAD/Civil 3D + Navisworks):%n%2%n%nUpdated Revit versions: %3%nUpdated AutoCAD / Civil 3D versions: %4%nUpdated Navisworks versions: %5%nConfigured MCP clients: %6%nTool visibility mode: %7%n%nNote: In "Code Mode" you will see 4 meta-tools in your AI client; the AI discovers and runs all 140+ tools on demand while saving >85%% of context tokens.%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks.
+es.FinishedUpgrade=Sutra MCP se actualizó correctamente (%1 -> v%2).%n%nServidor MCP unificado (Revit + AutoCAD/Civil 3D + Navisworks):%n%3%n%nRevit actualizado: %4%nAutoCAD / Civil 3D actualizado: %5%nNavisworks actualizado: %6%nClientes MCP actualizados: %7%nModo de herramientas: %8%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks para cargar la nueva versión.
+en.FinishedUpgrade=Sutra MCP was upgraded successfully (%1 -> v%2).%n%nUnified MCP Server (Revit + AutoCAD/Civil 3D + Navisworks):%n%3%n%nUpdated Revit versions: %4%nUpdated AutoCAD / Civil 3D versions: %5%nUpdated Navisworks versions: %6%nUpdated MCP clients: %7%nTool visibility mode: %8%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks to load the new version.
 es.NoRevitFound=ninguna detectada (2023–2027)
 en.NoRevitFound=none detected (2023–2027)
 es.NoCadFound=ninguna detectada (2023–2026)
@@ -69,17 +69,30 @@ en.NoNavisFound=none detected (2024–2027)
 en.NoMcpConfigured=none selected (you can run scripts\configure-mcp-clients.ps1 later)
 es.McpPageTitle=Configurar clientes de IA (MCP)
 en.McpPageTitle=Configure AI Clients (MCP)
-es.McpPageSubtitle=Selecciona los clientes de IA donde Sutra registrará o actualizará el servidor MCP.
-en.McpPageSubtitle=Select the AI clients where Sutra should register or update the MCP server.
+es.McpPageSubtitle=Selecciona los clientes de IA donde Sutra registrará el servidor MCP unificado (Revit + CAD/Civil 3D + Navisworks).
+en.McpPageSubtitle=Select the AI clients where Sutra should register the unified MCP server (Revit + CAD/Civil 3D + Navisworks).
 es.McpPageDesc=Solo se agrega o actualiza la entrada "scio-revit" (tus otros servidores MCP se conservan intactos y se crea una copia .bak). Los clientes detectados en este equipo aparecen preseleccionados:
 en.McpPageDesc=Only the "scio-revit" entry is added or updated (your other MCP servers remain untouched and a .bak backup is created). Clients detected on this machine are pre-selected:
+es.ModePageTitle=Modo de visibilidad de herramientas (Ahorro de tokens)
+en.ModePageTitle=Tool Visibility Mode (Token Optimization)
+es.ModePageSubtitle=Elige cómo Sutra expone sus 140+ herramientas (Revit, AutoCAD/Civil 3D y Navisworks) a tu asistente de IA.
+en.ModePageSubtitle=Choose how Sutra exposes its 140+ tools (Revit, AutoCAD/Civil 3D, and Navisworks) to your AI assistant.
+es.ModePageDesc=Cargar 140+ esquemas al iniciar un chat consume miles de tokens y reduce la precisión del modelo IA. Por eso Sutra recomienda Code Mode (puedes cambiarlo luego en %USERPROFILE%\.scio\settings.json):
+en.ModePageDesc=Loading 140+ tool schemas at chat startup consumes thousands of tokens and lowers LLM accuracy. That is why Sutra recommends Code Mode (you can change it anytime in %USERPROFILE%\.scio\settings.json):
+es.ModeOptCode=Code Mode (Recomendado) — 4 meta-herramientas + sandbox JS seguro. Descubre las 140+ tools bajo demanda y ahorra >85% de tokens.
+en.ModeOptCode=Code Mode (Recommended) — 4 meta-tools + hardened JS sandbox. Discovers all 140+ tools on demand and saves >85% of tokens.
+es.ModeOptFacade=Facade Mode — 4 herramientas directas (listar, describir, invocar, destino) sin sandbox JS. Bajo consumo de tokens.
+en.ModeOptFacade=Facade Mode — 4 direct tools (list, describe, call, target) without JS sandbox. Low token footprint.
+es.ModeOptFull=Full Mode — Muestra todas las 140+ herramientas directamente en el listado del cliente IA (mayor consumo de tokens iniciales).
+en.ModeOptFull=Full Mode — Shows all 140+ tools directly in your AI client list (higher initial token usage).
 
 [Files]
 ; Self-contained MCP server (win-x64)
 Source: "{#StageDir}\server\*"; DestDir: "{app}\server"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Helper scripts (MCP client auto-configurator)
+; Helper scripts (MCP client auto-configurator & self-diagnostic)
 Source: "{#StageDir}\scripts\configure-mcp-clients.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#StageDir}\scripts\diagnose-sutra.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion skipifsourcedoesntexist
 
 ; Docs & legal notices
 Source: "{#StageDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -123,8 +136,10 @@ var
   InstalledCadYearsList: string;
   InstalledNavisYearsList: string;
   ConfiguredMcpList: string;
+  SelectedSchemaMode: string;
   PreviousVersion: string;
   McpClientsPage: TInputOptionWizardPage;
+  SchemaModePage: TInputOptionWizardPage;
   McpClientKeys: array[0..7] of string;
 
 function IsProcessRunning(const ImageName: string): Boolean;
@@ -199,6 +214,32 @@ begin
   StopServerProcess;
 end;
 
+procedure RemoveMotw(const FilePath: string);
+var
+  ZoneStream: string;
+begin
+  ZoneStream := FilePath + ':Zone.Identifier';
+  if FileExists(ZoneStream) then
+    DeleteFile(ZoneStream);
+end;
+
+function CopyFileWithRetry(const SrcPath, DstPath: string): Boolean;
+var
+  Attempt: Integer;
+begin
+  Result := False;
+  for Attempt := 1 to 3 do
+  begin
+    if FileCopy(SrcPath, DstPath, False) then
+    begin
+      RemoveMotw(DstPath);
+      Result := True;
+      Exit;
+    end;
+    Sleep(300);
+  end;
+end;
+
 procedure CopyDirRecursive(const SrcDir, DstDir: string);
 var
   FindRec: TFindRec;
@@ -216,7 +257,8 @@ begin
           if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
             CopyDirRecursive(SrcPath, DstPath)
           else
-            FileCopy(SrcPath, DstPath, False);
+            if not CopyFileWithRetry(SrcPath, DstPath) then
+              Log('WARNING: Failed to copy ' + SrcPath + ' -> ' + DstPath);
         end;
       until not FindNext(FindRec);
     finally
@@ -386,6 +428,8 @@ begin
   CadYears[3] := '2026'; SeriesIds[3] := 'R25.1';
 
   BundleDir := ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins\SutraCad.bundle');
+  if DirExists(AddBackslash(BundleDir) + 'Contents') then
+    DelTree(AddBackslash(BundleDir) + 'Contents', True, True, True);
   ComponentsXml := '';
 
   for I := 0 to 3 do
@@ -398,7 +442,7 @@ begin
       if DirExists(DestDir) then DelTree(DestDir, True, True, True);
       ForceDirectories(DestDir);
       DestDll := AddBackslash(DestDir) + 'Scio.Cad.dll';
-      FileCopy(SrcDll, DestDll, False);
+      CopyFileWithRetry(SrcDll, DestDll);
 
       ComponentsXml := ComponentsXml +
         '  <Components Description="Sutra CAD ' + YearStr + ' (AutoCAD &amp; Civil 3D)">' + #13#10 +
@@ -433,19 +477,57 @@ begin
 end;
 
 function IsNavisYearInstalled(const YearStr: string): Boolean;
+var
+  Subkeys: TArrayOfString;
+  I: Integer;
+  RegRoot, InstallLoc: string;
 begin
   Result := False;
 
-  { 1. Default Program Files installation }
-  if FileExists('C:\Program Files\Autodesk\Navisworks Manage ' + YearStr + '\Autodesk.Navisworks.Api.dll') then
+  { 1. Default Program Files installation (Manage or Simulate) }
+  if FileExists('C:\Program Files\Autodesk\Navisworks Manage ' + YearStr + '\Autodesk.Navisworks.Api.dll') or
+     FileExists('C:\Program Files\Autodesk\Navisworks Simulate ' + YearStr + '\Autodesk.Navisworks.Api.dll') then
   begin
     Result := True;
     Exit;
   end;
 
-  { 2. AppData or ProgramData Navisworks Manage folders (covers custom install drives) }
+  { 2. Custom drive/location registered in HKLM (Manage or Simulate) }
+  RegRoot := 'SOFTWARE\Autodesk\Navisworks Manage\' + YearStr;
+  if RegGetSubkeyNames(HKLM64, RegRoot, Subkeys) then
+  begin
+    for I := 0 to GetArrayLength(Subkeys) - 1 do
+    begin
+      if RegQueryStringValue(HKLM64, RegRoot + '\' + Subkeys[I], 'Location', InstallLoc) and
+         (InstallLoc <> '') and
+         FileExists(AddBackslash(InstallLoc) + 'Autodesk.Navisworks.Api.dll') then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  end;
+
+  RegRoot := 'SOFTWARE\Autodesk\Navisworks Simulate\' + YearStr;
+  if RegGetSubkeyNames(HKLM64, RegRoot, Subkeys) then
+  begin
+    for I := 0 to GetArrayLength(Subkeys) - 1 do
+    begin
+      if RegQueryStringValue(HKLM64, RegRoot + '\' + Subkeys[I], 'Location', InstallLoc) and
+         (InstallLoc <> '') and
+         FileExists(AddBackslash(InstallLoc) + 'Autodesk.Navisworks.Api.dll') then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  end;
+
+  { 3. AppData or ProgramData Navisworks folders (covers alternate installs) }
   if DirExists(ExpandConstant('{userappdata}\Autodesk\Navisworks Manage ') + YearStr) or
-     DirExists(ExpandConstant('{commonappdata}\Autodesk\Navisworks Manage ') + YearStr) then
+     DirExists(ExpandConstant('{commonappdata}\Autodesk\Navisworks Manage ') + YearStr) or
+     DirExists(ExpandConstant('{userappdata}\Autodesk\Navisworks Simulate ') + YearStr) or
+     DirExists(ExpandConstant('{commonappdata}\Autodesk\Navisworks Simulate ') + YearStr) then
   begin
     Result := True;
     Exit;
@@ -466,6 +548,8 @@ begin
   NavisYears[3] := '2027'; NavisSeries[3] := 'Nw24';
 
   BundleDir := ExpandConstant('{userappdata}\Autodesk\ApplicationPlugins\SutraNavis.bundle');
+  if DirExists(AddBackslash(BundleDir) + 'Contents') then
+    DelTree(AddBackslash(BundleDir) + 'Contents', True, True, True);
   NavisComponentsXml := '';
 
   for I := 0 to 3 do
@@ -568,20 +652,41 @@ begin
   McpClientsPage.Values[5] := DirExists(ExpandConstant('{%USERPROFILE}\.codeium\windsurf'));
   McpClientsPage.Values[6] := DirExists(ExpandConstant('{userappdata}\Code\User'));
   McpClientsPage.Values[7] := DirExists(ExpandConstant('{%USERPROFILE}\.codex'));
+
+  SchemaModePage := CreateInputOptionPage(
+    McpClientsPage.ID,
+    CustomMessage('ModePageTitle'),
+    CustomMessage('ModePageSubtitle'),
+    CustomMessage('ModePageDesc'),
+    True,
+    False);
+  SchemaModePage.Add(CustomMessage('ModeOptCode'));
+  SchemaModePage.Add(CustomMessage('ModeOptFacade'));
+  SchemaModePage.Add(CustomMessage('ModeOptFull'));
+  SchemaModePage.SelectedValueIndex := 0;
+end;
+
+function GetSelectedSchemaMode(): string;
+begin
+  if SchemaModePage.SelectedValueIndex = 1 then
+    Result := 'facade'
+  else if SchemaModePage.SelectedValueIndex = 2 then
+    Result := 'full'
+  else
+    Result := 'codemode';
 end;
 
 procedure ConfigureSelectedMcpClients;
 var
   I, ResultCode: Integer;
-  SelectedCsv, ScriptPath, ServerExe, SummaryPath, Params: string;
+  SelectedCsv, ScriptPath, ServerExe, SummaryPath, NativeParams, PsParams: string;
   SummaryBytes: AnsiString;
 begin
   ConfiguredMcpList := '';
-  ScriptPath := ExpandConstant('{app}\scripts\configure-mcp-clients.ps1');
-  if not FileExists(ScriptPath) then
-    Exit;
-
+  SelectedSchemaMode := GetSelectedSchemaMode();
   ServerExe := ExpandConstant('{app}\server\scio-revit-mcp.exe');
+  RemoveMotw(ServerExe);
+  ScriptPath := ExpandConstant('{app}\scripts\configure-mcp-clients.ps1');
   SummaryPath := ExpandConstant('{tmp}\sutra-mcp-configured.txt');
   if FileExists(SummaryPath) then DeleteFile(SummaryPath);
 
@@ -598,17 +703,33 @@ begin
   if SelectedCsv = '' then
   begin
     if WizardSilent then
-      Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ServerExe "' + ServerExe + '" -AutoDetect -SummaryFile "' + SummaryPath + '"'
+    begin
+      NativeParams := '--configure-clients --server-exe "' + ServerExe + '" --auto-detect --schema-mode ' + SelectedSchemaMode + ' --summary-file "' + SummaryPath + '"';
+      PsParams := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ServerExe "' + ServerExe + '" -AutoDetect -SchemaMode ' + SelectedSchemaMode + ' -ForceSchemaMode -SummaryFile "' + SummaryPath + '"';
+    end
     else
       Exit;
   end
   else
   begin
-    Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ServerExe "' + ServerExe + '" -Clients "' + SelectedCsv + '" -SummaryFile "' + SummaryPath + '"';
+    NativeParams := '--configure-clients --server-exe "' + ServerExe + '" --clients "' + SelectedCsv + '" --schema-mode ' + SelectedSchemaMode + ' --summary-file "' + SummaryPath + '"';
+    PsParams := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ServerExe "' + ServerExe + '" -Clients "' + SelectedCsv + '" -SchemaMode ' + SelectedSchemaMode + ' -ForceSchemaMode -SummaryFile "' + SummaryPath + '"';
   end;
 
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    ResultCode := -1;
+  { Primary: native C# configurator (immune to PowerShell GPO Restricted/AllSigned) }
+  ResultCode := -1;
+  if FileExists(ServerExe) then
+  begin
+    if not Exec(ServerExe, NativeParams, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      ResultCode := -1;
+  end;
+
+  { Fallback: PowerShell script if Smart App Control or AV blocked running scio-revit-mcp.exe during setup }
+  if (ResultCode <> 0) and FileExists(ScriptPath) then
+  begin
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), PsParams, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      ResultCode := -1;
+  end;
 
   if FileExists(SummaryPath) and LoadStringFromFile(SummaryPath, SummaryBytes) then
     ConfiguredMcpList := Trim(string(SummaryBytes));
@@ -671,10 +792,10 @@ begin
 
     if PreviousVersion <> '' then
       WizardForm.FinishedLabel.Caption :=
-        FmtMessage(CustomMessage('FinishedUpgrade'), [PreviousVersion, '{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay])
+        FmtMessage(CustomMessage('FinishedUpgrade'), [PreviousVersion, '{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay, SelectedSchemaMode])
     else
       WizardForm.FinishedLabel.Caption :=
-        FmtMessage(CustomMessage('FinishedInstall'), ['{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay]);
+        FmtMessage(CustomMessage('FinishedInstall'), ['{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay, SelectedSchemaMode]);
   end;
 end;
 

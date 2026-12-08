@@ -418,8 +418,12 @@ namespace Scio.Server
                     return await HandleToolCallAsync(id, @params, ct).ConfigureAwait(false);
 
                 case "resources/list":
-                    await _registry.HydrateRemoteCatalogAsync(ct).ConfigureAwait(false);
+                    if (_schemaMode == "full")
+                        await _registry.HydrateRemoteCatalogAsync(ct).ConfigureAwait(false);
                     return MakeJsonRpcResult(id, BuildResourcesList());
+
+                case "resources/templates/list":
+                    return MakeJsonRpcResult(id, BuildResourceTemplatesList());
 
                 case "resources/read":
                     return await HandleResourceReadAsync(id, @params, ct).ConfigureAwait(false);
@@ -618,19 +622,63 @@ namespace Scio.Server
 
         private JObject BuildResourcesList()
         {
-            var resources = new JArray(_registry.ListVisibleTools().Select(t => new JObject
+            var resources = new JArray();
+            // Only enumerate per-tool contract resources in 'full' mode.
+            // In 'codemode' and 'facade', tool contracts are advertised O(1) via
+            // resources/templates/list (scio://contract/tools/{name}) and read on demand.
+            if (_schemaMode == "full")
             {
-                ["uri"] = $"scio://contract/tools/{t.Name}",
-                ["name"] = t.Name,
-                ["mimeType"] = "application/json",
-                ["description"] = $"Full contract schema for {t.Name}"
-            }));
+                foreach (var t in _registry.ListVisibleTools())
+                {
+                    resources.Add(new JObject
+                    {
+                        ["uri"] = $"scio://contract/tools/{t.Name}",
+                        ["name"] = t.Name,
+                        ["mimeType"] = "application/json",
+                        ["description"] = $"Full contract schema for {t.Name}"
+                    });
+                }
+            }
+            FirmBrainResourceProvider.AppendResources(resources);
             return new JObject { ["resources"] = resources };
+        }
+
+        private static JObject BuildResourceTemplatesList()
+        {
+            return new JObject
+            {
+                ["resourceTemplates"] = new JArray(
+                    new JObject
+                    {
+                        ["uriTemplate"] = "scio://contract/tools/{name}",
+                        ["name"] = "tool-contract",
+                        ["mimeType"] = "application/json",
+                        ["description"] = "Full JSON Schema contract for any Sutra tool by name (discover names with scio_list_tools)."
+                    },
+                    new JObject
+                    {
+                        ["uriTemplate"] = "sutra://standards/{name}",
+                        ["name"] = "standard-profile",
+                        ["mimeType"] = "application/json",
+                        ["description"] = "Local BIM standard / BEP profile by name (see sutra://standards/index)."
+                    })
+            };
         }
 
         private async Task<JObject> HandleResourceReadAsync(JToken id, JObject @params, CancellationToken ct)
         {
             string uri = @params.Value<string>("uri") ?? string.Empty;
+
+            if (FirmBrainResourceProvider.TryReadResource(uri, out var stdContent, out var stdErr))
+            {
+                if (stdErr != null || stdContent == null)
+                    return MakeJsonRpcError(id, -32602, stdErr ?? $"Standard resource not found: {uri}");
+                return MakeJsonRpcResult(id, new JObject
+                {
+                    ["contents"] = new JArray(stdContent)
+                });
+            }
+
             const string prefix = "scio://contract/tools/";
             if (!uri.StartsWith(prefix, StringComparison.Ordinal))
                 return MakeJsonRpcError(id, -32602, $"Unknown resource URI: {uri}");

@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -21,17 +22,18 @@ using Scio.Abstractions;
 
 namespace Scio.Server
 {
-    internal static class BiExportTool
+    public static class BiExportTool
     {
         private static readonly Regex IsoDateRegex = new Regex(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
 
-        public static JObject Handle(JObject args, CancellationToken ct)
+        public static JObject Handle(JObject args, CancellationToken ct, string dbPathOverride = null, string outputDirOverride = null)
         {
             ct.ThrowIfCancellationRequested();
             args = args ?? new JObject();
 
             string operation = (args.Value<string>("operation") ?? "list_cutoffs").Trim().ToLowerInvariant();
-            SqliteIngestor.EnsureBiSchema();
+            if (string.IsNullOrWhiteSpace(dbPathOverride))
+                SqliteIngestor.EnsureBiSchema();
 
             switch (operation)
             {
@@ -43,8 +45,10 @@ namespace Scio.Server
                     return HandleSCurve(args);
                 case "export_powerbi":
                     return HandleExportPowerBi(args, ct);
+                case "export_web_bundle":
+                    return HandleExportWebBundle(args, ct, dbPathOverride, outputDirOverride);
                 default:
-                    throw new ToolRefusalException("operation must be one of: tag_cutoff, list_cutoffs, scurve, export_powerbi.");
+                    throw new ToolRefusalException("operation must be one of: tag_cutoff, list_cutoffs, scurve, export_powerbi, export_web_bundle.");
             }
         }
 
@@ -238,6 +242,123 @@ namespace Scio.Server
             if (string.IsNullOrWhiteSpace(modelName)) return string.Empty;
             string safe = modelName.Trim().Replace("\0", string.Empty).Replace("'", "''");
             return $"WHERE model_name = '{safe}'";
+        }
+
+        private static JObject HandleExportWebBundle(JObject args, CancellationToken ct, string dbPathOverride, string outputDirOverride)
+        {
+            ct.ThrowIfCancellationRequested();
+            string dbPath = string.IsNullOrWhiteSpace(dbPathOverride) ? SqliteIngestor.GetDatabasePath() : dbPathOverride;
+            string modelName = args.Value<string>("model_name");
+            string modelFilter = BuildModelWhereClause(modelName);
+            int maxRows = Math.Max(100, Math.Min(50000, args.Value<int?>("max_rows") ?? 10000));
+
+            string folderName = SanitizeFolderName(args.Value<string>("output_dir"));
+            if (string.IsNullOrWhiteSpace(folderName))
+                folderName = "web_bundle_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+
+            string outDir = string.IsNullOrWhiteSpace(outputDirOverride)
+                ? Path.Combine(ScioPaths.SalidasDir(), folderName)
+                : outputDirOverride;
+            Directory.CreateDirectory(outDir);
+
+            var metradosQr = SqliteIngestor.ExecuteSelectOnPath(
+                dbPath,
+                $"SELECT run_id, cutoff_date, cutoff_label, model_name, partida, categoria, nivel, element_count, volumen_m3, area_m2, longitud_m FROM v_bi_fact_takeoff {modelFilter}",
+                maxRows);
+            var elementsQr = SqliteIngestor.ExecuteSelectOnPath(
+                dbPath,
+                $"SELECT run_id, element_id, unique_id, documento, categoria, familia, tipo, nivel FROM censo_elements ORDER BY id DESC LIMIT {maxRows}",
+                maxRows);
+            var qaQr = SqliteIngestor.ExecuteSelectOnPath(
+                dbPath,
+                $"SELECT run_id, finding_id, check_name, severity, count, summary FROM audit_findings ORDER BY id DESC LIMIT {maxRows}",
+                maxRows);
+            var auditSummary = AuditLogTool.Handle(new JObject { ["operation"] = "summary" }, ct, dbPathOverride: dbPath);
+
+            var metradosRows = metradosQr["rows"] as JArray ?? new JArray();
+            var elementRows = elementsQr["rows"] as JArray ?? new JArray();
+            var qaRows = qaQr["rows"] as JArray ?? new JArray();
+
+            string metradosPath = Path.Combine(outDir, "metrados.json");
+            string elementsPath = Path.Combine(outDir, "elements.json");
+            string qaPath = Path.Combine(outDir, "qa_findings.json");
+            string auditPath = Path.Combine(outDir, "audit_summary.json");
+
+            File.WriteAllText(metradosPath, metradosRows.ToString(Formatting.Indented), Encoding.UTF8);
+            File.WriteAllText(elementsPath, elementRows.ToString(Formatting.Indented), Encoding.UTF8);
+            File.WriteAllText(qaPath, qaRows.ToString(Formatting.Indented), Encoding.UTF8);
+            File.WriteAllText(auditPath, auditSummary.ToString(Formatting.Indented), Encoding.UTF8);
+
+            var filesManifest = new JArray
+            {
+                BuildFileEntry("metrados.json", metradosPath, metradosRows.Count),
+                BuildFileEntry("elements.json", elementsPath, elementRows.Count),
+                BuildFileEntry("qa_findings.json", qaPath, qaRows.Count),
+                BuildFileEntry("audit_summary.json", auditPath, auditSummary.Value<int?>("total_events") ?? 0)
+            };
+
+            string geometryPath = args.Value<string>("geometry_path");
+            string bundledGeometryRel = null;
+            if (!string.IsNullOrWhiteSpace(geometryPath) && File.Exists(geometryPath))
+            {
+                string ext = Path.GetExtension(geometryPath).ToLowerInvariant();
+                if (ext == ".ifc" || ext == ".glb" || ext == ".gltf" || ext == ".json")
+                {
+                    string geomDir = Path.Combine(outDir, "geometry");
+                    Directory.CreateDirectory(geomDir);
+                    string leaf = Path.GetFileName(geometryPath);
+                    string dest = Path.Combine(geomDir, leaf);
+                    File.Copy(geometryPath, dest, overwrite: true);
+                    bundledGeometryRel = "geometry/" + leaf;
+                    filesManifest.Add(BuildFileEntry(bundledGeometryRel, dest, 1));
+                }
+            }
+
+            var manifest = new JObject
+            {
+                ["schema_version"] = "1.0",
+                ["format"] = "sutra-web-bundle",
+                ["generated_utc"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                ["model_name"] = string.IsNullOrWhiteSpace(modelName) ? "all" : modelName,
+                ["geometry_file"] = bundledGeometryRel,
+                ["counts"] = new JObject
+                {
+                    ["metrados"] = metradosRows.Count,
+                    ["elements"] = elementRows.Count,
+                    ["qa_findings"] = qaRows.Count,
+                    ["audit_events"] = auditSummary.Value<int?>("total_events") ?? 0
+                },
+                ["files"] = filesManifest
+            };
+
+            string manifestPath = Path.Combine(outDir, "bundle.manifest.json");
+            File.WriteAllText(manifestPath, manifest.ToString(Formatting.Indented), Encoding.UTF8);
+
+            return new JObject
+            {
+                ["operation"] = "export_web_bundle",
+                ["bundle_dir"] = outDir,
+                ["manifest_path"] = manifestPath,
+                ["geometry_file"] = bundledGeometryRel,
+                ["counts"] = manifest["counts"]
+            };
+        }
+
+        private static JObject BuildFileEntry(string relativePath, string fullPath, int records)
+        {
+            var fi = new FileInfo(fullPath);
+            using var sha = SHA256.Create();
+            using var fs = File.OpenRead(fullPath);
+            byte[] hash = sha.ComputeHash(fs);
+            var sb = new StringBuilder(hash.Length * 2);
+            foreach (byte b in hash) sb.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+            return new JObject
+            {
+                ["path"] = relativePath,
+                ["bytes"] = fi.Length,
+                ["records"] = records,
+                ["sha256"] = sb.ToString()
+            };
         }
 
         private static string SanitizeFolderName(string raw)

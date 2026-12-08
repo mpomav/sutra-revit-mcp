@@ -21,6 +21,7 @@ namespace Scio.Revit.Ui
         public PermissionProfile PermissionProfile { get; set; } = PermissionProfile.SafeWrite;
         public bool IsPaused { get; set; }
         public List<string> LoadedModules { get; set; } = new List<string>();
+        public List<string> ModuleLoadErrors { get; set; } = new List<string>();
     }
 
     /// <summary>
@@ -178,15 +179,20 @@ namespace Scio.Revit.Ui
         {
             var snap = ScioBridgeUiHooks.GetStatus?.Invoke() ?? new ScioBridgeStatusSnapshot();
             string modules = snap.LoadedModules.Count == 0 ? "(ninguno)" : string.Join(", ", snap.LoadedModules);
+            bool hasModuleErrors = snap.ModuleLoadErrors != null && snap.ModuleLoadErrors.Count > 0;
+            string errorSection = hasModuleErrors
+                ? $"\nErrores carga : {snap.ModuleLoadErrors!.Count} módulo(s) con error\n  - " + string.Join("\n  - ", snap.ModuleLoadErrors)
+                : string.Empty;
             string techDetail =
                 $"Producto      : Sutra — SCIO Revit MCP v{snap.Version}\n" +
                 $"Revit         : {snap.RevitYear}\n" +
-                $"Estado        : {(snap.IsPaused ? "PAUSADO" : "ACTIVO")}\n" +
+                $"Estado        : {(snap.IsPaused ? "PAUSADO" : (hasModuleErrors ? "ACTIVO CON ALERTAS" : "ACTIVO"))}\n" +
                 $"Permisos      : {snap.PermissionProfile}\n" +
                 $"Herramientas  : {snap.RegisteredTools}\n" +
                 $"Módulos       : {modules}\n" +
                 $"Contract Hash : {snap.ContractHash}\n" +
-                $"Named Pipe    : {snap.PipeName}";
+                $"Named Pipe    : {snap.PipeName}" +
+                errorSection;
 
             IntPtr owner = commandData?.Application?.MainWindowHandle ?? IntPtr.Zero;
             ScioDialog.ShowResult(
@@ -195,7 +201,9 @@ namespace Scio.Revit.Ui
                 eyebrow: "SUTRA · SCIO REVIT MCP",
                 headline: snap.IsPaused
                     ? "El puente MCP está en pausa en esta sesión de Revit."
-                    : "El puente MCP está escuchando y listo para recibir comandos.",
+                    : (hasModuleErrors
+                        ? $"Puente activo con {snap.ModuleLoadErrors!.Count} error(es) al cargar módulos (revisa Smart App Control / MOTW)."
+                        : "El puente MCP está escuchando y listo para recibir comandos."),
                 summary: snap.IsPaused
                     ? "PAUSADO — las llamadas remotas están temporalmente bloqueadas."
                     : $"ACTIVO — conectado en Revit {snap.RevitYear} con {snap.RegisteredTools} herramientas registradas.",
@@ -214,7 +222,7 @@ namespace Scio.Revit.Ui
                     })
                 },
                 closeLabel: "Cerrar",
-                isError: snap.IsPaused);
+                isError: snap.IsPaused || hasModuleErrors);
 
             return Result.Succeeded;
         }
