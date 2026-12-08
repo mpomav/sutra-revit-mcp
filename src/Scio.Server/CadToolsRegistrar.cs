@@ -84,12 +84,12 @@ namespace Scio.Server
                 TargetHost = "cad",
                 Pack = "cad",
                 ReadOnly = true,
-                Description = "Compact high-density AutoCAD/Civil 3D reader for TEXT, MTEXT, INSERT (dynamic block effective name & attributes), HATCH (outer boundary polygon <= 100mm chord), LINE, and LWPOLYLINE (segments [x1, y1, x2, y2, layer] with min_length_mm filter). Uses 64-bit double mm rounded to 0.1 mm (UTM-safe), optional origin_mm relative shift (defaults to lower-left of bbox_mm when bbox_mm is set), include_extents, units_override, nested block traversal, spatial deduplication, bbox_mm filter, and offset/max_items pagination.",
+                Description = "Compact high-density AutoCAD/Civil 3D reader for TEXT, MTEXT, INSERT (dynamic block effective name & attributes), HATCH (outer boundary polygon <= 100mm chord), LINE, LWPOLYLINE (segments [x1, y1, x2, y2, layer] with min_length_mm filter), and ACAD_TABLE (structured cells [row, col, text]). Uses 64-bit double mm rounded to 0.1 mm (UTM-safe), optional origin_mm relative shift (defaults to lower-left of bbox_mm when bbox_mm is set), include_extents, units_override, nested block traversal, spatial deduplication, bbox_mm filter, and offset/max_items pagination.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""required"": [""types""],
   ""properties"": {
-    ""types"": { ""type"": ""array"", ""minItems"": 1, ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""INSERT"", ""HATCH"", ""LINE"", ""LWPOLYLINE""] } },
+    ""types"": { ""type"": ""array"", ""minItems"": 1, ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""INSERT"", ""HATCH"", ""LINE"", ""LWPOLYLINE"", ""ACAD_TABLE""] } },
     ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
     ""layer_match"": { ""type"": ""string"", ""enum"": [""exact"", ""contains""], ""default"": ""exact"" },
     ""bbox_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },

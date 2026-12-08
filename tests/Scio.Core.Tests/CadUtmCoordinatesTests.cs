@@ -51,6 +51,7 @@ namespace Scio.Core.Tests
             Assert.Contains("HATCH", typesEnum);
             Assert.Contains("LINE", typesEnum);
             Assert.Contains("LWPOLYLINE", typesEnum);
+            Assert.Contains("ACAD_TABLE", typesEnum);
 
             Assert.NotNull(props["origin_mm"]);
             Assert.NotNull(props["include_extents"]);

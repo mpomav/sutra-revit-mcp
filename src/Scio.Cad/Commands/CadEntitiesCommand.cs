@@ -30,16 +30,17 @@ namespace Scio.Cad.Commands
 
             var typesArr = args["types"] as JArray;
             if (typesArr == null || typesArr.Count == 0)
-                throw new ArgumentException("Field 'types' is required and must contain one or more of: TEXT, MTEXT, INSERT, HATCH, LINE, LWPOLYLINE.");
+                throw new ArgumentException("Field 'types' is required and must contain one or more of: TEXT, MTEXT, INSERT, HATCH, LINE, LWPOLYLINE, ACAD_TABLE.");
 
             var wantedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var t in typesArr)
             {
                 string s = (t?.ToString() ?? string.Empty).Trim().ToUpperInvariant();
+                if (s == "TABLE") s = "ACAD_TABLE";
                 if (!string.IsNullOrEmpty(s)) wantedTypes.Add(s);
             }
             if (wantedTypes.Count == 0)
-                throw new ArgumentException("Field 'types' must contain at least one valid type (TEXT, MTEXT, INSERT, HATCH, LINE, LWPOLYLINE).");
+                throw new ArgumentException("Field 'types' must contain at least one valid type (TEXT, MTEXT, INSERT, HATCH, LINE, LWPOLYLINE, ACAD_TABLE).");
 
             var layersFilter = new List<string>();
             if (args["layers"] is JArray la)
@@ -79,7 +80,7 @@ namespace Scio.Cad.Commands
             Database db = doc.Database;
             double scaleToMm = CadCoordKit.ResolveScaleToMm(db.Insunits, unitsOverrideRaw, out string unitsOverride);
 
-            var allItems = new List<(string Kind, JArray Row)>();
+            var allItems = new List<(string Kind, JToken Row)>();
             var dedupeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int dedupedCount = 0;
 
@@ -337,6 +338,57 @@ namespace Scio.Cad.Commands
                             TryAddSegment(a, b, xf, effLayer);
                         }
                     }
+                    else if (ent is Table tbl)
+                    {
+                        if (!wantedTypes.Contains("ACAD_TABLE") || !LayerOk(effLayer)) continue;
+                        Point3d pos = tbl.Position.TransformBy(xf);
+                        double xMm = pos.X * scaleToMm;
+                        double yMm = pos.Y * scaleToMm;
+                        JArray extOut = CadCoordKit.TryGetExtentsMm(tbl, xf, scaleToMm, originXMm, originYMm, xMm, yMm);
+
+                        if (hasBbox)
+                        {
+                            double ex1 = (double)extOut[0] + originXMm;
+                            double ey1 = (double)extOut[1] + originYMm;
+                            double ex2 = (double)extOut[2] + originXMm;
+                            double ey2 = (double)extOut[3] + originYMm;
+                            bool overlaps = ex2 >= minXMm && ex1 <= maxXMm && ey2 >= minYMm && ey1 <= maxYMm;
+                            if (!overlaps) continue;
+                        }
+
+                        int nRows = tbl.Rows.Count;
+                        int nCols = tbl.Columns.Count;
+                        var cellsArr = new JArray();
+                        bool anyTextMatch = string.IsNullOrEmpty(textContains);
+                        for (int r = 0; r < nRows; r++)
+                        {
+                            for (int c = 0; c < nCols; c++)
+                            {
+                                string rawCell = null;
+                                try { rawCell = tbl.Cells[r, c].TextString; } catch { }
+                                string cleanCell = CadCoordKit.CleanAutoCadText(rawCell, " ");
+                                if (string.IsNullOrEmpty(cleanCell)) continue;
+                                if (!anyTextMatch && cleanCell.IndexOf(textContains, StringComparison.OrdinalIgnoreCase) >= 0)
+                                    anyTextMatch = true;
+                                cellsArr.Add(new JArray(r, c, cleanCell));
+                            }
+                        }
+
+                        if (!anyTextMatch || cellsArr.Count == 0) continue;
+                        if (!CheckDedupe("TB", nRows + "x" + nCols, effLayer, xMm, yMm)) continue;
+
+                        var tblObj = new JObject
+                        {
+                            ["x_mm"] = CadCoordKit.RoundMm(xMm - originXMm),
+                            ["y_mm"] = CadCoordKit.RoundMm(yMm - originYMm),
+                            ["layer"] = effLayer,
+                            ["rows"] = nRows,
+                            ["cols"] = nCols,
+                            ["extents_mm"] = extOut,
+                            ["cells"] = cellsArr
+                        };
+                        allItems.Add(("TB", tblObj));
+                    }
                 }
             }
 
@@ -349,12 +401,14 @@ namespace Scio.Cad.Commands
             var insertsArr = new JArray();
             var hatchesArr = new JArray();
             var linesArr = new JArray();
+            var tablesArr = new JArray();
             foreach (var item in page)
             {
                 if (item.Kind == "T") textsArr.Add(item.Row);
                 else if (item.Kind == "I") insertsArr.Add(item.Row);
                 else if (item.Kind == "H") hatchesArr.Add(item.Row);
                 else if (item.Kind == "L") linesArr.Add(item.Row);
+                else if (item.Kind == "TB") tablesArr.Add(item.Row);
             }
 
             var resp = new JObject
@@ -371,7 +425,8 @@ namespace Scio.Cad.Commands
                 ["texts"] = textsArr,
                 ["inserts"] = insertsArr,
                 ["hatches"] = hatchesArr,
-                ["lines"] = linesArr
+                ["lines"] = linesArr,
+                ["tables"] = tablesArr
             };
             if (!string.IsNullOrEmpty(unitsOverride))
                 resp["units_override"] = unitsOverride;
