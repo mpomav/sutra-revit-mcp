@@ -1,0 +1,185 @@
+using System;
+using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Geometry;
+using Newtonsoft.Json.Linq;
+
+namespace Scio.Cad.Core
+{
+    /// <summary>
+    /// Shared coordinate, unit-override, bounding-box, origin-shift, and segment-intersection
+    /// helpers for AutoCAD / Civil 3D read commands (scio_cad_texts, scio_cad_entities).
+    /// All coordinates use 64-bit IEEE double (never int32) so UTM coordinates (~9.4e9 mm) never saturate.
+    /// </summary>
+    internal static class CadCoordKit
+    {
+        public static double RoundMm(double valueMm) => Math.Round(valueMm, 1);
+
+        public static double ResolveScaleToMm(UnitsValue units, string unitsOverride, out string normalizedOverride)
+        {
+            normalizedOverride = null;
+            if (!string.IsNullOrWhiteSpace(unitsOverride))
+            {
+                string key = unitsOverride.Trim().ToLowerInvariant();
+                switch (key)
+                {
+                    case "m":
+                    case "meter":
+                    case "meters":
+                        normalizedOverride = "m";
+                        return 1000.0;
+                    case "cm":
+                    case "centimeter":
+                    case "centimeters":
+                        normalizedOverride = "cm";
+                        return 10.0;
+                    case "mm":
+                    case "millimeter":
+                    case "millimeters":
+                        normalizedOverride = "mm";
+                        return 1.0;
+                    default:
+                        throw new ArgumentException($"Unsupported units_override '{unitsOverride}'. Expected 'm', 'cm', or 'mm'.");
+                }
+            }
+
+            switch (units)
+            {
+                case UnitsValue.Meters: return 1000.0;
+                case UnitsValue.Centimeters: return 10.0;
+                case UnitsValue.Decimeters: return 100.0;
+                case UnitsValue.Millimeters: return 1.0;
+                case UnitsValue.Feet: return 304.8;
+                case UnitsValue.Inches: return 25.4;
+                default: return 1.0;
+            }
+        }
+
+        /// <summary>
+        /// Resolves the output coordinate origin in mm.
+        /// Priority: explicit origin_mm -> lower-left corner of bbox_mm (when bbox is provided) -> [0, 0].
+        /// </summary>
+        public static void ResolveOriginMm(
+            JObject args,
+            bool hasBbox,
+            double minXMm,
+            double minYMm,
+            out double originXMm,
+            out double originYMm,
+            out bool hasExplicitOrAutoOrigin)
+        {
+            if (args["origin_mm"] is JArray orig && orig.Count >= 2)
+            {
+                originXMm = (double)orig[0];
+                originYMm = (double)orig[1];
+                hasExplicitOrAutoOrigin = true;
+                return;
+            }
+
+            if (hasBbox)
+            {
+                originXMm = minXMm;
+                originYMm = minYMm;
+                hasExplicitOrAutoOrigin = true;
+                return;
+            }
+
+            originXMm = 0.0;
+            originYMm = 0.0;
+            hasExplicitOrAutoOrigin = false;
+        }
+
+        /// <summary>
+        /// Computes [x1, y1, x2, y2] in output mm (shifted by origin_mm) for an entity's GeometricExtents.
+        /// Falls back to a degenerate box at the fallback point if GeometricExtents is unavailable.
+        /// </summary>
+        public static JArray TryGetExtentsMm(
+            Entity ent,
+            Matrix3d xf,
+            double scaleToMm,
+            double originXMm,
+            double originYMm,
+            double fallbackXMm,
+            double fallbackYMm)
+        {
+            try
+            {
+                Extents3d ext = ent.GeometricExtents;
+                Point3d min = ext.MinPoint;
+                Point3d max = ext.MaxPoint;
+
+                double exMinX, exMinY, exMaxX, exMaxY;
+                if (xf == Matrix3d.Identity)
+                {
+                    exMinX = min.X;
+                    exMinY = min.Y;
+                    exMaxX = max.X;
+                    exMaxY = max.Y;
+                }
+                else
+                {
+                    Point3d c0 = new Point3d(min.X, min.Y, min.Z).TransformBy(xf);
+                    Point3d c1 = new Point3d(max.X, min.Y, min.Z).TransformBy(xf);
+                    Point3d c2 = new Point3d(min.X, max.Y, min.Z).TransformBy(xf);
+                    Point3d c3 = new Point3d(max.X, max.Y, min.Z).TransformBy(xf);
+
+                    exMinX = Math.Min(Math.Min(c0.X, c1.X), Math.Min(c2.X, c3.X));
+                    exMaxX = Math.Max(Math.Max(c0.X, c1.X), Math.Max(c2.X, c3.X));
+                    exMinY = Math.Min(Math.Min(c0.Y, c1.Y), Math.Min(c2.Y, c3.Y));
+                    exMaxY = Math.Max(Math.Max(c0.Y, c1.Y), Math.Max(c2.Y, c3.Y));
+                }
+
+                return new JArray(
+                    RoundMm(exMinX * scaleToMm - originXMm),
+                    RoundMm(exMinY * scaleToMm - originYMm),
+                    RoundMm(exMaxX * scaleToMm - originXMm),
+                    RoundMm(exMaxY * scaleToMm - originYMm));
+            }
+            catch
+            {
+                double fx = RoundMm(fallbackXMm - originXMm);
+                double fy = RoundMm(fallbackYMm - originYMm);
+                return new JArray(fx, fy, fx, fy);
+            }
+        }
+
+        /// <summary>
+        /// Exact 2D segment vs axis-aligned bounding box intersection (Liang-Barsky).
+        /// </summary>
+        public static bool SegmentIntersectsBbox(
+            double x1, double y1, double x2, double y2,
+            double minX, double minY, double maxX, double maxY)
+        {
+            double dx = x2 - x1;
+            double dy = y2 - y1;
+            double t0 = 0.0;
+            double t1 = 1.0;
+
+            double[] p = { -dx, dx, -dy, dy };
+            double[] q = { x1 - minX, maxX - x1, y1 - minY, maxY - y1 };
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (Math.Abs(p[i]) < 1e-12)
+                {
+                    if (q[i] < 0.0) return false;
+                }
+                else
+                {
+                    double t = q[i] / p[i];
+                    if (p[i] < 0.0)
+                    {
+                        if (t > t1) return false;
+                        if (t > t0) t0 = t;
+                    }
+                    else
+                    {
+                        if (t < t0) return false;
+                        if (t < t1) t1 = t;
+                    }
+                }
+            }
+
+            return t0 <= t1;
+        }
+    }
+}

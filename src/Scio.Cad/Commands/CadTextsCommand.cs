@@ -6,13 +6,16 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using Newtonsoft.Json.Linq;
+using Scio.Cad.Core;
 
 namespace Scio.Cad.Commands
 {
     /// <summary>
     /// Reads DBText, MText (format-stripped), and BlockReference AttributeReference entities with
-    /// coordinates normalized to mm (matching linked DWGs in Revit). Supports compact [x_mm, y_mm, h_mm, text, layer]
-    /// output, layer_filter, text_filter, bbox_mm / bbox, include_mtext, include_attributes, and limit.
+    /// coordinates normalized to mm (64-bit double rounded to 0.1 mm, matching linked DWGs in Revit
+    /// and supporting UTM coordinates without int32 overflow). Supports compact
+    /// [x_mm, y_mm, h_mm, text, layer] output, optional origin_mm relative shift, include_extents,
+    /// units_override, layer_filter, text_filter, bbox_mm / bbox, include_mtext, include_attributes, and limit.
     /// </summary>
     internal static class CadTextsCommand
     {
@@ -29,11 +32,13 @@ namespace Scio.Cad.Commands
             string textFilter = ((string)args["text_filter"] ?? string.Empty).Trim();
             bool includeMText = (bool?)args["include_mtext"] ?? true;
             bool includeAttributes = (bool?)args["include_attributes"] ?? true;
+            bool includeExtents = (bool?)args["include_extents"] ?? false;
             bool compact = (bool?)args["compact"] ?? true;
+            string unitsOverrideRaw = (string)args["units_override"];
             int limit = Math.Max(1, Math.Min(5000, (int?)args["limit"] ?? 500));
 
             Database db = doc.Database;
-            double scaleToMm = ResolveScaleToMm(db.Insunits);
+            double scaleToMm = CadCoordKit.ResolveScaleToMm(db.Insunits, unitsOverrideRaw, out string unitsOverride);
 
             bool hasBboxMm = false;
             double minXMm = 0, minYMm = 0, maxXMm = 0, maxYMm = 0;
@@ -53,6 +58,8 @@ namespace Scio.Cad.Commands
                 maxYMm = Math.Max((double)bb[1], (double)bb[3]) * scaleToMm;
                 hasBboxMm = true;
             }
+
+            CadCoordKit.ResolveOriginMm(args, hasBboxMm, minXMm, minYMm, out double originXMm, out double originYMm, out _);
 
             var results = new JArray();
             var byLayer = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -89,12 +96,12 @@ namespace Scio.Cad.Commands
                         {
                             string txt = CleanText(dt.TextString);
                             Point3d pt = dt.Justify == AttachmentPoint.BaseLeft ? dt.Position : dt.AlignmentPoint;
-                            TryCollect(txt, dt.Layer ?? string.Empty, "TEXT", sp.Key, pt, dt.Height, dt.Rotation, null, null);
+                            TryCollect(dt, txt, dt.Layer ?? string.Empty, "TEXT", sp.Key, pt, dt.Height, dt.Rotation, null, null);
                         }
                         else if (includeMText && ent is MText mt)
                         {
                             string txt = CleanText(mt.Text);
-                            TryCollect(txt, mt.Layer ?? string.Empty, "MTEXT", sp.Key, mt.Location, mt.TextHeight, mt.Rotation, null, null);
+                            TryCollect(mt, txt, mt.Layer ?? string.Empty, "MTEXT", sp.Key, mt.Location, mt.TextHeight, mt.Rotation, null, null);
                         }
                         else if (includeAttributes && ent is BlockReference br && br.AttributeCollection != null && br.AttributeCollection.Count > 0)
                         {
@@ -105,7 +112,8 @@ namespace Scio.Cad.Commands
                                 if (ar == null || ar.IsErased || ar.Invisible) continue;
                                 string txt = CleanText(ar.TextString);
                                 string layer = string.IsNullOrEmpty(ar.Layer) ? (br.Layer ?? string.Empty) : ar.Layer;
-                                TryCollect(txt, layer, "ATTRIB", sp.Key, ar.Position, ar.Height, ar.Rotation, blkName, ar.Tag);
+                                Point3d arPt = ar.Justify == AttachmentPoint.BaseLeft ? ar.Position : ar.AlignmentPoint;
+                                TryCollect(ar, txt, layer, "ATTRIB", sp.Key, arPt, ar.Height, ar.Rotation, blkName, ar.Tag);
                             }
                         }
                     }
@@ -114,7 +122,7 @@ namespace Scio.Cad.Commands
                 tr.Commit();
             }
 
-            void TryCollect(string text, string layer, string kind, string space, Point3d pt, double height, double rotRad, string block, string tag)
+            void TryCollect(Entity ent, string text, string layer, string kind, string space, Point3d pt, double height, double rotRad, string block, string tag)
             {
                 if (string.IsNullOrWhiteSpace(text)) return;
                 if (!string.IsNullOrEmpty(layerFilter) && layer.IndexOf(layerFilter, StringComparison.OrdinalIgnoreCase) < 0)
@@ -132,13 +140,18 @@ namespace Scio.Cad.Commands
 
                 if (results.Count < limit)
                 {
-                    int xi = (int)Math.Round(xMm);
-                    int yi = (int)Math.Round(yMm);
-                    int hi = (int)Math.Round(height * scaleToMm);
+                    double xOut = CadCoordKit.RoundMm(xMm - originXMm);
+                    double yOut = CadCoordKit.RoundMm(yMm - originYMm);
+                    double hOut = CadCoordKit.RoundMm(height * scaleToMm);
+                    JArray extMm = includeExtents
+                        ? CadCoordKit.TryGetExtentsMm(ent, Matrix3d.Identity, scaleToMm, originXMm, originYMm, xMm, yMm)
+                        : null;
 
                     if (compact)
                     {
-                        results.Add(new JArray(xi, yi, hi, text, layer));
+                        var row = new JArray(xOut, yOut, hOut, text, layer);
+                        if (includeExtents) row.Add(extMm);
+                        results.Add(row);
                     }
                     else
                     {
@@ -147,11 +160,12 @@ namespace Scio.Cad.Commands
                             ["kind"] = kind,
                             ["text"] = text,
                             ["layer"] = layer,
-                            ["x_mm"] = xi,
-                            ["y_mm"] = yi,
-                            ["height_mm"] = hi,
+                            ["x_mm"] = xOut,
+                            ["y_mm"] = yOut,
+                            ["height_mm"] = hOut,
                             ["rot_deg"] = Math.Round(rotRad * 180.0 / Math.PI, 1)
                         };
+                        if (includeExtents) row["extents_mm"] = extMm;
                         if (spaceMode == "all") row["space"] = space;
                         if (!string.IsNullOrEmpty(block)) row["block"] = block;
                         if (!string.IsNullOrEmpty(tag)) row["tag"] = tag;
@@ -164,20 +178,26 @@ namespace Scio.Cad.Commands
             foreach (var kv in byLayer.OrderByDescending(k => k.Value).Take(50))
                 byLayerObj[kv.Key] = kv.Value;
 
-            return new JObject
+            var resp = new JObject
             {
                 ["drawing"] = System.IO.Path.GetFileName(doc.Name ?? string.Empty),
                 ["source_units"] = db.Insunits.ToString(),
                 ["scale_to_mm"] = scaleToMm,
+                ["origin_mm"] = new JArray(CadCoordKit.RoundMm(originXMm), CadCoordKit.RoundMm(originYMm)),
                 ["space"] = spaceMode,
                 ["compact"] = compact,
-                ["format"] = compact ? "[x_mm, y_mm, height_mm, text, layer]" : "object",
+                ["format"] = compact
+                    ? (includeExtents ? "[x_mm, y_mm, height_mm, text, layer, [x1, y1, x2, y2]]" : "[x_mm, y_mm, height_mm, text, layer]")
+                    : "object",
                 ["total_matched"] = totalMatched,
                 ["returned"] = results.Count,
                 ["truncated"] = totalMatched > results.Count,
                 ["by_layer"] = byLayerObj,
                 ["texts"] = results
             };
+            if (!string.IsNullOrEmpty(unitsOverride))
+                resp["units_override"] = unitsOverride;
+            return resp;
         }
 
         private static string CleanText(string raw)
@@ -187,20 +207,6 @@ namespace Scio.Cad.Commands
             s = MTextCodeRx.Replace(s, string.Empty);
             while (s.Contains("  ")) s = s.Replace("  ", " ");
             return s.Trim();
-        }
-
-        private static double ResolveScaleToMm(UnitsValue units)
-        {
-            switch (units)
-            {
-                case UnitsValue.Meters: return 1000.0;
-                case UnitsValue.Centimeters: return 10.0;
-                case UnitsValue.Decimeters: return 100.0;
-                case UnitsValue.Millimeters: return 1.0;
-                case UnitsValue.Feet: return 304.8;
-                case UnitsValue.Inches: return 25.4;
-                default: return 1.0;
-            }
         }
 
         private static string ResolveBlockName(Transaction tr, BlockReference br)
