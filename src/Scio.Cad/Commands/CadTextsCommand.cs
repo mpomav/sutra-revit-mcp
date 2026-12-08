@@ -19,8 +19,6 @@ namespace Scio.Cad.Commands
     /// </summary>
     internal static class CadTextsCommand
     {
-        private static readonly Regex MTextCodeRx = new Regex(@"\\(?:[A-Za-z][^;]*;|[{}~\\])|[{}]", RegexOptions.Compiled);
-
         public static JObject Execute(JObject args)
         {
             Document doc = Application.DocumentManager.MdiActiveDocument;
@@ -200,14 +198,7 @@ namespace Scio.Cad.Commands
             return resp;
         }
 
-        private static string CleanText(string raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
-            string s = raw.Replace("\\P", " ").Replace("\r\n", " ").Replace("\n", " ").Replace("\r", " ");
-            s = MTextCodeRx.Replace(s, string.Empty);
-            while (s.Contains("  ")) s = s.Replace("  ", " ");
-            return s.Trim();
-        }
+        private static string CleanText(string raw) => CadCoordKit.CleanAutoCadText(raw, " ");
 
         private static string ResolveBlockName(Transaction tr, BlockReference br)
         {

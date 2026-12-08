@@ -20,7 +20,6 @@ namespace Scio.Cad.Commands
     /// </summary>
     internal static class CadEntitiesCommand
     {
-        private static readonly Regex MTextCodeRx = new Regex(@"\\(?:[A-Za-z][^;]*;|[{}~\\])|[{}]", RegexOptions.Compiled);
         private const int MaxNestedDepth = 16;
 
         public static JObject Execute(JObject args)
@@ -533,14 +532,7 @@ namespace Scio.Cad.Commands
             catch { return br.Name ?? string.Empty; }
         }
 
-        private static string CleanText(string raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
-            string s = raw.Replace("\\P", " | ").Replace("\r\n", " | ").Replace("\n", " | ").Replace("\r", " | ");
-            s = MTextCodeRx.Replace(s, string.Empty);
-            while (s.Contains("  ")) s = s.Replace("  ", " ");
-            return s.Trim();
-        }
+        private static string CleanText(string raw) => CadCoordKit.CleanAutoCadText(raw, " | ");
 
         private static double GetTransformRotation(Matrix3d xf)
         {

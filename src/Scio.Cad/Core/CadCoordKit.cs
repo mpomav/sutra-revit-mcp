@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using Newtonsoft.Json.Linq;
@@ -6,12 +8,35 @@ using Newtonsoft.Json.Linq;
 namespace Scio.Cad.Core
 {
     /// <summary>
-    /// Shared coordinate, unit-override, bounding-box, origin-shift, and segment-intersection
+    /// Shared coordinate, unit-override, bounding-box, origin-shift, text-cleaning, and segment-intersection
     /// helpers for AutoCAD / Civil 3D read commands (scio_cad_texts, scio_cad_entities).
     /// All coordinates use 64-bit IEEE double (never int32) so UTM coordinates (~9.4e9 mm) never saturate.
     /// </summary>
     internal static class CadCoordKit
     {
+        private static readonly Regex StackedFractionRx = new Regex(@"\\S([^;]*);", RegexOptions.Compiled);
+        private static readonly Regex UnicodeEscapeRx = new Regex(@"\\U\+([0-9A-Fa-f]{4})", RegexOptions.Compiled);
+        private static readonly Regex MTextCodeRx = new Regex(@"\\(?:[A-Za-z][^;]*;|[{}~\\])|[{}]", RegexOptions.Compiled);
+
+        public static string CleanAutoCadText(string raw, string lineBreakReplacement)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string s = raw
+                .Replace("%%c", "Ø").Replace("%%C", "Ø")
+                .Replace("%%d", "°").Replace("%%D", "°")
+                .Replace("%%p", "±").Replace("%%P", "±");
+            s = UnicodeEscapeRx.Replace(s, m => ((char)int.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString());
+            s = StackedFractionRx.Replace(s, m => m.Groups[1].Value.Replace("^", "/").Replace("#", "/"));
+            s = s.Replace("\\P", lineBreakReplacement)
+                 .Replace("\\~", " ")
+                 .Replace("\r\n", lineBreakReplacement)
+                 .Replace("\n", lineBreakReplacement)
+                 .Replace("\r", lineBreakReplacement);
+            s = MTextCodeRx.Replace(s, string.Empty);
+            while (s.Contains("  ")) s = s.Replace("  ", " ");
+            return s.Trim();
+        }
+
         public static double RoundMm(double valueMm) => Math.Round(valueMm, 1);
 
         public static double ResolveScaleToMm(UnitsValue units, string unitsOverride, out string normalizedOverride)
