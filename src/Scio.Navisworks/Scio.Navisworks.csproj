@@ -38,12 +38,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="System.Drawing" />
     <Reference Include="Autodesk.Navisworks.Api">
       <HintPath>$(NavisDir)\Autodesk.Navisworks.Api.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Autodesk.Navisworks.Clash">
       <HintPath>$(NavisDir)\Autodesk.Navisworks.Clash.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Autodesk.Navisworks.Timeliner">
+      <HintPath>$(NavisDir)\Autodesk.Navisworks.Timeliner.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

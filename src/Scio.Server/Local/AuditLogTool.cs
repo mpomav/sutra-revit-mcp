@@ -63,6 +63,7 @@ namespace Scio.Server
 
             string ver = (response.Verification ?? string.Empty).Trim().ToLowerInvariant();
             bool isPythonExec = string.Equals(request.Tool, "scio_execute_python", StringComparison.OrdinalIgnoreCase);
+            bool isLispExec = string.Equals(request.Tool, "scio_cad_run_lisp", StringComparison.OrdinalIgnoreCase);
             bool isMutatingTool = descriptor != null && !descriptor.ReadOnly;
             bool isMutatingVerification =
                 ver == "verified" ||
@@ -71,7 +72,7 @@ namespace Scio.Server
                 ver == "self_reported_verified";
             bool hasDryRunArg = request.Arguments?["dry_run"] != null;
 
-            if (!isPythonExec && !isMutatingTool && !isMutatingVerification && !hasDryRunArg)
+            if (!isPythonExec && !isLispExec && !isMutatingTool && !isMutatingVerification && !hasDryRunArg)
                 return;
 
             string mode = ResolveMode(request, response);
@@ -115,6 +116,25 @@ namespace Scio.Server
                 if (!string.IsNullOrEmpty(sha)) argsForAudit["script_sha256"] = sha;
                 string shaShort = !string.IsNullOrEmpty(sha) && sha!.Length >= 12 ? sha.Substring(0, 12) : (sha ?? "n/a");
                 summary = $"[{sp} sha256:{shaShort}] {summary}";
+            }
+            else if (isLispExec)
+            {
+                string? lp = response.Data?.Value<string>("lisp_path")
+                             ?? request.Arguments?.Value<string>("lisp_path")
+                             ?? string.Empty;
+                string? fn = response.Data?.Value<string>("function")
+                             ?? request.Arguments?.Value<string>("function")
+                             ?? string.Empty;
+                string? sha = response.Data?.Value<string>("sha256_lisp");
+                if (string.IsNullOrEmpty(sha) && !string.IsNullOrEmpty(lp) && File.Exists(lp))
+                {
+                    try { sha = SutraSettings.ComputeFileSha256Hex(lp!); } catch { }
+                }
+                if (!string.IsNullOrEmpty(lp)) argsForAudit["lisp_path"] = lp;
+                if (!string.IsNullOrEmpty(fn)) argsForAudit["function"] = fn;
+                if (!string.IsNullOrEmpty(sha)) argsForAudit["sha256_lisp"] = sha;
+                string shaShort = !string.IsNullOrEmpty(sha) && sha!.Length >= 12 ? sha.Substring(0, 12) : (sha ?? "n/a");
+                summary = $"[{lp} ({fn}) sha256:{shaShort}] {summary}";
             }
 
             var entry = new AuditLogEntry

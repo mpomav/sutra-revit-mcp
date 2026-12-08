@@ -52,6 +52,32 @@ namespace Scio.Cad.Ui
                 "DWG Activo: " + (doc?.Name ?? "(ninguno)") + "\n" +
                 "Discovery: " + (app?.DiscoveryFile ?? "(ninguno)");
 
+            bool lispAuth = CadRunLispCommand.IsLispAuthorized();
+            var lispBtn = SutraCadTheme.SecondaryButton(
+                lispAuth ? "Revocar LISP" : "Autorizar LISP",
+                (s, e) =>
+                {
+                    bool next = !CadRunLispCommand.IsLispAuthorized();
+                    try
+                    {
+                        CadRunLispCommand.PersistLispAuthorization(next);
+                        if (s is Button b)
+                            b.Content = next ? "Revocar LISP" : "Autorizar LISP";
+                        MessageBox.Show(
+                            next
+                                ? "AutoLISP autorizado en " + CadRunLispCommand.V4SettingsPath() + ".\nConfigura 'allowed_lisp_roots' en settings.json."
+                                : "AutoLISP revocado (lisp_authorized=false).",
+                            "Sutra — Autorización LISP",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Error al guardar settings.json: " + ex.Message, "Sutra", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                });
+            lispBtn.Margin = new Thickness(0, 0, 8, 0);
+
             var copyBtn = SutraCadTheme.SecondaryButton("Copiar diagnóstico", (s, e) =>
             {
                 try { Clipboard.SetText(diagText); } catch { }
@@ -59,6 +85,7 @@ namespace Scio.Cad.Ui
             copyBtn.Margin = new Thickness(0, 0, 8, 0);
 
             var closeBtn = SutraCadTheme.PrimaryButton("Cerrar", (s, e) => Close());
+            footer.Children.Add(lispBtn);
             footer.Children.Add(copyBtn);
             footer.Children.Add(closeBtn);
             DockPanel.SetDock(footer, Dock.Bottom);
@@ -71,6 +98,7 @@ namespace Scio.Cad.Ui
             infoStack.Children.Add(SutraCadTheme.KeyValueRow("Named Pipe", app?.PipeName ?? "—", mono: true));
             infoStack.Children.Add(SutraCadTheme.KeyValueRow("Contract Hash", Contract.Hash, mono: true));
             infoStack.Children.Add(SutraCadTheme.KeyValueRow("DWG activo", doc != null ? Path.GetFileName(doc.Name) : "(ninguno)"));
+            infoStack.Children.Add(SutraCadTheme.KeyValueRow("AutoLISP MCP", lispAuth ? "Autorizado (lisp_authorized=true)" : "Bloqueado (lisp_authorized=false)"));
             infoStack.Children.Add(SutraCadTheme.KeyValueRow("Archivo discovery", app?.DiscoveryFile ?? "—", mono: true));
             infoStack.Children.Add(SutraCadTheme.KeyValueRow("Carpeta salidas", Path.Combine(ScioPaths.DataRoot(), "salidas"), mono: true));
             body.Children.Add(SutraCadTheme.Card(infoStack));

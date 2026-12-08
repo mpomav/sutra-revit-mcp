@@ -39,8 +39,11 @@ namespace Scio.Abstractions
                 ["scio_cad_draft"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_blocks" },
                 ["scio_cad_criteria"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_packs", "query", "get_assembly", "validate_values", "get_export_prompt" },
                 ["scio_selection_exchange"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "read", "get" },
+                ["scio_navis_clashes"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "results", "export_csv", "capture_image" },
                 ["scio_navis_viewpoints"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_navis_selection_sets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" }
+                ["scio_navis_selection_sets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_navis_timeliner"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "list", "export_csv" },
+                ["scio_navis_timeliner_simulate"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect_date" }
             };
 
         /// <summary>
@@ -50,8 +53,11 @@ namespace Scio.Abstractions
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "scio_document_session",
+                "scio_navis_clashes",
                 "scio_navis_viewpoints",
-                "scio_navis_selection_sets"
+                "scio_navis_selection_sets",
+                "scio_navis_timeliner",
+                "scio_navis_timeliner_simulate"
             };
 
         /// <summary>

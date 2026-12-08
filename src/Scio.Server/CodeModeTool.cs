@@ -50,7 +50,8 @@ namespace Scio.Server
                 "`scio.search(query)` and `scio.describe(name)`. All SCIO permission, toolset, dry_run and " +
                 "verification gates still apply; `scio_execute_python` and `scio_promote_script` (list/show/invocation) " +
                 "are permitted only when python_authorized=true and read_only=false (with external scripts restricted to " +
-                "allowed_script_roots); recursion and `scio_execute_csharp` are blocked. Set `read_only: true` " +
+                "allowed_script_roots); `scio_cad_run_lisp` is permitted only when lisp_authorized=true and read_only=false " +
+                "(with lisp_path under allowed_lisp_roots); recursion and `scio_execute_csharp` are blocked. Set `read_only: true` " +
                 "to guarantee zero writes.",
             ReadOnly = false,
             Destructive = true,
@@ -177,6 +178,36 @@ namespace Scio.Server
                     {
                         trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "promote_op_blocked" });
                         throw new CodeModeException("tool_error", $"'scio_promote_script' operation '{op}' is blocked inside {ToolName}. Only list, show, and invocation are permitted.");
+                    }
+                }
+                else if (toolName == "scio_cad_run_lisp")
+                {
+                    if (readOnly)
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "read_only" });
+                        throw new CodeModeException("tool_error", "'scio_cad_run_lisp' is blocked inside " + ToolName + " because read_only=true.");
+                    }
+                    if (!SutraSettings.IsLispAuthorized())
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "lisp_not_authorized" });
+                        throw new CodeModeException("tool_error", "'scio_cad_run_lisp' is blocked inside " + ToolName + ": lisp_authorized=false. Authorize LISP in Sutra settings.json.");
+                    }
+                    string lispPath = callArgs?.Value<string>("lisp_path");
+                    if (!SutraSettings.ValidateAllowedLispPath(lispPath, out _, out string lispPathErr))
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "lisp_path_not_allowed" });
+                        throw new CodeModeException("tool_error", "'scio_cad_run_lisp' blocked: " + lispPathErr);
+                    }
+                    string lispFn = callArgs?.Value<string>("function");
+                    if (!SutraSettings.ValidateLispFunctionName(lispFn, out _, out string lispFnErr))
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "lisp_function_not_allowed" });
+                        throw new CodeModeException("tool_error", "'scio_cad_run_lisp' blocked: " + lispFnErr);
+                    }
+                    if (!SutraSettings.ValidateLispArgs(callArgs?["args"] as JArray, out string lispArgsErr))
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "invalid_lisp_args" });
+                        throw new CodeModeException("tool_error", "'scio_cad_run_lisp' blocked: " + lispArgsErr);
                     }
                 }
 

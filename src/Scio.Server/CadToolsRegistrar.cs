@@ -928,6 +928,31 @@ namespace Scio.Server
   ""additionalProperties"": false
 }")
             });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_run_lisp",
+                RemoteCommand = "cad_run_lisp",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Destructive = true,
+                OpenWorld = true,
+                Description = "Synchronously invoke an authorized non-interactive AutoLISP function (registered via vl-acad-defun) inside the active AutoCAD / Civil 3D drawing using Application.Invoke(ResultBuffer) with DocumentLock. Requires lisp_authorized=true and lisp_path under allowed_lisp_roots in settings.json; optional allowed_lisp_functions whitelist. Rejects interactive c: commands, active AutoCAD commands (CMDACTIVE<>0), and free LISP expressions. Defaults to dry_run=true.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""required"": [""lisp_path"", ""function""],
+  ""properties"": {
+    ""lisp_path"": { ""type"": ""string"", ""description"": ""Absolute path to a local .lsp, .fas, or .vlx file under allowed_lisp_roots."" },
+    ""function"": { ""type"": ""string"", ""description"": ""Non-interactive AutoLISP function name registered with (vl-acad-defun). Interactive c: functions are rejected."" },
+    ""args"": { ""type"": ""array"", ""description"": ""Typed arguments: finite numbers, strings (not starting with '('), or lists of finite numbers."", ""items"": {} },
+    ""target_document"": { ""type"": ""string"", ""description"": ""Optional expected active DWG filename or full path; fails if active drawing does not match."" },
+    ""timeout_s"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 300, ""default"": 60 },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true, ""description"": ""When true (default), validates path, function, args, and active document without loading or executing LISP."" }
+  },
+  ""additionalProperties"": false
+}")
+            });
         }
     }
 }

@@ -48,6 +48,30 @@ namespace Scio.Core.Tests
             Assert.True(xform!.ReadOnly);
             Assert.Equal("navisworks", xform.TargetHost);
             Assert.Equal("navis_model_transform", xform.RemoteCommand);
+
+            var tl = reg.FindDescriptor("scio_navis_timeliner");
+            Assert.NotNull(tl);
+            Assert.False(tl!.ReadOnly);
+            Assert.Equal("navisworks", tl.TargetHost);
+            Assert.Equal("navisworks", tl.Pack);
+            Assert.Equal("navis_timeliner", tl.RemoteCommand);
+            Assert.True(ArgumentValidator.Validate(tl, JObject.Parse("{\"operation\":\"create_task\",\"display_name\":\"Cimentacion\",\"task_type\":\"Construct\",\"planned_start\":\"2026-01-10\",\"planned_end\":\"2026-01-25\"}")).Ok);
+
+            var tlSim = reg.FindDescriptor("scio_navis_timeliner_simulate");
+            Assert.NotNull(tlSim);
+            Assert.False(tlSim!.ReadOnly);
+            Assert.Equal("navisworks", tlSim.TargetHost);
+            Assert.Equal("navisworks", tlSim.Pack);
+            Assert.Equal("navis_timeliner_simulate", tlSim.RemoteCommand);
+            Assert.True(ArgumentValidator.Validate(tlSim, JObject.Parse("{\"operation\":\"apply_date\",\"date\":\"2026-01-15\",\"date_mode\":\"planned\"}")).Ok);
+
+            var clashes = reg.FindDescriptor("scio_navis_clashes");
+            Assert.NotNull(clashes);
+            Assert.False(clashes!.ReadOnly);
+            Assert.Equal("navisworks", clashes.TargetHost);
+            Assert.Equal("navis_clashes", clashes.RemoteCommand);
+            Assert.True(ArgumentValidator.Validate(clashes, JObject.Parse("{\"operation\":\"create_test\",\"test_name\":\"EST_vs_MEP_4D\",\"test_type\":\"Hard\",\"tolerance\":0.01,\"selection_a\":\"EST.nwc\",\"selection_b\":\"MEP.nwc\",\"simulation_type\":\"timeliner\",\"simulation_step\":86400,\"run_immediately\":true}")).Ok);
+            Assert.True(ArgumentValidator.Validate(clashes, JObject.Parse("{\"operation\":\"update_result\",\"test_name\":\"EST_vs_MEP_4D\",\"clash_name\":\"Clash1\",\"new_status\":\"reviewed\",\"assigned_to\":\"Ing. Estructuras\",\"comment\":\"Revisar pase\"}")).Ok);
         }
 
         [Theory]
@@ -63,6 +87,25 @@ namespace Scio.Core.Tests
         [InlineData("scio_navis_viewpoints", "{\"operation\":\"activate\",\"name\":\"VP1\"}", false)]
         [InlineData("scio_navis_selection_sets", "{}", true)]
         [InlineData("scio_navis_selection_sets", "{\"operation\":\"select\",\"name\":\"Set1\"}", false)]
+        [InlineData("scio_navis_timeliner", "{}", true)]
+        [InlineData("scio_navis_timeliner", "{\"operation\":\"summary\"}", true)]
+        [InlineData("scio_navis_timeliner", "{\"operation\":\"list\"}", true)]
+        [InlineData("scio_navis_timeliner", "{\"operation\":\"export_csv\"}", true)]
+        [InlineData("scio_navis_timeliner", "{\"operation\":\"create_task\",\"display_name\":\"T1\"}", false)]
+        [InlineData("scio_navis_timeliner", "{\"operation\":\"attach_selection\",\"task_path\":\"0\",\"selection_set\":\"Set1\"}", false)]
+        [InlineData("scio_navis_timeliner_simulate", "{}", true)]
+        [InlineData("scio_navis_timeliner_simulate", "{\"operation\":\"inspect_date\",\"date\":\"2026-06-01\"}", true)]
+        [InlineData("scio_navis_timeliner_simulate", "{\"operation\":\"apply_date\",\"date\":\"2026-06-01\"}", false)]
+        [InlineData("scio_navis_timeliner_simulate", "{\"operation\":\"reset_view\"}", false)]
+        [InlineData("scio_navis_clashes", "{}", true)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"summary\"}", true)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"results\"}", true)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"export_csv\"}", true)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"capture_image\",\"clash_name\":\"Clash1\"}", true)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"create_test\",\"test_name\":\"T1\"}", false)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"run_test\",\"test_name\":\"T1\"}", false)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"update_result\",\"test_name\":\"T1\",\"new_status\":\"reviewed\"}", false)]
+        [InlineData("scio_navis_clashes", "{\"operation\":\"focus_result\",\"clash_name\":\"Clash1\"}", false)]
         public void ReadOnlyActionPolicy_EvaluatesMixedToolsByArguments(string toolName, string argsJson, bool expectedReadOnly)
         {
             var args = JObject.Parse(argsJson);

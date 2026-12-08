@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Clash;
+using Autodesk.Navisworks.Api.Timeliner;
 using Newtonsoft.Json.Linq;
 
 namespace Scio.Navisworks
@@ -22,17 +23,19 @@ namespace Scio.Navisworks
             {
                 ["scio_health"] = _ => Health(navisYear, addinVersion),
                 ["navis_context"] = Context,
-                ["navis_clashes"] = Clashes,
+                ["navis_clashes"] = NavisClashCommands.Clashes,
                 ["navis_viewpoints"] = Viewpoints,
                 ["navis_selection_sets"] = SelectionSets,
                 ["navis_properties"] = Properties,
                 ["navis_search"] = Search,
                 ["navis_bbox"] = BoundingBox,
-                ["navis_model_transform"] = ModelTransform
+                ["navis_model_transform"] = ModelTransform,
+                ["navis_timeliner"] = NavisTimelinerCommands.Timeliner,
+                ["navis_timeliner_simulate"] = NavisTimelinerCommands.Simulate
             };
         }
 
-        private static Document RequireDoc()
+        internal static Document RequireDoc()
         {
             Document doc = Application.ActiveDocument;
             if (doc == null)
@@ -79,7 +82,20 @@ namespace Scio.Navisworks
             try
             {
                 var clashDoc = doc.GetClash();
-                clashTestCount = EnumerateClashTests(clashDoc).Count;
+                clashTestCount = NavisClashCommands.EnumerateClashTests(clashDoc).Count;
+            }
+            catch { }
+
+            int timelinerTaskCount = 0;
+            int timelinerDataSourceCount = 0;
+            try
+            {
+                var tlDoc = doc.GetTimeliner();
+                if (tlDoc != null)
+                {
+                    timelinerTaskCount = (int)tlDoc.TaskTotalTasks();
+                    timelinerDataSourceCount = tlDoc.DataSources?.Count ?? 0;
+                }
             }
             catch { }
 
@@ -93,167 +109,10 @@ namespace Scio.Navisworks
                 ["selected_count"] = doc.CurrentSelection?.SelectedItems?.Count ?? 0,
                 ["saved_viewpoints_root_count"] = doc.SavedViewpoints?.RootItem?.Children?.Count ?? 0,
                 ["selection_sets_root_count"] = doc.SelectionSets?.RootItem?.Children?.Count ?? 0,
-                ["clash_test_count"] = clashTestCount
+                ["clash_test_count"] = clashTestCount,
+                ["timeliner_task_count"] = timelinerTaskCount,
+                ["timeliner_data_source_count"] = timelinerDataSourceCount
             };
-        }
-
-        private static JObject Clashes(JObject args)
-        {
-            Document doc = RequireDoc();
-            var clashDoc = doc.GetClash();
-            if (clashDoc == null)
-                throw new InvalidOperationException("Clash Detective is unavailable in this Navisworks session (requires Navisworks Manage).");
-
-            var clashTests = EnumerateClashTests(clashDoc);
-            string op = (args.Value<string>("operation") ?? "summary").Trim().ToLowerInvariant();
-            string testFilter = (args.Value<string>("test_name") ?? string.Empty).Trim();
-            string statusFilter = (args.Value<string>("status_filter") ?? "all").Trim().ToLowerInvariant();
-            int limit = Math.Max(1, Math.Min(5000, args.Value<int?>("limit") ?? 200));
-
-            if (op == "summary")
-            {
-                var tests = new JArray();
-                foreach (ClashTest test in clashTests)
-                {
-                    if (!Matches(test.DisplayName, testFilter)) continue;
-
-                    int total = 0, nNew = 0, nActive = 0, nReviewed = 0, nApproved = 0, nResolved = 0;
-                    foreach (SavedItem child in test.Children)
-                        CountClashResults(child, ref total, ref nNew, ref nActive, ref nReviewed, ref nApproved, ref nResolved);
-
-                    tests.Add(new JObject
-                    {
-                        ["name"] = test.DisplayName ?? string.Empty,
-                        ["test_type"] = test.TestType.ToString(),
-                        ["tolerance"] = Math.Round(test.Tolerance, 5),
-                        ["status"] = test.Status.ToString(),
-                        ["total_clashes"] = total,
-                        ["new"] = nNew,
-                        ["active"] = nActive,
-                        ["reviewed"] = nReviewed,
-                        ["approved"] = nApproved,
-                        ["resolved"] = nResolved
-                    });
-                }
-                return new JObject
-                {
-                    ["operation"] = "summary",
-                    ["test_count"] = tests.Count,
-                    ["tests"] = tests
-                };
-            }
-
-            var rows = new JArray();
-            foreach (ClashTest test in clashTests)
-            {
-                if (rows.Count >= limit) break;
-                if (!Matches(test.DisplayName, testFilter)) continue;
-
-                foreach (SavedItem child in test.Children)
-                {
-                    CollectClashResults(test.DisplayName ?? string.Empty, child, statusFilter, limit, rows);
-                    if (rows.Count >= limit) break;
-                }
-            }
-
-            if (op == "export_csv")
-            {
-                string dataRoot = Environment.GetEnvironmentVariable("SCIO_DATA_ROOT");
-                if (string.IsNullOrWhiteSpace(dataRoot))
-                    dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".scio");
-                string salidas = Path.Combine(dataRoot, "salidas");
-                Directory.CreateDirectory(salidas);
-
-                string safeDoc = Sanitize(Path.GetFileNameWithoutExtension(doc.Title));
-                string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-                string csvPath = Path.Combine(salidas, "navis_clashes_" + safeDoc + "_" + stamp + ".csv");
-
-                var lines = new List<string> { "test_name,clash_name,status,distance,grid_location,item1,item2" };
-                foreach (JObject r in rows.OfType<JObject>())
-                {
-                    lines.Add(string.Join(",",
-                        Csv(r.Value<string>("test_name")),
-                        Csv(r.Value<string>("clash_name")),
-                        Csv(r.Value<string>("status")),
-                        r.Value<double>("distance").ToString("0.####", CultureInfo.InvariantCulture),
-                        Csv(r.Value<string>("grid_location")),
-                        Csv(r.Value<string>("item1")),
-                        Csv(r.Value<string>("item2"))));
-                }
-                File.WriteAllLines(csvPath, lines, new UTF8Encoding(false));
-
-                return new JObject
-                {
-                    ["operation"] = "export_csv",
-                    ["rows_exported"] = rows.Count,
-                    ["csv_path"] = csvPath
-                };
-            }
-
-            return new JObject
-            {
-                ["operation"] = "results",
-                ["count"] = rows.Count,
-                ["clashes"] = rows
-            };
-        }
-
-        private static void CountClashResults(
-            SavedItem item,
-            ref int total, ref int nNew, ref int nActive, ref int nReviewed, ref int nApproved, ref int nResolved)
-        {
-            if (item is ClashResult cr)
-            {
-                total++;
-                switch (cr.Status)
-                {
-                    case ClashResultStatus.New: nNew++; break;
-                    case ClashResultStatus.Active: nActive++; break;
-                    case ClashResultStatus.Reviewed: nReviewed++; break;
-                    case ClashResultStatus.Approved: nApproved++; break;
-                    case ClashResultStatus.Resolved: nResolved++; break;
-                }
-            }
-            else if (item is GroupItem grp)
-            {
-                foreach (SavedItem c in grp.Children)
-                    CountClashResults(c, ref total, ref nNew, ref nActive, ref nReviewed, ref nApproved, ref nResolved);
-            }
-        }
-
-        private static void CollectClashResults(string testName, SavedItem item, string statusFilter, int limit, JArray target)
-        {
-            if (target.Count >= limit) return;
-            if (item is ClashResult cr)
-            {
-                string st = cr.Status.ToString();
-                if (statusFilter != "all" && !string.Equals(st, statusFilter, StringComparison.OrdinalIgnoreCase))
-                    return;
-
-                Point3D c = cr.Center;
-                string centerStr = c != null
-                    ? string.Format(CultureInfo.InvariantCulture, "{0:0.###},{1:0.###},{2:0.###}", c.X, c.Y, c.Z)
-                    : string.Empty;
-
-                target.Add(new JObject
-                {
-                    ["test_name"] = testName,
-                    ["clash_name"] = cr.DisplayName ?? string.Empty,
-                    ["status"] = st,
-                    ["distance"] = Math.Round(cr.Distance, 4),
-                    ["grid_location"] = centerStr,
-                    ["item1"] = cr.CompositeItem1?.DisplayName ?? string.Empty,
-                    ["item2"] = cr.CompositeItem2?.DisplayName ?? string.Empty
-                });
-            }
-            else if (item is GroupItem grp)
-            {
-                foreach (SavedItem c in grp.Children)
-                {
-                    CollectClashResults(testName, c, statusFilter, limit, target);
-                    if (target.Count >= limit) break;
-                }
-            }
         }
 
         private static JObject Viewpoints(JObject args)
@@ -369,7 +228,7 @@ namespace Scio.Navisworks
             };
         }
 
-        private static void CollectSelectionSets(GroupItem group, string prefix, List<(string Path, SelectionSet Set)> acc)
+        internal static void CollectSelectionSets(GroupItem group, string prefix, List<(string Path, SelectionSet Set)> acc)
         {
             if (group == null) return;
             foreach (SavedItem item in group.Children)
@@ -419,7 +278,7 @@ namespace Scio.Navisworks
             return roots;
         }
 
-        private static List<ModelItem> FindItemsFast(
+        internal static List<ModelItem> FindItemsFast(
             Document doc,
             string nameContains,
             string category,
@@ -1024,35 +883,10 @@ namespace Scio.Navisworks
             };
         }
 
-        private static List<ClashTest> EnumerateClashTests(DocumentClash clashDoc)
-        {
-            var result = new List<ClashTest>();
-            if (clashDoc?.TestsData == null) return result;
-            object testsData = clashDoc.TestsData;
-            var testsProp = testsData.GetType().GetProperty("Tests")
-                ?? testsData.GetType().GetProperty("TestsRoot");
-            object raw = testsProp?.GetValue(testsData);
-            if (raw is System.Collections.IEnumerable seq)
-            {
-                foreach (object item in seq)
-                {
-                    if (item is ClashTest ct) result.Add(ct);
-                }
-            }
-            else if (raw is GroupItem grp)
-            {
-                foreach (SavedItem child in grp.Children)
-                {
-                    if (child is ClashTest ct) result.Add(ct);
-                }
-            }
-            return result;
-        }
-
-        private static bool Matches(string text, string filter)
+        internal static bool Matches(string text, string filter)
             => string.IsNullOrEmpty(filter) || (!string.IsNullOrEmpty(text) && text.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0);
 
-        private static string Csv(string v)
+        internal static string Csv(string v)
         {
             if (string.IsNullOrEmpty(v)) return "";
             if (v.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0)
@@ -1060,7 +894,7 @@ namespace Scio.Navisworks
             return v;
         }
 
-        private static string Sanitize(string s)
+        internal static string Sanitize(string s)
         {
             if (string.IsNullOrWhiteSpace(s)) return "model";
             var sb = new StringBuilder();

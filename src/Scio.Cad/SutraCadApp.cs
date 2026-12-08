@@ -58,6 +58,7 @@ namespace Scio.Cad
             dispatcher.Register("cad_criteria", CadCriteriaCommand.Execute);
             dispatcher.Register("cad_struct", CadStructCommand.Execute);
             dispatcher.Register("cad_civil_draft", CadCivilDraftCommand.Execute);
+            dispatcher.RegisterAsync("cad_run_lisp", CadRunLispCommand.ExecuteAsync);
 
             _pipeServer = new CadPipeServer(dispatcher, CadYear, HostKind, AddinVersion);
             _pipeServer.Start();
