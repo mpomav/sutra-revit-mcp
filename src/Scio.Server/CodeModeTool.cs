@@ -48,7 +48,9 @@ namespace Scio.Server
                 "in one turn (loops, filtering, aggregation, branching) and return only the compact final result. " +
                 "Inside the script, use `scio.call(name, args)` (or `call(name, args)` or `scio.<tool>(args)`), " +
                 "`scio.search(query)` and `scio.describe(name)`. All SCIO permission, toolset, dry_run and " +
-                "verification gates still apply; `scio_execute_python` and recursion are blocked. Set `read_only: true` " +
+                "verification gates still apply; `scio_execute_python` and `scio_promote_script` (list/show/invocation) " +
+                "are permitted only when python_authorized=true and read_only=false (with external scripts restricted to " +
+                "allowed_script_roots); recursion and `scio_execute_csharp` are blocked. Set `read_only: true` " +
                 "to guarantee zero writes.",
             ReadOnly = false,
             Destructive = true,
@@ -135,10 +137,48 @@ namespace Scio.Server
                 string toolName = ResolveToolName(registry, rawName);
                 if (toolName == ToolName)
                     throw new CodeModeException("tool_error", "Recursive call to '" + ToolName + "' is not allowed.");
-                if (toolName == "scio_execute_python" || toolName == "scio_execute_csharp" || toolName == "scio_promote_script")
+                if (toolName == "scio_execute_csharp")
                     throw new CodeModeException("tool_error", "'" + toolName + "' is blocked inside " + ToolName + ".");
                 if (toolName == "scio_call_tool")
                     throw new CodeModeException("tool_error", "'scio_call_tool' is blocked inside " + ToolName + "; call the target tool directly.");
+
+                if (toolName == "scio_execute_python")
+                {
+                    if (readOnly)
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "read_only" });
+                        throw new CodeModeException("tool_error", "'scio_execute_python' is blocked inside " + ToolName + " because read_only=true.");
+                    }
+                    if (!AuditAccessTool.IsPythonAuthorized(registry))
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "python_not_authorized" });
+                        throw new CodeModeException("tool_error", "'scio_execute_python' is blocked inside " + ToolName + ": python_authorized=false. Authorize Python in Sutra ribbon or settings.json.");
+                    }
+
+                    string scriptPath = callArgs?.Value<string>("code_path") ?? callArgs?.Value<string>("script_path");
+                    if (!string.IsNullOrWhiteSpace(scriptPath))
+                    {
+                        if (!SutraSettings.ValidateAllowedScriptPath(scriptPath, out _, out string pathErr))
+                        {
+                            trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "script_path_not_allowed" });
+                            throw new CodeModeException("tool_error", "'scio_execute_python' blocked: " + pathErr);
+                        }
+                    }
+                }
+                else if (toolName == "scio_promote_script")
+                {
+                    if (readOnly || !AuditAccessTool.IsPythonAuthorized(registry))
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = readOnly ? "read_only" : "python_not_authorized" });
+                        throw new CodeModeException("tool_error", "'" + toolName + "' is blocked inside " + ToolName + " (requires python_authorized=true and read_only=false).");
+                    }
+                    string op = (callArgs?.Value<string>("operation") ?? callArgs?.Value<string>("action") ?? "list").Trim().ToLowerInvariant();
+                    if (op != "list" && op != "show" && op != "invocation")
+                    {
+                        trace.Add(new JObject { ["step"] = callCount + 1, ["tool"] = toolName, ["ok"] = false, ["blocked"] = "promote_op_blocked" });
+                        throw new CodeModeException("tool_error", $"'scio_promote_script' operation '{op}' is blocked inside {ToolName}. Only list, show, and invocation are permitted.");
+                    }
+                }
 
                 if (callCount >= maxToolCalls)
                     throw new CodeModeException("tool_call_limit", $"Exceeded max_tool_calls ({maxToolCalls}).");

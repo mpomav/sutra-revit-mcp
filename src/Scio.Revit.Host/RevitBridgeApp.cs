@@ -342,6 +342,7 @@ namespace Scio.Revit.Host
             if (_revitYear == 0) _revitYear = 2026;
 
             _dispatcher = new RevitCommandDispatcher(_revitYear);
+            _dispatcher.PermissionProfile = SutraSettings.ReadPersistedPermissionProfile() ?? PermissionProfile.SafeWrite;
             _dispatcher.LoadModules();
             var externalEvent = ExternalEvent.Create(_dispatcher);
             _dispatcher.AttachExternalEvent(externalEvent);
@@ -381,11 +382,13 @@ namespace Scio.Revit.Host
                 _dispatcher.PermissionProfile = _dispatcher.PermissionProfile == PermissionProfile.UnsafeCode
                     ? PermissionProfile.SafeWrite
                     : PermissionProfile.UnsafeCode;
+                try { SutraSettings.PersistPermissionProfile(_dispatcher.PermissionProfile); } catch { }
                 return _dispatcher.PermissionProfile;
             };
             ScioBridgeUiHooks.SetPermissionProfile = profile =>
             {
                 _dispatcher.PermissionProfile = profile;
+                try { SutraSettings.PersistPermissionProfile(_dispatcher.PermissionProfile); } catch { }
                 return _dispatcher.PermissionProfile;
             };
             ScioRibbon.Build(application);

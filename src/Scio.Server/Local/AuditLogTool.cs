@@ -62,6 +62,7 @@ namespace Scio.Server
             if (SkipTools.Contains(request.Tool)) return;
 
             string ver = (response.Verification ?? string.Empty).Trim().ToLowerInvariant();
+            bool isPythonExec = string.Equals(request.Tool, "scio_execute_python", StringComparison.OrdinalIgnoreCase);
             bool isMutatingTool = descriptor != null && !descriptor.ReadOnly;
             bool isMutatingVerification =
                 ver == "verified" ||
@@ -70,7 +71,7 @@ namespace Scio.Server
                 ver == "self_reported_verified";
             bool hasDryRunArg = request.Arguments?["dry_run"] != null;
 
-            if (!isMutatingTool && !isMutatingVerification && !hasDryRunArg)
+            if (!isPythonExec && !isMutatingTool && !isMutatingVerification && !hasDryRunArg)
                 return;
 
             string mode = ResolveMode(request, response);
@@ -91,6 +92,31 @@ namespace Scio.Server
                     ? "refused"
                     : "error");
 
+            var argsForAudit = (JObject)(TraceRedactor.RedactToken(request.Arguments ?? new JObject()) as JObject ?? new JObject());
+            string summary = response.Summary ?? response.Error?.Message ?? string.Empty;
+            if (isPythonExec)
+            {
+                string? sp = response.Data?.Value<string>("script_path")
+                             ?? request.Arguments?.Value<string>("code_path")
+                             ?? request.Arguments?.Value<string>("script_path")
+                             ?? "inline";
+                string? sha = response.Data?.Value<string>("script_sha256");
+                if (string.IsNullOrEmpty(sha))
+                {
+                    string? inlineCode = request.Arguments?.Value<string>("code");
+                    if (!string.IsNullOrEmpty(inlineCode))
+                        sha = SutraSettings.ComputeSha256Hex(inlineCode!);
+                    else if (!string.IsNullOrEmpty(sp) && sp != "inline" && File.Exists(sp))
+                    {
+                        try { sha = SutraSettings.ComputeSha256Hex(File.ReadAllText(sp, Encoding.UTF8)); } catch { }
+                    }
+                }
+                argsForAudit["script_path"] = sp;
+                if (!string.IsNullOrEmpty(sha)) argsForAudit["script_sha256"] = sha;
+                string shaShort = !string.IsNullOrEmpty(sha) && sha!.Length >= 12 ? sha.Substring(0, 12) : (sha ?? "n/a");
+                summary = $"[{sp} sha256:{shaShort}] {summary}";
+            }
+
             var entry = new AuditLogEntry
             {
                 TimestampUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
@@ -103,12 +129,12 @@ namespace Scio.Server
                 ToolName = request.Tool,
                 Mode = mode,
                 HostVerified = response.HostVerified,
-                ArgsRedactedJson = TraceRedactor.RedactToken(request.Arguments ?? new JObject()).ToString(Formatting.None),
+                ArgsRedactedJson = argsForAudit.ToString(Formatting.None),
                 AffectedElementIdsJson = new JArray(affectedIds).ToString(Formatting.None),
                 AffectedCount = affectedIds.Count,
                 Status = status,
                 ElapsedMs = Math.Max(0, elapsedMs),
-                Summary = Truncate(response.Summary ?? response.Error?.Message ?? string.Empty, 280)
+                Summary = Truncate(summary, 280)
             };
 
             SqliteIngestor.RecordAuditEvent(entry, dbPathOverride);
@@ -326,6 +352,7 @@ namespace Scio.Server
                 return data.Value<string>("document")
                     ?? data.Value<string>("documento")
                     ?? data.Value<string>("document_title")
+                    ?? data.Value<string>("doc_title")
                     ?? data["active_document"]?.Value<string>("title");
             }
             return null;

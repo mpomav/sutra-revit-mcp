@@ -12,6 +12,11 @@
 - **Code Mode JS Evaluator (`scio_code_mode` / `CodeModeEngine`):**
   - Added bitwise and exponentiation operators (`|`, `&`, `^`, `~`, `<<`, `>>`, `>>>`, `**`, `|=`, `&=`, `^=`, `%=`) with ECMAScript precedence and `ToInt32` semantics (fixing `Unexpected character '|'` on expressions like `x | 0`).
   - Added ReDoS-safe regex literal support (`/pattern/flags`, 200 ms timeout) with `.test()`, `.exec()`, `.source`, `.flags`, plus regex support in `String.prototype.replace`, `replaceAll`, `split`, `match`, and `search`.
+- **Authorized Python & Script Promotion inside Code Mode (`scio_code_mode`, `scio_execute_python`, `scio_promote_script`, `SutraSettings`):**
+  - Fixed owner approval persistence: approving/revoking `UnsafeCode` from the Revit ribbon now atomically persists `allow_execute_python` / `permission_profile` in `%USERPROFILE%\.scio\v4\settings.json`, loads it on Revit startup, and takes effect live in `Scio.Server` without restart.
+  - Enabled `scio_execute_python` and `scio_promote_script` (`list`, `show`, `invocation`) inside `scio_code_mode` strictly when `python_authorized = true` and `read_only = false`, enforcing `allowed_script_roots` containment for file scripts (`code_path` / `script_path`).
+  - Added `dry_run` to `scio_execute_python` using a Revit `TransactionGroup` that rolls back all script transactions while returning output and created element count (`elements_created_count`).
+  - Recorded every `scio_execute_python` call in `scio_audit_log` with `script_path`, `script_sha256`, redacted `args`, document title, and outcome.
 
 ### Español
 - **Corrección de coordenadas UTM y mejoras para lectura de cuadros (`scio_cad_texts`, `scio_cad_entities`, `scio_cad_inspect`):**
@@ -23,6 +28,11 @@
 - **Evaluador JS de Code Mode (`scio_code_mode` / `CodeModeEngine`):**
   - Se agregaron operadores bitwise y potencia (`|`, `&`, `^`, `~`, `<<`, `>>`, `>>>`, `**`, `|=`, `&=`, `^=`, `%=`) con precedencia ECMAScript y semántica `ToInt32` (corrige `Unexpected character '|'` en expresiones como `x | 0`).
   - Se agregó soporte seguro de literales regex (`/patrón/flags`, timeout de 200 ms anti-ReDoS) con `.test()`, `.exec()`, `.source`, `.flags` y compatibilidad en `replace`, `replaceAll`, `split`, `match` y `search`.
+- **Python autorizado y promoción de scripts dentro de Code Mode (`scio_code_mode`, `scio_execute_python`, `scio_promote_script`, `SutraSettings`):**
+  - Se corrigió la persistencia de la aprobación del propietario: habilitar/revocar `UnsafeCode` desde el ribbon de Revit ahora escribe atómicamente `allow_execute_python` y `permission_profile` en `%USERPROFILE%\.scio\v4\settings.json`, se recarga al iniciar Revit y aplica en vivo en `Scio.Server` sin reiniciar.
+  - Se habilitó `scio_execute_python` y `scio_promote_script` (`list`, `show`, `invocation`) dentro de `scio_code_mode` únicamente cuando `python_authorized = true` y `read_only = false`, validando `allowed_script_roots` para archivos (`code_path` / `script_path`).
+  - Se agregó `dry_run` a `scio_execute_python` mediante un `TransactionGroup` de Revit que revierte todas las transacciones del script devolviendo la salida y el conteo de elementos creados (`elements_created_count`).
+  - Cada ejecución de `scio_execute_python` se registra en `scio_audit_log` con ruta, SHA-256 del script, argumentos redactados, documento y resultado.
 
 ## v1.6.0 — Muro de Contención (2026-12-07)
 
