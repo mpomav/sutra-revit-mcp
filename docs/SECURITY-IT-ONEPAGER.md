@@ -1,7 +1,7 @@
 # Sutra — Resumen de Seguridad para TI Corporativo (IT Security One-Pager)
 
 **Producto:** Sutra — Suite MCP Local-First para Autodesk Revit (2023–2027), AutoCAD / Civil 3D (2023–2026) y Navisworks Manage (2024–2027)  
-**Licencia:** Apache-2.0 · Código fuente auditable (*clean-room*, `build/audit-clean-room.ps1`)  
+**Licencia:** Apache-2.0 · Código fuente auditable (*clean-room*, [PROVENANCE.md](../PROVENANCE.md), invariantes en CI vía `build/audit-clean-room.ps1`)  
 **Desarrollador:** SCIO DC (Grupo POVA)
 
 ---

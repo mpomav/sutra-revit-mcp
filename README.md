@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Revit-2023%E2%80%932027-0696D7" alt="Revit 2023-2027" />
   <img src="https://img.shields.io/badge/AutoCAD%20%2F%20Civil%203D-2023%E2%80%932026-D9483B" alt="AutoCAD / Civil 3D 2023-2026" />
   <img src="https://img.shields.io/badge/Navisworks-2025%E2%80%932027-2B8A3E" alt="Navisworks 2025-2027" />
-  <img src="https://img.shields.io/badge/tools-190%2B%20clean--room-1F9D68" alt="190+ clean-room tools" />
+  <a href="docs/TOOLS-CATALOG.md"><img src="https://img.shields.io/badge/tools-206%20clean--room-1F9D68" alt="206 clean-room tools" /></a>
   <img src="https://img.shields.io/badge/Code%20Mode-default%20(~97%25%20savings)-E06400" alt="Code Mode default" />
   <a href="PROVENANCE.md"><img src="https://img.shields.io/badge/architecture-modular%20clean--room-6E56CF" alt="Modular clean-room architecture" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0" /></a>
@@ -28,7 +28,7 @@
 
 **Sutra** *(from the Nepali/Sanskrit **Sutradhara** — the master builder who holds the layout cord)* is a **clean-room, modular multi-host MCP server and desktop add-in suite for Windows** connecting AI assistants (**Claude Desktop, Claude Code, Codex, Cursor, Windsurf, VS Code, ChatGPT Work**) to live sessions of **Autodesk Revit (2023–2027)**, **AutoCAD / Civil 3D (2023–2026)**, and **Navisworks Manage (2025–2027)**.
 
-Built from scratch with **190+ verified tools** (**143** across Revit modules + Python/C#, **19** for AutoCAD/Civil 3D, **8** for Navisworks Manage, and **22** host-resident local/server tools — see [PROVENANCE.md](PROVENANCE.md) and [CHANGELOG.md](CHANGELOG.md)).
+Built from scratch with **206 verified tools** (**146** across Revit modules + Python/C#, **25** host-resident local/server tools, **20** for AutoCAD/Civil 3D, **11** for Navisworks Manage, and **4** for Microsoft Project — see [docs/TOOLS-CATALOG.md](docs/TOOLS-CATALOG.md), [PROVENANCE.md](PROVENANCE.md), and [CHANGELOG.md](CHANGELOG.md)).
 
 ### Why Sutra is built differently
 
@@ -59,18 +59,43 @@ Switch between **`codemode`** *(default)*, **`facade`**, and **`full`** via `SCI
 
 ---
 
-## Clean-Room Modular Architecture (190+ tools)
+## Real-world production usage (opt-in anonymous telemetry)
+
+![Sutra Real-World Production Usage](docs/graphs/sutra-telemetry-overview.svg)
+
+![Sutra Catalog Coverage by Host](docs/graphs/sutra-catalog-coverage.svg)
+
+<details>
+<summary><strong>Deep-dive engineering metrics (per-tool reliability, Code Mode latency &amp; daily volume)</strong></summary>
+
+<br/>
+
+![Sutra Per-Tool Reliability](docs/graphs/sutra-telemetry-reliability.svg)
+
+![Sutra Code Mode Latency Distribution](docs/graphs/sutra-code-mode-latency.svg)
+
+![Sutra Daily Call Volume](docs/graphs/sutra-telemetry-daily.svg)
+
+</details>
+
+> Telemetry is **OFF by default** (`telemetry_opt_in: false`) and strictly anonymous (tool counts, timings, schema mode, ISO-2 region, and Sutra version — never IPs, paths, file names, or model content).
+
+---
+
+## Clean-Room Modular Architecture (206 tools)
 
 | Layer / Module | Role |
 | --- | --- |
 | **`Scio.Abstractions`** | Attribute-driven `[ScioTool]` contracts, reflection JSON Schema generation, and standardized verification envelopes. |
 | **`Scio.Ipc`** | Length-prefixed Windows Named Pipes hardened with `PipeOptions.CurrentUserOnly` (`.NET 8/10`) and per-user SID `PipeSecurity` ACL (`.NET 4.8`), with cancellation, timeouts, client caps, and FIFO queuing. |
-| **`Scio.Server` (22 tools)** | Standalone multi-host MCP stdio server (`codemode` / `facade` / `full`), hardened `CodeModeEngine`, O(1) Resource Templates, MCP Prompts, local SQLite analytics (`scio_query_local`, `scio_report`, `scio_batch_audit`, `scio_progress_takeoff`), BI & Web Bundle (`scio_bi_export`), audit trail (`scio_audit_log`), Firm Brain (`scio_standards`), multi-model batch queue (`scio_batch_queue`), N-field naming (`scio_naming`), native `--configure-clients` CLI, and opt-in telemetry (`scio_telemetry`, **OFF by default**). |
+| **`Scio.Server` (25 local + 4 MS Project tools)** | Standalone multi-host MCP stdio server (`codemode` / `facade` / `full`), hardened `CodeModeEngine`, O(1) Resource Templates, MCP Prompts, local SQLite analytics (`scio_query_local`, `scio_report`, `scio_batch_audit`, `scio_progress_takeoff`), BI & Web Bundle (`scio_bi_export`), Microsoft Project `.mpp`/`.xml` (`scio_msp_*`), audit trail (`scio_audit_log`), Firm Brain (`scio_standards`), multi-model batch queue (`scio_batch_queue`), N-field naming (`scio_naming`), native `--configure-clients` CLI, and opt-in telemetry (`scio_telemetry`, **OFF by default**). |
 | **`Scio.Revit.Host`, `Sdk` & `Ui`** | Multi-target Revit add-in (`net48` 2023–2024, `net8.0-windows` 2025–2026, `net10.0-windows` 2027), native **Sutra** ribbon tab with 3-tier permission profile selector (`ReadOnly` / `SafeWrite` / `UnsafeCode`), modal-dialog watchdog, and update alerts. |
-| **9 Revit Domain Modules (141 tools)** | `CoreRead`, `ScioNative`, `Modeling`, `Documentation`, `AuditQa`, `Mep`, `Structure`, `CadIfc`, `IsoInterop` (including glTF `.glb` mesh export, raster Image→BIM vectorization, and per-material takeoffs). |
+| **9 Revit Domain Modules (144 tools)** | `CoreRead`, `ScioNative`, `Modeling`, `Documentation`, `AuditQa`, `Mep`, `Structure`, `CadIfc`, `IsoInterop` (including glTF `.glb` mesh export, raster Image→BIM vectorization, and per-material takeoffs). |
 | **`Scio.Revit.Python` & `CSharp` (2 tools)** | Isolated IronPython and in-memory Roslyn C# (`.NET 8/10`) escape hatches — disabled by default (`UnsafeCode`), blocked inside Code Mode, and gated by explicit owner approval. |
-| **`Scio.Cad` (19 tools)** | **AutoCAD / Civil 3D 2023–2026** plugin (`net48` / `net8.0-windows`): high-density entity/text readers, drafting, Property Sets, station/offset (`scio_c3d_station_offset`), profiles, and corridors. |
-| **`Scio.Navisworks` (8 tools)** | **Navisworks Manage 2025–2027** plugin via `SutraNavis.bundle`: context, clashes (`summary`/`results`/`export_csv`), viewpoints, selection sets, properties, search, bbox, and model transforms. |
+| **`Scio.Cad` (20 tools)** | **AutoCAD / Civil 3D 2023–2026** plugin (`net48` / `net8.0-windows`): high-density entity/text readers, drafting, Property Sets, station/offset (`scio_c3d_station_offset`), profiles, and corridors. |
+| **`Scio.Navisworks` (11 tools)** | **Navisworks Manage 2025–2027** plugin via `SutraNavis.bundle`: context, clashes (`summary`/`results`/`export_csv`), viewpoints, selection sets, properties, search, bbox, and model transforms. |
+
+Full tool-by-tool reference: [docs/TOOLS-CATALOG.md](docs/TOOLS-CATALOG.md).
 
 ---
 
@@ -105,6 +130,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\diagnose-sutra.ps1
 
 ## Key Documentation
 
+- [docs/TOOLS-CATALOG.md](docs/TOOLS-CATALOG.md) — Complete inventory of all **206** Sutra MCP tools grouped by host and pack.
 - [docs/TOKEN-MODES.md](docs/TOKEN-MODES.md) — Context modes (`codemode`, `facade`, `full`), O(1) Resource Templates, and real benchmarks.
 - [docs/SECURITY-IT-ONEPAGER.md](docs/SECURITY-IT-ONEPAGER.md) & [SECURITY.md](SECURITY.md) — Corporate IT security architecture and threat model.
 - [docs/WEB-BUNDLE-SCHEMA.md](docs/WEB-BUNDLE-SCHEMA.md) — `export_web_bundle` schema for offline web viewers and micro-apps.
@@ -150,7 +176,7 @@ This is not a bug in Sutra — Windows 11 is blocking unsigned `.dll` assemblies
 - **Hardened Code Mode:** `read_only` defaults to `true`, `scio_call_tool`, `scio_execute_python`, `scio_execute_csharp`, and `scio_promote_script` are blocked, with strict step/memory/timeout ceilings.
 - **Audit trail (`scio_audit_log`):** local SQLite accountability per OS user, host, and document with SHA-256 integrity hashes.
 - **Opt-in telemetry (`scio_telemetry`):** **OFF by default** (`telemetry_opt_in: false`). When explicitly enabled by the owner, records only anonymous tool counts, timings, schema mode, 2-letter OS region, and version — never IPs, file paths, or model data.
-- **Clean-room audited:** verified 0% upstream code reuse in [PROVENANCE.md](PROVENANCE.md) and `build/audit-clean-room.ps1`.
+- **Clean-room provenance & hygiene:** authorship ledger in [PROVENANCE.md](PROVENANCE.md) plus automated CI security/hygiene invariants and optional reference similarity checks in `build/audit-clean-room.ps1`.
 
 ---
 

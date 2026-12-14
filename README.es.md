@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Revit-2023%E2%80%932027-0696D7" alt="Revit 2023-2027" />
   <img src="https://img.shields.io/badge/AutoCAD%20%2F%20Civil%203D-2023%E2%80%932026-D9483B" alt="AutoCAD / Civil 3D 2023-2026" />
   <img src="https://img.shields.io/badge/Navisworks-2025%E2%80%932027-2B8A3E" alt="Navisworks 2025-2027" />
-  <img src="https://img.shields.io/badge/herramientas-190%2B%20clean--room-1F9D68" alt="190+ herramientas clean-room" />
+  <a href="docs/TOOLS-CATALOG.md"><img src="https://img.shields.io/badge/herramientas-206%20clean--room-1F9D68" alt="206 herramientas clean-room" /></a>
   <img src="https://img.shields.io/badge/Code%20Mode-por%20defecto%20(~97%25%20ahorro)-E06400" alt="Code Mode por defecto" />
   <a href="PROVENANCE.md"><img src="https://img.shields.io/badge/arquitectura-modular%20clean--room-6E56CF" alt="Arquitectura modular clean-room" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-Apache--2.0-blue" alt="Apache-2.0" /></a>
@@ -28,7 +28,7 @@
 
 **Sutra** *(del nepalí/sánscrito **Sutradhara** — el maestro constructor que sostiene el hilo de replanteo)* es un **servidor MCP multi-host y suite de complementos clean-room para Windows** que conecta asistentes de IA (**Claude Desktop, Claude Code, Codex, Cursor, Windsurf, VS Code, ChatGPT Work**) con sesiones vivas de **Autodesk Revit (2023–2027)**, **AutoCAD / Civil 3D (2023–2026)** y **Navisworks Manage (2025–2027)**.
 
-Construido desde cero con **190+ herramientas verificadas** (**143** en módulos de Revit + Python/C#, **19** en AutoCAD/Civil 3D, **8** en Navisworks Manage y **22** herramientas locales/servidor — ver [PROVENANCE.md](PROVENANCE.md) y [CHANGELOG.md](CHANGELOG.md)).
+Construido desde cero con **206 herramientas verificadas** (**146** en módulos de Revit + Python/C#, **25** herramientas locales/servidor, **20** en AutoCAD/Civil 3D, **11** en Navisworks Manage y **4** en Microsoft Project — ver [docs/TOOLS-CATALOG.md](docs/TOOLS-CATALOG.md), [PROVENANCE.md](PROVENANCE.md) y [CHANGELOG.md](CHANGELOG.md)).
 
 ### Por qué Sutra está diseñado distinto
 
@@ -59,18 +59,43 @@ Cambia entre **`codemode`** *(por defecto)*, **`facade`** y **`full`** mediante 
 
 ---
 
-## Arquitectura Clean-Room Modular (190+ herramientas)
+## Uso real en producción (telemetría anónima opt-in)
+
+![Uso real en producción de Sutra](docs/graphs/sutra-telemetry-overview.svg)
+
+![Cobertura del catálogo Sutra por host](docs/graphs/sutra-catalog-coverage.svg)
+
+<details>
+<summary><strong>Métricas detalladas de ingeniería (confiabilidad por herramienta, latencia de Code Mode y volumen diario)</strong></summary>
+
+<br/>
+
+![Confiabilidad por herramienta en Sutra](docs/graphs/sutra-telemetry-reliability.svg)
+
+![Latencia de Code Mode por lote](docs/graphs/sutra-code-mode-latency.svg)
+
+![Volumen diario de llamadas](docs/graphs/sutra-telemetry-daily.svg)
+
+</details>
+
+> La telemetría está **apagada por defecto** (`telemetry_opt_in: false`) y es estrictamente anónima (conteos de herramientas, tiempos, modo de esquema, región ISO-2 y versión de Sutra — nunca IPs, rutas, nombres de archivo ni contenido del modelo).
+
+---
+
+## Arquitectura Clean-Room Modular (206 herramientas)
 
 | Capa / Módulo | Rol |
 | --- | --- |
 | **`Scio.Abstractions`** | Contratos `[ScioTool]` por atributos, generación de JSON Schema por reflexión y sobres de verificación estandarizados. |
 | **`Scio.Ipc`** | Transporte por Named Pipes de Windows endurecido con `PipeOptions.CurrentUserOnly` (`.NET 8/10`) y ACL `PipeSecurity` por SID de usuario (`.NET 4.8`), con cancelación, timeouts, límite de clientes y cola FIFO. |
-| **`Scio.Server` (22 tools)** | Host MCP stdio multi-host (`codemode` / `facade` / `full`), `CodeModeEngine`, *Resource Templates* O(1), Prompts MCP, analítica SQLite (`scio_query_local`, `scio_report`, `scio_batch_audit`, `scio_progress_takeoff`), BI & Web Bundle (`scio_bi_export`), auditoría (`scio_audit_log`), Firm Brain (`scio_standards`), batch multimodelo (`scio_batch_queue`), nomenclatura N-campos (`scio_naming`), configurador nativo `--configure-clients` y telemetría opt-in (`scio_telemetry`, **OFF por defecto**). |
+| **`Scio.Server` (25 locales + 4 MS Project)** | Host MCP stdio multi-host (`codemode` / `facade` / `full`), `CodeModeEngine`, *Resource Templates* O(1), Prompts MCP, analítica SQLite (`scio_query_local`, `scio_report`, `scio_batch_audit`, `scio_progress_takeoff`), BI & Web Bundle (`scio_bi_export`), Microsoft Project `.mpp`/`.xml` (`scio_msp_*`), auditoría (`scio_audit_log`), Firm Brain (`scio_standards`), batch multimodelo (`scio_batch_queue`), nomenclatura N-campos (`scio_naming`), configurador nativo `--configure-clients` y telemetría opt-in (`scio_telemetry`, **OFF por defecto**). |
 | **`Scio.Revit.Host`, `Sdk` y `Ui`** | Add-in multi-target (`net48` 2023–2024, `net8.0-windows` 2025–2026, `net10.0-windows` 2027), pestaña nativa **Sutra** en Revit con selector de perfil de permisos (`ReadOnly` / `SafeWrite` / `UnsafeCode`), watchdog de diálogos modales y alertas de actualización. |
-| **9 Módulos de Revit (141 tools)** | `CoreRead`, `ScioNative`, `Modeling`, `Documentation`, `AuditQa`, `Mep`, `Structure`, `CadIfc`, `IsoInterop` (incluye exportación glTF `.glb`, vectorización Image→BIM y metrados por material). |
+| **9 Módulos de Revit (144 tools)** | `CoreRead`, `ScioNative`, `Modeling`, `Documentation`, `AuditQa`, `Mep`, `Structure`, `CadIfc`, `IsoInterop` (incluye exportación glTF `.glb`, vectorización Image→BIM y metrados por material). |
 | **`Scio.Revit.Python` y `CSharp` (2 tools)** | Escape hatches aislados de IronPython y C# Roslyn en memoria (`.NET 8/10`), deshabilitados por defecto (`UnsafeCode`), bloqueados en Code Mode y sujetos a autorización explícita del propietario. |
-| **`Scio.Cad` (19 tools)** | Complemento para **AutoCAD / Civil 3D 2023–2026** (`net48` / `net8.0-windows`): entidades/textos de alta densidad, dibujo, Property Sets, progresivas/offsets (`scio_c3d_station_offset`), perfiles y corredores. |
-| **`Scio.Navisworks` (8 tools)** | Complemento para **Navisworks Manage 2025–2027** vía `SutraNavis.bundle`: contexto, clashes (`summary`/`results`/`export_csv`), viewpoints, selection sets, propiedades, búsqueda, bbox y transformaciones. |
+| **`Scio.Cad` (20 tools)** | Complemento para **AutoCAD / Civil 3D 2023–2026** (`net48` / `net8.0-windows`): entidades/textos de alta densidad, dibujo, Property Sets, progresivas/offsets (`scio_c3d_station_offset`), perfiles y corredores. |
+| **`Scio.Navisworks` (11 tools)** | Complemento para **Navisworks Manage 2025–2027** vía `SutraNavis.bundle`: contexto, clashes (`summary`/`results`/`export_csv`), viewpoints, selection sets, propiedades, búsqueda, bbox y transformaciones. |
+
+Referencia completa herramienta por herramienta: [docs/TOOLS-CATALOG.md](docs/TOOLS-CATALOG.md).
 
 ---
 
@@ -105,6 +130,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\diagnose-sutra.ps1
 
 ## Documentación clave
 
+- [docs/TOOLS-CATALOG.md](docs/TOOLS-CATALOG.md) — Inventario completo de las **206** herramientas MCP de Sutra agrupadas por host y pack.
 - [docs/TOKEN-MODES.md](docs/TOKEN-MODES.md) — Modos de contexto (`codemode`, `facade`, `full`), *Resource Templates* O(1) y benchmarks reales.
 - [docs/SECURITY-IT-ONEPAGER.md](docs/SECURITY-IT-ONEPAGER.md) y [SECURITY.md](SECURITY.md) — Arquitectura de seguridad para TI corporativo.
 - [docs/WEB-BUNDLE-SCHEMA.md](docs/WEB-BUNDLE-SCHEMA.md) — Esquema del paquete `export_web_bundle` para visores y micro-apps web.
@@ -150,7 +176,7 @@ Este aviso no es un error de Sutra, sino un bloqueo de Windows 11 contra archivo
 - **Code Mode endurecido:** `read_only: true` por defecto, bloqueo de `scio_call_tool`, `scio_execute_python`, `scio_execute_csharp` y `scio_promote_script`, con límites estrictos de pasos, memoria y tiempo.
 - **Bitácora de auditoría (`scio_audit_log`):** trazabilidad local por usuario, host y documento con hashes SHA-256.
 - **Telemetría opt-in (`scio_telemetry`):** **apagada por defecto** (`telemetry_opt_in: false`). Solo si el dueño la activa registra conteos anónimos de herramientas, tiempos, modo de esquema, región ISO-2 y versión — nunca IPs, rutas ni contenido del modelo.
-- **Auditoría Clean-Room:** verificada con 0 % de reutilización de código de terceros en [PROVENANCE.md](PROVENANCE.md) y `build/audit-clean-room.ps1`.
+- **Procedencia Clean-Room e higiene:** registro de autoría en [PROVENANCE.md](PROVENANCE.md) más invariantes de seguridad/higiene en CI y comparación opcional de similitud por tokens normalizados en `build/audit-clean-room.ps1`.
 
 ---
 

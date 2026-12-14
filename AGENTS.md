@@ -6,7 +6,7 @@ You are in the **Sutra — Revit MCP** repository (`c:\PROG\sutra`, remote `sutr
 - **Architecture:** Clean-room, modular, local-first MCP bridge for Autodesk Revit 2023–2027 (`src/Modules/`, `src/Scio.Abstractions`, `src/Scio.Ipc`, `src/Scio.Revit.Host`, `src/Scio.Revit.Python`, `src/Scio.Revit.Sdk`, `src/Scio.Revit.Ui`, `src/Scio.Server`).
 - **Build & verify:**
   - `pwsh -File build/build-all.ps1` — compiles `Scio.Server`, all Revit modules across installed years (2023–2027), and runs `tests/Scio.Core.Tests`.
-  - `pwsh -File build/audit-clean-room.ps1` — clean-room audit and `[ScioTool]` inventory check.
+  - `pwsh -File build/audit-clean-room.ps1` — repository hygiene & security invariants (`HttpListener`/CORS, hardcoded dev paths, unique `[ScioTool]` inventory) plus optional `-ForbiddenPatterns` and `-ReferenceRoot` token-similarity audit.
   - `pwsh -File build/pack-release.ps1` — packages release artifacts and Windows Setup (`build/sutra-revit-mcp.iss`).
 - **Core principles:**
   - Strict clean-room implementation (never copy external decompiled code).

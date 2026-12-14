@@ -32,7 +32,7 @@ jobs:
       - name: Run unit tests
         run: dotnet test tests/Scio.Core.Tests/Scio.Core.Tests.csproj -c Release --nologo
 
-      - name: Clean-room audit
+      - name: Repository hygiene & security audit
         shell: pwsh
         run: pwsh -File build/audit-clean-room.ps1
 
