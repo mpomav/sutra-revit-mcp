@@ -146,38 +146,55 @@ def scio_tx(name='Sutra Python Tx'):
                         _engine.Runtime.IO.SetOutput(stdout, Encoding.UTF8);
                         _engine.Runtime.IO.SetErrorOutput(stderr, Encoding.UTF8);
 
-                        var source = _engine.CreateScriptSourceFromString(code!, resolvedPath ?? "<inline>", Microsoft.Scripting.SourceCodeKind.File);
+                        var source = _engine.CreateScriptSourceFromString(
+                            code!,
+                            string.IsNullOrWhiteSpace(resolvedPath) ? "inline.py" : resolvedPath,
+                            Microsoft.Scripting.SourceCodeKind.File);
 
                         // T21: Always wrap script execution in a TransactionGroup so any failure or dry_run rolls back cleanly.
-                        using (var tg = new TransactionGroup(doc, dryRun ? "Sutra Python Dry-Run" : "Sutra Python"))
+                        if (doc.IsReadOnly)
                         {
-                            tg.Start();
-                            bool succeeded = false;
                             try
                             {
-                                if (dryRun) elementsBefore = CountDocumentElements(doc);
                                 source.Execute(scope);
-                                if (dryRun)
-                                {
-                                    elementsAfter = CountDocumentElements(doc);
-                                    elementsCreated = Math.Max(0, elementsAfter - elementsBefore);
-                                }
-                                succeeded = true;
                             }
                             finally
                             {
-                                // T21: Close any leaked Transaction / SubTransaction on the API thread BEFORE touching TransactionGroup
                                 leakedTxClosed = CleanupLeakedTransactions(trackedTransactions, scope);
-
-                                if (tg.HasStarted())
+                            }
+                        }
+                        else
+                        {
+                            using (var tg = new TransactionGroup(doc, dryRun ? "Sutra Python Dry-Run" : "Sutra Python"))
+                            {
+                                tg.Start();
+                                bool succeeded = false;
+                                try
                                 {
-                                    if (!succeeded || dryRun || doc.IsModifiable)
+                                    if (dryRun) elementsBefore = CountDocumentElements(doc);
+                                    source.Execute(scope);
+                                    if (dryRun)
                                     {
-                                        try { tg.RollBack(); rolledBack = true; } catch { }
+                                        elementsAfter = CountDocumentElements(doc);
+                                        elementsCreated = Math.Max(0, elementsAfter - elementsBefore);
                                     }
-                                    else
+                                    succeeded = true;
+                                }
+                                finally
+                                {
+                                    // T21: Close any leaked Transaction / SubTransaction on the API thread BEFORE touching TransactionGroup
+                                    leakedTxClosed = CleanupLeakedTransactions(trackedTransactions, scope);
+
+                                    if (tg.HasStarted())
                                     {
-                                        try { tg.Assimilate(); } catch { try { tg.RollBack(); rolledBack = true; } catch { } }
+                                        if (!succeeded || dryRun || doc.IsModifiable)
+                                        {
+                                            try { tg.RollBack(); rolledBack = true; } catch { }
+                                        }
+                                        else
+                                        {
+                                            try { tg.Assimilate(); } catch { try { tg.RollBack(); rolledBack = true; } catch { } }
+                                        }
                                     }
                                 }
                             }
