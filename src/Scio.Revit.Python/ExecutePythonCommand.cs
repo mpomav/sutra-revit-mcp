@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using Autodesk.Revit.DB;
@@ -33,14 +35,42 @@ namespace Scio.Revit.Python
     }
 
     /// <summary>
-    /// Clean-room IronPython execution command. Requires PermissionProfile.UnsafeCode
-    /// (or live allow_execute_python=true in settings.json), enforces allowed_script_roots
-    /// for file scripts, supports TransactionGroup dry_run rollback, and reports SHA-256 audit metadata.
+    /// Clean-room IronPython execution command with crash-proof transaction safety (T21) and
+    /// structured 'result' / '__output__' JSON serialization (T22).
+    /// Always wraps execution in a Revit TransactionGroup on the API thread, provides a `with scio_tx('name'):`
+    /// helper, forcibly rolls back & disposes any leaked Transaction/SubTransaction on exception,
+    /// and verifies doc.IsModifiable == false before returning.
     /// </summary>
-    [ScioTool("scio_execute_python", "unsafe_code", "Execute an authorized IronPython script inside the active Autodesk Revit session. Supports dry_run rollback, allowed_script_roots containment, and audit SHA-256 metadata.", ReadOnly = false)]
+    [ScioTool("scio_execute_python", "unsafe_code", "Execute an authorized IronPython script inside the active Autodesk Revit session. Wraps execution in a crash-safe TransactionGroup (auto-rollback on exception or dry_run), exposes `with scio_tx('name'):`, returns stdout + `result`/`__output__`, and formats full Python line/traceback on error.", ReadOnly = false)]
     public sealed class ExecutePythonCommand : IRevitCommand
     {
         private ScriptEngine? _engine;
+
+        private const string HelperPrelude = @"
+class _ScioTx(object):
+    def __init__(self, name='Sutra Python Tx'):
+        self._name = name
+        self._t = None
+    def __enter__(self):
+        self._t = __scio_tx_factory__(self._name)
+        self._t.Start()
+        return self._t
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        try:
+            if self._t is not None and self._t.HasStarted() and not self._t.HasEnded():
+                if exc_type is None:
+                    self._t.Commit()
+                else:
+                    self._t.RollBack()
+        finally:
+            if self._t is not None:
+                self._t.Dispose()
+                self._t = None
+        return False
+
+def scio_tx(name='Sutra Python Tx'):
+    return _ScioTx(name)
+";
 
         public ToolDescriptor Descriptor { get; } =
             JsonSchemaBuilder.DescribeTool(typeof(ExecutePythonCommand), typeof(ExecutePythonInput));
@@ -76,10 +106,13 @@ namespace Scio.Revit.Python
             string scriptSha256 = SutraSettings.ComputeSha256Hex(code!);
             var doc = context.RequireActiveDocument(input.TargetDocument ?? request.TargetDocument);
 
+            var trackedTransactions = new List<Transaction>();
+            ScriptScope? scope = null;
+
             try
             {
                 _engine ??= CreateEngine();
-                var scope = _engine.CreateScope();
+                scope = _engine.CreateScope();
                 scope.SetVariable("__revit__", context.UiApplication);
                 scope.SetVariable("uiapp", context.UiApplication);
                 scope.SetVariable("uidoc", context.ActiveUiDocument);
@@ -88,53 +121,84 @@ namespace Scio.Revit.Python
                 scope.SetVariable("__dry_run__", dryRun);
                 scope.SetVariable("__script_path__", resolvedPath ?? string.Empty);
                 scope.SetVariable("__output__", (object?)null);
+                scope.SetVariable("result", (object?)null);
+                scope.SetVariable("__scio_tx_factory__", new Func<string, Transaction>(txName =>
+                {
+                    var t = new Transaction(doc, string.IsNullOrWhiteSpace(txName) ? "Sutra Python Tx" : txName);
+                    trackedTransactions.Add(t);
+                    return t;
+                }));
+
+                // Install `with scio_tx('name'):` helper in scope
+                _engine.CreateScriptSourceFromString(HelperPrelude).Execute(scope);
 
                 using (var stdout = new MemoryStream())
                 using (var stderr = new MemoryStream())
                 {
+                    int elementsBefore = 0;
+                    int elementsAfter = 0;
+                    int elementsCreated = 0;
+                    bool rolledBack = false;
+                    int leakedTxClosed = 0;
+
                     try
                     {
                         _engine.Runtime.IO.SetOutput(stdout, Encoding.UTF8);
                         _engine.Runtime.IO.SetErrorOutput(stderr, Encoding.UTF8);
 
-                        var source = _engine.CreateScriptSourceFromString(code!);
-                        int elementsBefore = 0;
-                        int elementsAfter = 0;
-                        int elementsCreated = 0;
-                        bool rolledBack = false;
+                        var source = _engine.CreateScriptSourceFromString(code!, resolvedPath ?? "<inline>", Microsoft.Scripting.SourceCodeKind.File);
 
-                        if (dryRun)
+                        // T21: Always wrap script execution in a TransactionGroup so any failure or dry_run rolls back cleanly.
+                        using (var tg = new TransactionGroup(doc, dryRun ? "Sutra Python Dry-Run" : "Sutra Python"))
                         {
-                            elementsBefore = CountDocumentElements(doc);
-                            using (var tg = new TransactionGroup(doc, "Sutra Python Dry-Run"))
+                            tg.Start();
+                            bool succeeded = false;
+                            try
                             {
-                                tg.Start();
-                                try
+                                if (dryRun) elementsBefore = CountDocumentElements(doc);
+                                source.Execute(scope);
+                                if (dryRun)
                                 {
-                                    source.Execute(scope);
                                     elementsAfter = CountDocumentElements(doc);
                                     elementsCreated = Math.Max(0, elementsAfter - elementsBefore);
                                 }
-                                finally
+                                succeeded = true;
+                            }
+                            finally
+                            {
+                                // T21: Close any leaked Transaction / SubTransaction on the API thread BEFORE touching TransactionGroup
+                                leakedTxClosed = CleanupLeakedTransactions(trackedTransactions, scope);
+
+                                if (tg.HasStarted())
                                 {
-                                    if (tg.HasStarted())
+                                    if (!succeeded || dryRun || doc.IsModifiable)
                                     {
-                                        tg.RollBack();
-                                        rolledBack = true;
+                                        try { tg.RollBack(); rolledBack = true; } catch { }
+                                    }
+                                    else
+                                    {
+                                        try { tg.Assimilate(); } catch { try { tg.RollBack(); rolledBack = true; } catch { } }
                                     }
                                 }
                             }
                         }
-                        else
+
+                        if (doc.IsModifiable)
                         {
-                            source.Execute(scope);
+                            return ToolResponse.Failure(
+                                request.RequestId,
+                                "open_transaction_leak",
+                                "Script exited while a Revit Transaction was still open (doc.IsModifiable=true). Use `with scio_tx('name'):` to guarantee safe rollback.");
                         }
 
                         string outText = Encoding.UTF8.GetString(stdout.ToArray());
                         string errText = Encoding.UTF8.GetString(stderr.ToArray());
 
+                        // T22: Return `__output__` or `result` serialized cleanly to JSON
                         object? rawOutput = scope.ContainsVariable("__output__") ? scope.GetVariable("__output__") : null;
-                        JToken? structuredOutput = rawOutput != null ? JToken.FromObject(rawOutput) : null;
+                        if (rawOutput == null && scope.ContainsVariable("result"))
+                            rawOutput = scope.GetVariable("result");
+                        JToken? structuredOutput = ToJsonToken(rawOutput);
 
                         var data = new JObject
                         {
@@ -142,10 +206,14 @@ namespace Scio.Revit.Python
                             ["script_path"] = resolvedPath ?? "inline",
                             ["script_sha256"] = scriptSha256,
                             ["dry_run"] = dryRun,
+                            ["doc_is_modifiable"] = doc.IsModifiable,
                             ["stdout"] = outText,
                             ["stderr"] = errText,
                             ["output"] = structuredOutput
                         };
+
+                        if (leakedTxClosed > 0)
+                            data["leaked_transactions_rolled_back"] = leakedTxClosed;
 
                         if (dryRun)
                         {
@@ -177,17 +245,119 @@ namespace Scio.Revit.Python
             }
             catch (Exception ex)
             {
+                // Safety net: ensure no leaked transactions survive even on unexpected outer exceptions
+                int cleaned = CleanupLeakedTransactions(trackedTransactions, scope);
+                string formatted = ex.Message;
+                try
+                {
+                    if (_engine != null)
+                        formatted = _engine.GetService<ExceptionOperations>().FormatException(ex);
+                }
+                catch { }
+
                 return ToolResponse.Failure(
                     request.RequestId,
                     "python_execution_error",
-                    ex.Message,
+                    $"{ex.GetType().Name}: {ex.Message}",
                     details: new JObject
                     {
                         ["exception_type"] = ex.GetType().FullName,
-                        ["stack_trace"] = ex.StackTrace ?? string.Empty,
+                        ["python_traceback"] = formatted,
+                        ["doc_is_modifiable"] = doc.IsModifiable,
+                        ["leaked_transactions_rolled_back"] = cleaned,
                         ["inner_error"] = ex.InnerException?.Message
                     });
             }
+        }
+
+        private static int CleanupLeakedTransactions(List<Transaction> tracked, ScriptScope? scope)
+        {
+            int cleaned = 0;
+            var seen = new HashSet<object>();
+
+            void TryCloseObj(object? obj)
+            {
+                if (obj == null || !seen.Add(obj)) return;
+                if (obj is SubTransaction st)
+                {
+                    try
+                    {
+                        if (st.HasStarted() && !st.HasEnded()) { st.RollBack(); cleaned++; }
+                        st.Dispose();
+                    }
+                    catch { }
+                }
+                else if (obj is Transaction t)
+                {
+                    try
+                    {
+                        if (t.HasStarted() && !t.HasEnded()) { t.RollBack(); cleaned++; }
+                        t.Dispose();
+                    }
+                    catch { }
+                }
+            }
+
+            // Close SubTransactions before outer Transactions
+            if (scope != null)
+            {
+                foreach (string name in scope.GetVariableNames())
+                {
+                    try
+                    {
+                        object? val = scope.GetVariable(name);
+                        if (val is SubTransaction) TryCloseObj(val);
+                    }
+                    catch { }
+                }
+                foreach (string name in scope.GetVariableNames())
+                {
+                    try
+                    {
+                        object? val = scope.GetVariable(name);
+                        if (val is Transaction) TryCloseObj(val);
+                    }
+                    catch { }
+                }
+            }
+
+            for (int i = tracked.Count - 1; i >= 0; i--)
+                TryCloseObj(tracked[i]);
+
+            return cleaned;
+        }
+
+        private static JToken? ToJsonToken(object? val, int depth = 0)
+        {
+            if (val == null) return null;
+            if (depth > 8) return val.ToString();
+            if (val is JToken jt) return jt;
+            if (val is string s) return new JValue(s);
+            if (val is bool b) return new JValue(b);
+            if (val is int or long or short or byte or sbyte or uint or ulong) return new JValue(Convert.ToInt64(val));
+            if (val is double or float or decimal) return new JValue(Convert.ToDouble(val));
+
+            if (val is IDictionary dict)
+            {
+                var jo = new JObject();
+                foreach (DictionaryEntry de in dict)
+                {
+                    string key = de.Key?.ToString() ?? string.Empty;
+                    jo[key] = ToJsonToken(de.Value, depth + 1) ?? JValue.CreateNull();
+                }
+                return jo;
+            }
+
+            if (val is IEnumerable seq)
+            {
+                var ja = new JArray();
+                foreach (var item in seq)
+                    ja.Add(ToJsonToken(item, depth + 1) ?? JValue.CreateNull());
+                return ja;
+            }
+
+            try { return JToken.FromObject(val); }
+            catch { return new JValue(val.ToString()); }
         }
 
         private static int CountDocumentElements(Document doc)

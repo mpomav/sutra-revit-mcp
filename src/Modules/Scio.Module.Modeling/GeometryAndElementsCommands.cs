@@ -937,12 +937,39 @@ namespace Scio.Module.Modeling
                                 ? StructuralType.Brace : StructuralType.Beam;
 
                             var inst = d.Create.NewFamilyInstance(Line.CreateBound(p0, p1), sym, lvl, st);
-                            created.Add(new JObject
+
+                            // T20: Enforce requested reference level, exact end level offsets, and z Offset Value = 0
+                            try
+                            {
+                                var pRefLvl = inst.get_Parameter(BuiltInParameter.INSTANCE_REFERENCE_LEVEL_PARAM);
+                                if (pRefLvl != null && !pRefLvl.IsReadOnly) pRefLvl.Set(lvl.Id);
+                                var pZOff = inst.get_Parameter(BuiltInParameter.Z_OFFSET_VALUE);
+                                if (pZOff != null && !pZOff.IsReadOnly) pZOff.Set(0.0);
+                                var pStartOff = inst.get_Parameter(BuiltInParameter.STRUCTURAL_BEAM_END0_ELEVATION);
+                                if (pStartOff != null && !pStartOff.IsReadOnly) pStartOff.Set(p0.Z - lvl.Elevation);
+                                var pEndOff = inst.get_Parameter(BuiltInParameter.STRUCTURAL_BEAM_END1_ELEVATION);
+                                if (pEndOff != null && !pEndOff.IsReadOnly) pEndOff.Set(p1.Z - lvl.Elevation);
+                            }
+                            catch { }
+
+                            d.Regenerate();
+                            var bb = inst.get_BoundingBox(null);
+                            var row = new JObject
                             {
                                 ["id"] = IdCompat.ToInt64(inst.Id),
                                 ["type"] = $"{sym.FamilyName} : {sym.Name}",
-                                ["length_mm"] = Math.Round(UnitKit.FeetToMm(p0.DistanceTo(p1)), 1)
-                            });
+                                ["level"] = lvl.Name,
+                                ["length_mm"] = Math.Round(UnitKit.FeetToMm(p0.DistanceTo(p1)), 1),
+                                ["start_offset_mm"] = Math.Round(UnitKit.FeetToMm(p0.Z - lvl.Elevation), 1),
+                                ["end_offset_mm"] = Math.Round(UnitKit.FeetToMm(p1.Z - lvl.Elevation), 1),
+                                ["z_offset_mm"] = 0.0
+                            };
+                            if (bb != null)
+                            {
+                                row["top_z_mm"] = Math.Round(UnitKit.FeetToMm(bb.Max.Z), 1);
+                                row["bottom_z_mm"] = Math.Round(UnitKit.FeetToMm(bb.Min.Z), 1);
+                            }
+                            created.Add(row);
                         }
                         catch (Exception ex)
                         {

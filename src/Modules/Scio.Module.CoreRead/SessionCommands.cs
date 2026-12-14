@@ -96,6 +96,9 @@ namespace Scio.Module.CoreRead
         [ScioParam("timeout_sec", "Optional IPC timeout in seconds for large .rvt models (30-900, default 300).")]
         public int TimeoutSec { get; set; } = 300;
 
+        [ScioParam("unload_link_first", "If true and the target .rvt is currently loaded as a RevitLink in an open document, unloads that link before opening (default false).")]
+        public bool UnloadLinkFirst { get; set; } = false;
+
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(OpenDocumentCommand));
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
@@ -108,6 +111,42 @@ namespace Scio.Module.CoreRead
             bool detach = request.Arguments.Value<bool?>("detach") ?? false;
             bool audit = request.Arguments.Value<bool?>("audit") ?? false;
             bool loadLinks = request.Arguments.Value<bool?>("load_links") ?? true;
+            bool unloadLinkFirst = request.Arguments.Value<bool?>("unload_link_first") ?? false;
+
+            // T09 ampliación: detect if target file is currently loaded as a RevitLink in any open document
+            string fullTarget = Path.GetFullPath(filePath);
+            string targetFileName = Path.GetFileName(fullTarget);
+            var unloadedLinks = new JArray();
+            foreach (Document openDoc in context.UiApplication.Application.Documents)
+            {
+                if (openDoc == null || openDoc.IsFamilyDocument || openDoc.IsLinked) continue;
+                foreach (RevitLinkType rlt in new FilteredElementCollector(openDoc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>())
+                {
+                    if (rlt.GetLinkedFileStatus() != LinkedFileStatus.Loaded) continue;
+                    string linkPath = string.Empty;
+                    try
+                    {
+                        var extRef = rlt.GetExternalFileReference();
+                        if (extRef != null)
+                            linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(extRef.GetAbsolutePath());
+                    }
+                    catch { }
+                    bool matches = (!string.IsNullOrEmpty(linkPath) && string.Equals(Path.GetFullPath(linkPath), fullTarget, StringComparison.OrdinalIgnoreCase)) ||
+                                   string.Equals(rlt.Name, targetFileName, StringComparison.OrdinalIgnoreCase);
+                    if (!matches) continue;
+
+                    if (!unloadLinkFirst)
+                    {
+                        return ToolResponse.Refusal(
+                            request.RequestId,
+                            "link_currently_loaded",
+                            $"'{targetFileName}' is currently loaded as a Revit link in '{openDoc.Title}'. Pass unload_link_first:true to unload it first, or use scio_link_query to read it without opening.");
+                    }
+
+                    rlt.Unload(null);
+                    unloadedLinks.Add($"{openDoc.Title} -> {rlt.Name}");
+                }
+            }
 
             var modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
             var opts = new OpenOptions

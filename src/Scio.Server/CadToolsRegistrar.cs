@@ -96,7 +96,7 @@ namespace Scio.Server
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""properties"": {
-    ""types"": { ""type"": ""array"", ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""ATTRIB"", ""INSERT"", ""LINE"", ""LWPOLYLINE"", ""HATCH"", ""ACAD_TABLE""] } },
+    ""types"": { ""type"": ""array"", ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""ATTRIB"", ""INSERT"", ""LINE"", ""LWPOLYLINE"", ""POLYLINE"", ""CIRCLE"", ""ARC"", ""DIMENSION"", ""HATCH"", ""ACAD_TABLE""] } },
     ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
     ""space"": { ""type"": ""string"", ""enum"": [""model"", ""paper"", ""all""], ""default"": ""model"" },
     ""include_texts"": { ""type"": ""boolean"", ""default"": true },
@@ -180,7 +180,7 @@ namespace Scio.Server
   ""type"": ""object"",
   ""required"": [""types""],
   ""properties"": {
-    ""types"": { ""type"": ""array"", ""minItems"": 1, ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""INSERT"", ""HATCH"", ""LINE"", ""LWPOLYLINE"", ""ACAD_TABLE""] } },
+    ""types"": { ""type"": ""array"", ""minItems"": 1, ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""INSERT"", ""HATCH"", ""LINE"", ""LWPOLYLINE"", ""POLYLINE"", ""CIRCLE"", ""ARC"", ""DIMENSION"", ""ACAD_TABLE""] } },
     ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
     ""layer_match"": { ""type"": ""string"", ""enum"": [""exact"", ""contains""], ""default"": ""exact"" },
     ""bbox_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },

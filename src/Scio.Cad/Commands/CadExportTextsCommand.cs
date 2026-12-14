@@ -69,6 +69,10 @@ namespace Scio.Cad.Commands
                     wantedTypes.Add("INSERT");
                     wantedTypes.Add("LINE");
                     wantedTypes.Add("LWPOLYLINE");
+                    wantedTypes.Add("POLYLINE");
+                    wantedTypes.Add("CIRCLE");
+                    wantedTypes.Add("ARC");
+                    wantedTypes.Add("DIMENSION");
                     wantedTypes.Add("HATCH");
                 }
             }
@@ -79,9 +83,12 @@ namespace Scio.Cad.Commands
             bool wantTable = wantedTypes.Contains("ACAD_TABLE") || wantedTypes.Contains("TABLE");
             bool wantInsert = wantedTypes.Contains("INSERT");
             bool wantLine = wantedTypes.Contains("LINE");
-            bool wantPoly = wantedTypes.Contains("LWPOLYLINE") || wantedTypes.Contains("POLYLINE");
+            bool wantCircle = wantedTypes.Contains("CIRCLE");
+            bool wantArc = wantedTypes.Contains("ARC");
+            bool wantDim = wantedTypes.Contains("DIMENSION");
+            bool wantPoly = wantedTypes.Contains("LWPOLYLINE") || wantedTypes.Contains("POLYLINE") || wantCircle || wantArc || wantDim;
             bool wantHatch = wantedTypes.Contains("HATCH");
-            bool wantAnyEntity = wantInsert || wantLine || wantPoly || wantHatch;
+            bool wantAnyEntity = wantInsert || wantLine || wantPoly || wantCircle || wantArc || wantDim || wantHatch;
 
             bool hasBboxMm = false;
             double minXMm = 0, minYMm = 0, maxXMm = 0, maxYMm = 0;
@@ -380,6 +387,56 @@ namespace Scio.Cad.Commands
                         if (entWriter != null)
                             WriteEntityCsv(entWriter, handle, layout, "LWPOLYLINE", effectiveLayer, x1, y1, x2, y2, len, parentBlock, "seg=" + i, ref totalEntities);
                     }
+                }
+                else if (ent is Polyline2d pl2 && wantPoly)
+                {
+                    if (!PassesLayer(effectiveLayer, layerFilter, layerList)) continue;
+                    var pts2 = new List<Point3d>();
+                    foreach (ObjectId vid in pl2)
+                    {
+                        var v2 = tr.GetObject(vid, OpenMode.ForRead) as Vertex2d;
+                        if (v2 != null && !v2.IsErased) pts2.Add(v2.Position.TransformBy(transform));
+                    }
+                    int segs = pl2.Closed ? pts2.Count : Math.Max(0, pts2.Count - 1);
+                    for (int i = 0; i < segs; i++)
+                    {
+                        Point3d p1 = pts2[i], p2 = pts2[(i + 1) % pts2.Count];
+                        if (!SegmentInBbox(p1, p2, scaleToMm, hasBboxMm, minXMm, minYMm, maxXMm, maxYMm)) continue;
+                        double x1 = p1.X * scaleToMm, y1 = p1.Y * scaleToMm, x2 = p2.X * scaleToMm, y2 = p2.Y * scaleToMm;
+                        double len = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+                        string geom = string.Format(CultureInfo.InvariantCulture, "x2={0:0.#};y2={1:0.#};len={2:0.#}", x2, y2, len);
+                        WriteRow(mainWriter, handle, "POLYLINE", effectiveLayer, p1, len, Math.Atan2(y2 - y1, x2 - x1) * 180.0 / Math.PI,
+                            geom, geom, parentBlock, layout, string.Empty, null, string.Empty, false, 0, 0, 0, 0, scaleToMm,
+                            byLayer, byType, ref totalRows, allowEmptyText: true);
+                        if (entWriter != null)
+                            WriteEntityCsv(entWriter, handle, layout, "POLYLINE", effectiveLayer, x1, y1, x2, y2, len, parentBlock, "seg=" + i, ref totalEntities);
+                    }
+                }
+                else if (ent is Circle cir && wantPoly)
+                {
+                    if (!PassesLayer(effectiveLayer, layerFilter, layerList)) continue;
+                    Point3d cPt = cir.Center.TransformBy(transform);
+                    if (!PointInBbox(cPt, scaleToMm, hasBboxMm, minXMm, minYMm, maxXMm, maxYMm)) continue;
+                    double rMm = cir.Radius * scaleToMm;
+                    string geom = string.Format(CultureInfo.InvariantCulture, "r_mm={0:0.##};d_mm={1:0.##}", rMm, 2.0 * rMm);
+                    WriteRow(mainWriter, handle, "CIRCLE", effectiveLayer, cPt, 2.0 * rMm, 0.0, geom, geom, parentBlock, layout,
+                        string.Empty, null, string.Empty, false, 0, 0, 0, 0, scaleToMm, byLayer, byType, ref totalRows, allowEmptyText: true);
+                    if (entWriter != null)
+                        WriteEntityCsv(entWriter, handle, layout, "CIRCLE", effectiveLayer, cPt.X * scaleToMm, cPt.Y * scaleToMm, cPt.X * scaleToMm, cPt.Y * scaleToMm, 2.0 * rMm, parentBlock, geom, ref totalEntities);
+                }
+                else if (ent is Dimension dim && wantPoly)
+                {
+                    if (!PassesLayer(effectiveLayer, layerFilter, layerList)) continue;
+                    Point3d tPt = dim.TextPosition.TransformBy(transform);
+                    if (!PointInBbox(tPt, scaleToMm, hasBboxMm, minXMm, minYMm, maxXMm, maxYMm)) continue;
+                    double measMm = 0.0;
+                    try { measMm = dim.Measurement * scaleToMm; } catch { }
+                    string dTxt = NormalizeText(dim.DimensionText);
+                    string norm = string.IsNullOrEmpty(dTxt) ? measMm.ToString("0.#", CultureInfo.InvariantCulture) : dTxt;
+                    WriteRow(mainWriter, handle, "DIMENSION", effectiveLayer, tPt, measMm, 0.0, dim.DimensionText ?? string.Empty, norm, parentBlock, layout,
+                        string.Empty, null, string.Empty, false, 0, 0, 0, 0, scaleToMm, byLayer, byType, ref totalRows, allowEmptyText: true);
+                    if (entWriter != null)
+                        WriteEntityCsv(entWriter, handle, layout, "DIMENSION", effectiveLayer, tPt.X * scaleToMm, tPt.Y * scaleToMm, tPt.X * scaleToMm, tPt.Y * scaleToMm, measMm, parentBlock, norm, ref totalEntities);
                 }
                 else if (ent is Hatch ht && wantHatch)
                 {

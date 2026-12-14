@@ -344,7 +344,7 @@ namespace Scio.Cad.Commands
                     }
                     else if (ent is Polyline pl)
                     {
-                        if (!wantedTypes.Contains("LWPOLYLINE") || !LayerOk(effLayer)) continue;
+                        if ((!wantedTypes.Contains("LWPOLYLINE") && !wantedTypes.Contains("POLYLINE")) || !LayerOk(effLayer)) continue;
                         int vCount = pl.NumberOfVertices;
                         if (vCount < 2) continue;
                         int segCount = pl.Closed ? vCount : vCount - 1;
@@ -355,6 +355,95 @@ namespace Scio.Cad.Commands
                             Point3d b = pl.GetPoint3dAt((i + 1) % vCount);
                             TryAddSegment(a, b, xf, effLayer, plHandle);
                         }
+                    }
+                    else if (ent is Polyline2d pl2)
+                    {
+                        if ((!wantedTypes.Contains("POLYLINE") && !wantedTypes.Contains("LWPOLYLINE")) || !LayerOk(effLayer)) continue;
+                        var pts2 = new List<Point3d>();
+                        foreach (ObjectId vid in pl2)
+                        {
+                            var v2 = tr.GetObject(vid, OpenMode.ForRead) as Vertex2d;
+                            if (v2 != null && !v2.IsErased) pts2.Add(v2.Position);
+                        }
+                        int segCount = pl2.Closed ? pts2.Count : Math.Max(0, pts2.Count - 1);
+                        string plHandle = pl2.Handle.ToString();
+                        for (int i = 0; i < segCount; i++)
+                            TryAddSegment(pts2[i], pts2[(i + 1) % pts2.Count], xf, effLayer, plHandle);
+                    }
+                    else if (ent is Polyline3d pl3)
+                    {
+                        if ((!wantedTypes.Contains("POLYLINE") && !wantedTypes.Contains("LWPOLYLINE")) || !LayerOk(effLayer)) continue;
+                        var pts3 = new List<Point3d>();
+                        foreach (ObjectId vid in pl3)
+                        {
+                            var v3 = tr.GetObject(vid, OpenMode.ForRead) as PolylineVertex3d;
+                            if (v3 != null && !v3.IsErased) pts3.Add(v3.Position);
+                        }
+                        int segCount = pl3.Closed ? pts3.Count : Math.Max(0, pts3.Count - 1);
+                        string plHandle = pl3.Handle.ToString();
+                        for (int i = 0; i < segCount; i++)
+                            TryAddSegment(pts3[i], pts3[(i + 1) % pts3.Count], xf, effLayer, plHandle);
+                    }
+                    else if (ent is Circle cir)
+                    {
+                        if (!wantedTypes.Contains("CIRCLE") || !LayerOk(effLayer)) continue;
+                        Point3d cPt = cir.Center.TransformBy(xf);
+                        double xMm = cPt.X * scaleToMm;
+                        double yMm = cPt.Y * scaleToMm;
+                        double rMm = cir.Radius * scaleToMm;
+                        if (hasBbox && (xMm + rMm < minXMm || xMm - rMm > maxXMm || yMm + rMm < minYMm || yMm - rMm > maxYMm)) continue;
+                        if (!CheckDedupe("C", Math.Round(rMm, 1).ToString(System.Globalization.CultureInfo.InvariantCulture), effLayer, xMm, yMm)) continue;
+                        var cRow = new JArray(RoundVal(xMm - originXMm), RoundVal(yMm - originYMm), RoundVal(rMm), effLayer);
+                        if (includeHandles) cRow.Add(cir.Handle.ToString());
+                        allItems.Add(("C", cRow));
+                    }
+                    else if (ent is Arc arc)
+                    {
+                        if (!wantedTypes.Contains("ARC") || !LayerOk(effLayer)) continue;
+                        Point3d cPt = arc.Center.TransformBy(xf);
+                        double xMm = cPt.X * scaleToMm;
+                        double yMm = cPt.Y * scaleToMm;
+                        double rMm = arc.Radius * scaleToMm;
+                        if (hasBbox && (xMm + rMm < minXMm || xMm - rMm > maxXMm || yMm + rMm < minYMm || yMm - rMm > maxYMm)) continue;
+                        var aRow = new JArray(
+                            RoundVal(xMm - originXMm), RoundVal(yMm - originYMm), RoundVal(rMm),
+                            Math.Round(arc.StartAngle * 180.0 / Math.PI, 1), Math.Round(arc.EndAngle * 180.0 / Math.PI, 1), effLayer);
+                        if (includeHandles) aRow.Add(arc.Handle.ToString());
+                        allItems.Add(("A", aRow));
+                    }
+                    else if (ent is Dimension dim)
+                    {
+                        if (!wantedTypes.Contains("DIMENSION") || !LayerOk(effLayer)) continue;
+                        Point3d tPos = dim.TextPosition.TransformBy(xf);
+                        double xMm = tPos.X * scaleToMm;
+                        double yMm = tPos.Y * scaleToMm;
+                        if (hasBbox && (xMm < minXMm || xMm > maxXMm || yMm < minYMm || yMm > maxYMm)) continue;
+                        double measMm = 0.0;
+                        try { measMm = dim.Measurement * scaleToMm; } catch { }
+                        string dimText = CadCoordKit.CleanAutoCadText(dim.DimensionText, " ");
+                        var dObj = new JObject
+                        {
+                            ["kind"] = dim.GetRXClass().DxfName,
+                            ["layer"] = effLayer,
+                            ["measurement_mm"] = RoundVal(measMm),
+                            ["text"] = dimText,
+                            ["x_mm"] = RoundVal(xMm - originXMm),
+                            ["y_mm"] = RoundVal(yMm - originYMm)
+                        };
+                        if (dim is AlignedDimension ad)
+                        {
+                            Point3d p1 = ad.XLine1Point.TransformBy(xf), p2 = ad.XLine2Point.TransformBy(xf);
+                            dObj["p1_mm"] = new JArray(RoundVal(p1.X * scaleToMm - originXMm), RoundVal(p1.Y * scaleToMm - originYMm));
+                            dObj["p2_mm"] = new JArray(RoundVal(p2.X * scaleToMm - originXMm), RoundVal(p2.Y * scaleToMm - originYMm));
+                        }
+                        else if (dim is RotatedDimension rd)
+                        {
+                            Point3d p1 = rd.XLine1Point.TransformBy(xf), p2 = rd.XLine2Point.TransformBy(xf);
+                            dObj["p1_mm"] = new JArray(RoundVal(p1.X * scaleToMm - originXMm), RoundVal(p1.Y * scaleToMm - originYMm));
+                            dObj["p2_mm"] = new JArray(RoundVal(p2.X * scaleToMm - originXMm), RoundVal(p2.Y * scaleToMm - originYMm));
+                        }
+                        if (includeHandles) dObj["handle"] = dim.Handle.ToString();
+                        allItems.Add(("D", dObj));
                     }
                     else if (ent is Table tbl)
                     {
@@ -420,6 +509,9 @@ namespace Scio.Cad.Commands
             var hatchesArr = new JArray();
             var linesArr = new JArray();
             var tablesArr = new JArray();
+            var circlesArr = new JArray();
+            var arcsArr = new JArray();
+            var dimsArr = new JArray();
             foreach (var item in page)
             {
                 if (item.Kind == "T") textsArr.Add(item.Row);
@@ -427,6 +519,9 @@ namespace Scio.Cad.Commands
                 else if (item.Kind == "H") hatchesArr.Add(item.Row);
                 else if (item.Kind == "L") linesArr.Add(item.Row);
                 else if (item.Kind == "TB") tablesArr.Add(item.Row);
+                else if (item.Kind == "C") circlesArr.Add(item.Row);
+                else if (item.Kind == "A") arcsArr.Add(item.Row);
+                else if (item.Kind == "D") dimsArr.Add(item.Row);
             }
 
             var resp = new JObject
@@ -446,7 +541,10 @@ namespace Scio.Cad.Commands
                 ["inserts"] = insertsArr,
                 ["hatches"] = hatchesArr,
                 ["lines"] = linesArr,
-                ["tables"] = tablesArr
+                ["tables"] = tablesArr,
+                ["circles"] = circlesArr,
+                ["arcs"] = arcsArr,
+                ["dimensions"] = dimsArr
             };
             if (!string.IsNullOrEmpty(unitsOverride))
                 resp["units_override"] = unitsOverride;

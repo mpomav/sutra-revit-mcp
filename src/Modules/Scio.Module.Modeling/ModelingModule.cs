@@ -12,6 +12,7 @@ namespace Scio.Module.Modeling
             // Geometry & Architecture Elements (7)
             yield return new CreateElementsCommand();
             yield return new TransformElementsCommand();
+            yield return new ShiftFrameCommand();
             yield return new ManageCurtainCommand();
             yield return new SlabShapeCommand();
             yield return new FramingCommand();
