@@ -76,7 +76,7 @@ namespace Scio.Module.Modeling
     [ScioTool("scio_create_elements", "modeling", "Create Revit elements (wall, floor, level, grid, family_instance, room) in mm coordinates with dry-run preview and post-commit verification.", ReadOnly = false)]
     public sealed class CreateElementsCommand : IRevitCommand
     {
-        [ScioParam("items", "Array of creation specs. Per-kind fields: wall { kind:'wall', start_mm:[x,y], end_mm:[x,y], level|level_id, type|type_id, height_mm?, offset_mm?, structural? }; floor { kind:'floor', boundary_mm:[[x,y],...], level|level_id, type|type_id? }; level { kind:'level', elevation_mm, name? }; grid { kind:'grid', start_mm:[x,y], end_mm:[x,y], name? }; family_instance { kind:'family_instance', location_mm:[x,y,z_rel_mm?], family?, type|type_id, level|level_id, host_id?, sill_height_mm?, offset_mm?, z_is_absolute?, rotation_deg?, flip_hand?, flip_facing?, mark?, comments?, parameters?, structural_type? }; room { kind:'room', location_mm:[x,y], level|level_id, name?, number? }.", Required = true)]
+        [ScioParam("items", "Array of creation specs. Per-kind fields: wall { kind:'wall', start_mm:[x,y], end_mm:[x,y], level|level_id, type|type_id, height_mm?, offset_mm?, structural? }; floor { kind:'floor', boundary_mm:[[x,y],...], level|level_id, type|type_id? }; level { kind:'level', elevation_mm, name? }; grid { kind:'grid', start_mm:[x,y], end_mm:[x,y], name? }; family_instance { kind:'family_instance', location_mm:[x,y,z_rel_mm?], family?, type|type_id, level|level_id, host_id?, like_element_id?, sill_height_mm?, offset_mm?, z_is_absolute?, rotation_deg?, flip_hand?, flip_facing?, mark?, comments?, parameters?, structural_type? }; room { kind:'room', location_mm:[x,y], level|level_id, name?, number? }.", Required = true)]
         public JArray Items { get; set; } = new JArray();
 
         [ScioParam("dry_run", "If true (default), previews creation and rolls back.")]
@@ -109,9 +109,11 @@ namespace Scio.Module.Modeling
                 d =>
                 {
                     var created = new JArray();
+                    var createdEls = new List<(Element el, JObject obj)>();
                     var createdIds = new JArray();
                     var errors = new JArray();
                     var seenPlacements = new List<(string key, double xMm, double yMm)>();
+                    var sketchPlaneCache = new Dictionary<long, SketchPlane>();
                     int skippedDuplicates = 0;
 
                     foreach (var spec in items.OfType<JObject>())
@@ -136,25 +138,42 @@ namespace Scio.Module.Modeling
                                 seenPlacements.Add((key, xMm, yMm));
                             }
 
-                            Element el = CreateOne(d, kind, spec);
+                            Element el = CreateOne(d, kind, spec, sketchPlaneCache);
                             ApplyPostCreateParameters(el, spec);
 
                             long elId = IdCompat.ToInt64(el.Id);
                             createdIds.Add(elId);
                             if (!compact)
                             {
-                                created.Add(new JObject
+                                var itemObj = new JObject
                                 {
                                     ["kind"] = kind,
                                     ["id"] = elId,
                                     ["unique_id"] = el.UniqueId,
                                     ["name"] = el.Name ?? string.Empty
-                                });
+                                };
+                                created.Add(itemObj);
+                                createdEls.Add((el, itemObj));
                             }
                         }
                         catch (Exception ex)
                         {
                             errors.Add(new JObject { ["kind"] = kind, ["error"] = ex.Message });
+                        }
+                    }
+
+                    if (!compact && createdEls.Count > 0)
+                    {
+                        try { d.Regenerate(); } catch { }
+                        foreach (var (el, itemObj) in createdEls)
+                        {
+                            BoundingBoxXYZ? bb = null;
+                            try { bb = el.get_BoundingBox(null); } catch { }
+                            if (bb != null)
+                            {
+                                itemObj["z_min_mm"] = Math.Round(UnitKit.FeetToMm(bb.Min.Z), 1);
+                                itemObj["z_max_mm"] = Math.Round(UnitKit.FeetToMm(bb.Max.Z), 1);
+                            }
                         }
                     }
 
@@ -223,7 +242,7 @@ namespace Scio.Module.Modeling
             }
         }
 
-        private static Element CreateOne(Document doc, string kind, JObject spec)
+        private static Element CreateOne(Document doc, string kind, JObject spec, Dictionary<long, SketchPlane>? sketchPlaneCache = null)
         {
             switch (kind)
             {
@@ -279,37 +298,107 @@ namespace Scio.Module.Modeling
                         : (zIsAbsolute ? rawPt.Z - lvl.Elevation : rawPt.Z);
                     double absZFeet = lvl.Elevation + relOffsetFeet;
 
-                    FamilySymbol sym = ResolveFamilySymbol(doc, spec.Value<string>("family"), spec.Value<string>("type"), spec.Value<long?>("type_id"))
-                        ?? throw new InvalidOperationException("Matching FamilySymbol not found.");
-                    if (!sym.IsActive) sym.Activate();
+                    // T27: Optional like_element_id clones an existing FamilyInstance (preserving work-plane host & parameters)
+                    // and translates it to the target (x, y, absZFeet).
+                    FamilyInstance? fi = null;
+                    if (spec["like_element_id"] != null && RevitElementKit.ResolveElement(doc, spec["like_element_id"]) is FamilyInstance templateFi)
+                    {
+                        XYZ refPt;
+                        if (templateFi.Location is LocationPoint lp)
+                            refPt = lp.Point;
+                        else
+                        {
+                            var tbb = templateFi.get_BoundingBox(null);
+                            refPt = tbb != null ? new XYZ((tbb.Min.X + tbb.Max.X) * 0.5, (tbb.Min.Y + tbb.Max.Y) * 0.5, tbb.Min.Z) : XYZ.Zero;
+                        }
 
-                    Element? host = RevitElementKit.ResolveElement(doc, spec["host_id"]);
-                    var st = Enum.TryParse<StructuralType>(spec.Value<string>("structural_type") ?? "NonStructural", true, out var parsedSt)
-                        ? parsedSt : StructuralType.NonStructural;
+                        var delta = new XYZ(rawPt.X - refPt.X, rawPt.Y - refPt.Y, absZFeet - refPt.Z);
+                        var copied = ElementTransformUtils.CopyElement(doc, templateFi.Id, delta);
+                        if (copied.Count == 0 || doc.GetElement(copied.First()) is not FamilyInstance copiedFi)
+                            throw new InvalidOperationException("Failed to clone template element specified by 'like_element_id'.");
+                        fi = copiedFi;
+                        try { if (fi.Pinned) fi.Pinned = false; } catch { }
 
-                    // Revit API treats location.Z as a level-relative offset for OneLevelBased / WorkPlaneBased
-                    // unhosted families when calling NewFamilyInstance(pt, sym, lvl, st). Passing lvl.Elevation
-                    // doubles the level elevation (+lvl.Elevation twice).
-                    bool zIsRelativeInApi = host == null && sym.Family != null &&
-                        (sym.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased ||
-                         sym.Family.FamilyPlacementType == FamilyPlacementType.WorkPlaneBased);
-                    var pt = new XYZ(rawPt.X, rawPt.Y, zIsRelativeInApi ? relOffsetFeet : absZFeet);
+                        FamilySymbol? overrideSym = ResolveFamilySymbol(doc, spec.Value<string>("family"), spec.Value<string>("type"), spec.Value<long?>("type_id"));
+                        if (overrideSym != null && fi.GetTypeId() != overrideSym.Id)
+                        {
+                            if (!overrideSym.IsActive) overrideSym.Activate();
+                            fi.ChangeTypeId(overrideSym.Id);
+                        }
+                    }
+                    else
+                    {
+                        FamilySymbol sym = ResolveFamilySymbol(doc, spec.Value<string>("family"), spec.Value<string>("type"), spec.Value<long?>("type_id"))
+                            ?? throw new InvalidOperationException("Matching FamilySymbol not found.");
+                        if (!sym.IsActive) sym.Activate();
 
-                    FamilyInstance fi = host != null
-                        ? doc.Create.NewFamilyInstance(pt, sym, host, lvl, st)
-                        : doc.Create.NewFamilyInstance(pt, sym, lvl, st);
+                        Element? host = RevitElementKit.ResolveElement(doc, spec["host_id"]);
+                        var st = Enum.TryParse<StructuralType>(spec.Value<string>("structural_type") ?? "NonStructural", true, out var parsedSt)
+                            ? parsedSt : StructuralType.NonStructural;
 
-                    // Always normalize the instance elevation/offset parameter to the requested level-relative offset
-                    // so families with non-zero defaults or Revit's Z-doubling quirk never drift off the target level.
-                    Parameter? elevParam = host != null
-                        ? (fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM)
-                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
-                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM))
-                        : (fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
-                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM)
-                            ?? fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM));
-                    if (elevParam != null && !elevParam.IsReadOnly && Math.Abs(elevParam.AsDouble() - relOffsetFeet) > 1e-6)
-                        elevParam.Set(relOffsetFeet);
+                        bool isWorkPlaneBased = host == null && sym.Family != null &&
+                            sym.Family.FamilyPlacementType == FamilyPlacementType.WorkPlaneBased;
+
+                        if (isWorkPlaneBased)
+                        {
+                            // T27: Create/reuse a horizontal SketchPlane at absZFeet so WorkPlaneBased families
+                            // are placed at the exact requested elevation instead of Z=0 with read-only elevation.
+                            long zKeyMm = (long)Math.Round(UnitKit.FeetToMm(absZFeet));
+                            SketchPlane? sp = null;
+                            if (sketchPlaneCache != null && sketchPlaneCache.TryGetValue(zKeyMm, out var cachedSp) && cachedSp.IsValidObject)
+                                sp = cachedSp;
+                            else
+                            {
+                                var plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, new XYZ(0.0, 0.0, absZFeet));
+                                sp = SketchPlane.Create(doc, plane);
+                                if (sketchPlaneCache != null) sketchPlaneCache[zKeyMm] = sp;
+                            }
+
+                            try
+                            {
+                                fi = doc.Create.NewFamilyInstance(sp.GetPlaneReference(), new XYZ(rawPt.X, rawPt.Y, absZFeet), XYZ.BasisX, sym);
+                            }
+                            catch
+                            {
+                                fi = doc.Create.NewFamilyInstance(new XYZ(rawPt.X, rawPt.Y, relOffsetFeet), sym, lvl, st);
+                            }
+                        }
+                        else
+                        {
+                            // Revit API treats location.Z as a level-relative offset for OneLevelBased
+                            // unhosted families when calling NewFamilyInstance(pt, sym, lvl, st).
+                            bool zIsRelativeInApi = host == null && sym.Family != null &&
+                                sym.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased;
+                            var pt = new XYZ(rawPt.X, rawPt.Y, zIsRelativeInApi ? relOffsetFeet : absZFeet);
+
+                            fi = host != null
+                                ? doc.Create.NewFamilyInstance(pt, sym, host, lvl, st)
+                                : doc.Create.NewFamilyInstance(pt, sym, lvl, st);
+                        }
+
+                        // Always normalize the instance elevation/offset parameter to the requested level-relative offset
+                        // so families with non-zero defaults or Revit's Z-doubling quirk never drift off the target level.
+                        Parameter? elevParam = host != null
+                            ? (fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM)
+                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
+                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM))
+                            : (fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
+                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM)
+                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM));
+                        if (elevParam != null && !elevParam.IsReadOnly && Math.Abs(elevParam.AsDouble() - relOffsetFeet) > 1e-6)
+                        {
+                            try { elevParam.Set(relOffsetFeet); } catch { }
+                        }
+                        else if (host == null && (elevParam == null || elevParam.IsReadOnly) && fi.Location is LocationPoint placedLp)
+                        {
+                            // T27 fallback: if elevation parameter is read-only and instance landed at wrong Z, translate in Z.
+                            double dzFt = absZFeet - placedLp.Point.Z;
+                            if (Math.Abs(dzFt) > UnitKit.MmToFeet(2.0))
+                            {
+                                try { ElementTransformUtils.MoveElement(doc, fi.Id, new XYZ(0, 0, dzFt)); } catch { }
+                            }
+                        }
+                    }
 
                     double? rotDeg = spec.Value<double?>("rotation_deg");
                     if (rotDeg.HasValue && Math.Abs(rotDeg.Value) > 1e-6)
