@@ -428,7 +428,27 @@ namespace Scio.Module.Modeling
                             var vec = ModelingGeometryKit.ParsePointMm(request.Arguments["translation_mm"]);
                             var snaps = (keepBaseLevel && Math.Abs(vec.Z) > 1e-6) ? elements.Select(CaptureVerticalState).ToList() : null;
                             var joinState = disallowJoins ? ReleaseJoinsBeforeTransform(d, elements) : null;
-                            ElementTransformUtils.MoveElements(d, ids, vec);
+
+                            if (Math.Abs(vec.Z) > 1e-6)
+                            {
+                                // T24 Ev3: MoveElements in Z does not shift level-constrained columns/walls;
+                                // split XY translation and apply Z via Base/Top Offset parameters.
+                                var xyVec = new XYZ(vec.X, vec.Y, 0.0);
+                                if (xyVec.GetLength() > 1e-6)
+                                    ElementTransformUtils.MoveElements(d, ids, xyVec);
+                                foreach (var el in elements)
+                                {
+                                    if (el is Wall || (el is FamilyInstance fi && (fi.StructuralType == StructuralType.Column || fi.Category?.Id == new ElementId(BuiltInCategory.OST_StructuralColumns))))
+                                        ShiftFrameCommand.ApplyVerticalOffsetDelta(d, el, vec.Z);
+                                    else
+                                        ElementTransformUtils.MoveElement(d, el.Id, new XYZ(0, 0, vec.Z));
+                                }
+                            }
+                            else
+                            {
+                                ElementTransformUtils.MoveElements(d, ids, vec);
+                            }
+
                             if (snaps != null)
                             {
                                 d.Regenerate();
