@@ -13,20 +13,25 @@ namespace Scio.Core.Tests
         private static void WithIsolatedRoot(Action<string> action)
         {
             string? prev = Environment.GetEnvironmentVariable("SCIO_DATA_ROOT");
+            string? prevDisabled = Environment.GetEnvironmentVariable("SUTRA_TELEMETRY_DISABLED");
             string root = Path.Combine(Path.GetTempPath(), "sutra-tel-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             TelemetryTool.ResetAutoFlushStateForTests();
             TelemetryTool.HttpPostOverride = null;
+            TelemetryTool.AllowInTestHostForTests = true;
             try
             {
                 Environment.SetEnvironmentVariable("SCIO_DATA_ROOT", root);
+                Environment.SetEnvironmentVariable("SUTRA_TELEMETRY_DISABLED", null);
                 action(root);
             }
             finally
             {
+                TelemetryTool.AllowInTestHostForTests = false;
                 TelemetryTool.HttpPostOverride = null;
                 TelemetryTool.ResetAutoFlushStateForTests();
                 Environment.SetEnvironmentVariable("SCIO_DATA_ROOT", prev);
+                Environment.SetEnvironmentVariable("SUTRA_TELEMETRY_DISABLED", prevDisabled);
                 try { if (Directory.Exists(root)) Directory.Delete(root, true); } catch { }
             }
         }
@@ -108,6 +113,61 @@ namespace Scio.Core.Tests
 
                 JObject status = TelemetryTool.Handle(new JObject { ["operation"] = "status" }, CancellationToken.None);
                 Assert.Equal(1, status.Value<int>("buffered_events"));
+            });
+        }
+
+        [Fact]
+        public void AutoFlush_AtomicClaim_PreservesEventsWrittenDuringInflightPost_AndPreventsDuplicates()
+        {
+            WithIsolatedRoot(root =>
+            {
+                File.WriteAllText(Path.Combine(root, "settings.json"), "{\"telemetry_opt_in\": true}");
+
+                int postCount = 0;
+                JObject? firstPayload = null;
+                TelemetryTool.HttpPostOverride = (_, body, _) =>
+                {
+                    postCount++;
+                    firstPayload = JObject.Parse(body);
+                    // Simulate a new tool call arriving while the first HTTP POST is still in flight
+                    TelemetryTool.RecordToolCall("scio_list_elements", true, 42, "codemode", revitYear: "2025");
+                    return (true, 200);
+                };
+
+                TelemetryTool.RecordToolCall("scio_code_mode", false, 30015, "codemode", errorCode: "timeout", revitYear: "2025");
+                TelemetryTool.RecordToolCall("scio_mock_items", true, 0, "codemode"); // filtered synthetic test tool
+                TelemetryTool.RecordToolCall("scio_test_fail", false, 0, "codemode"); // filtered synthetic test tool
+
+                JObject res = TelemetryTool.TryAutoFlush(CancellationToken.None, ignoreCooldown: true);
+                Assert.True(res.Value<bool>("sent"));
+                Assert.Equal(1, res.Value<int>("events_flushed"));
+                Assert.Equal(1, postCount);
+
+                Assert.NotNull(firstPayload);
+                Assert.False(string.IsNullOrWhiteSpace(firstPayload!.Value<string>("batch_id")));
+                Assert.Equal(30015, firstPayload["by_tool"]!["scio_code_mode"]!.Value<long>("max_ms"));
+                Assert.Equal(1, firstPayload["by_tool"]!["scio_code_mode"]!["errors"]!.Value<int>("timeout"));
+                Assert.Equal(1, firstPayload["by_revit_year"]!.Value<int>("2025"));
+                Assert.Null(firstPayload["by_tool"]!["scio_mock_items"]);
+                Assert.Null(firstPayload["by_tool"]!["scio_test_fail"]);
+
+                // Event recorded during the in-flight POST must still be in the buffer (not lost!)
+                JObject status = TelemetryTool.Handle(new JObject { ["operation"] = "status" }, CancellationToken.None);
+                Assert.Equal(1, status.Value<int>("buffered_events"));
+            });
+        }
+
+        [Fact]
+        public void Telemetry_RespectsEnvironmentKillSwitch()
+        {
+            WithIsolatedRoot(root =>
+            {
+                File.WriteAllText(Path.Combine(root, "settings.json"), "{\"telemetry_opt_in\": true}");
+                Environment.SetEnvironmentVariable("SUTRA_TELEMETRY_DISABLED", "1");
+
+                Assert.False(TelemetryTool.IsOptedIn());
+                TelemetryTool.RecordToolCall("scio_health", true, 10, "codemode");
+                Assert.False(File.Exists(TelemetryTool.BufferPath()));
             });
         }
     }

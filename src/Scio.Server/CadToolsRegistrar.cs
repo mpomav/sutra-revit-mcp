@@ -23,7 +23,9 @@ namespace Scio.Server
   ""properties"": {
     ""include_layers"": { ""type"": ""boolean"", ""default"": false },
     ""include_xrefs"": { ""type"": ""boolean"", ""default"": true },
-    ""max_items"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 50 }
+    ""max_items"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 50 },
+    ""document"": { ""type"": ""string"" },
+    ""path"": { ""type"": ""string"" }
   },
   ""additionalProperties"": false
 }")
@@ -43,7 +45,10 @@ namespace Scio.Server
     ""space"": { ""type"": ""string"", ""enum"": [""model"", ""paper"", ""all""], ""default"": ""model"" },
     ""layer_filter"": { ""type"": ""string"" },
     ""include_block_attributes"": { ""type"": ""boolean"", ""default"": false },
-    ""max_groups"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 50 }
+    ""max_groups"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 50 },
+    ""units_override"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
+    ""document"": { ""type"": ""string"" },
+    ""path"": { ""type"": ""string"" }
   },
   ""additionalProperties"": false
 }")
@@ -71,7 +76,93 @@ namespace Scio.Server
     ""bbox"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },
     ""origin_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 2 },
     ""units_override"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
-    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 5000, ""default"": 500 }
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 5000, ""default"": 500 },
+    ""document"": { ""type"": ""string"" },
+    ""path"": { ""type"": ""string"" }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_export_texts",
+                RemoteCommand = "cad_export_texts",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = true,
+                OpenWorld = true,
+                Description = "Export all matching texts and/or entities (TEXT, MTEXT, ATTRIB, INSERT, LINE, LWPOLYLINE, HATCH, ACAD_TABLE) from AutoCAD/Civil 3D (active or non-active 'document') directly to UTF-8 BOM CSV in %USERPROFILE%\\.scio\\salidas\\ with SHA-256 hash and scio_local.db ingestion (< 2 KB response).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""types"": { ""type"": ""array"", ""items"": { ""type"": ""string"", ""enum"": [""TEXT"", ""MTEXT"", ""ATTRIB"", ""INSERT"", ""LINE"", ""LWPOLYLINE"", ""HATCH"", ""ACAD_TABLE""] } },
+    ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""space"": { ""type"": ""string"", ""enum"": [""model"", ""paper"", ""all""], ""default"": ""model"" },
+    ""include_texts"": { ""type"": ""boolean"", ""default"": true },
+    ""include_entities"": { ""type"": ""boolean"", ""default"": false },
+    ""include_mtext"": { ""type"": ""boolean"", ""default"": true },
+    ""include_attributes"": { ""type"": ""boolean"", ""default"": true },
+    ""include_table_cells"": { ""type"": ""boolean"", ""default"": true },
+    ""explode_nested"": { ""type"": ""boolean"", ""default"": true },
+    ""layer_filter"": { ""type"": ""string"" },
+    ""text_filter"": { ""type"": ""string"" },
+    ""bbox_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },
+    ""units_override"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
+    ""output_path"": { ""type"": ""string"" },
+    ""document"": { ""type"": ""string"" },
+    ""path"": { ""type"": ""string"" },
+    ""session_pid"": { ""type"": ""integer"" },
+    ""session_host"": { ""type"": ""string"", ""enum"": [""autocad"", ""civil3d""] }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_open",
+                RemoteCommand = "cad_open",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Description = "Open, activate, close, or list DWG documents inside a running AutoCAD / Civil 3D session, with optional per-call session_pid / session_host selection.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""action"": { ""type"": ""string"", ""enum"": [""list"", ""open"", ""activate"", ""close""] },
+    ""path"": { ""type"": ""string"" },
+    ""dwg_path"": { ""type"": ""string"" },
+    ""title"": { ""type"": ""string"" },
+    ""document_name"": { ""type"": ""string"" },
+    ""read_only"": { ""type"": ""boolean"", ""default"": true },
+    ""activate"": { ""type"": ""boolean"", ""default"": true },
+    ""save"": { ""type"": ""boolean"", ""default"": false },
+    ""session_pid"": { ""type"": ""integer"" },
+    ""session_host"": { ""type"": ""string"", ""enum"": [""autocad"", ""civil3d""] }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_close",
+                RemoteCommand = "cad_close",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Description = "Close an open DWG document in AutoCAD / Civil 3D by title or path (default save=false, discards unsaved changes).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""title"": { ""type"": ""string"" },
+    ""document_name"": { ""type"": ""string"" },
+    ""path"": { ""type"": ""string"" },
+    ""dwg_path"": { ""type"": ""string"" },
+    ""save"": { ""type"": ""boolean"", ""default"": false },
+    ""session_pid"": { ""type"": ""integer"" },
+    ""session_host"": { ""type"": ""string"", ""enum"": [""autocad"", ""civil3d""] }
   },
   ""additionalProperties"": false
 }")
@@ -100,11 +191,14 @@ namespace Scio.Server
     ""include_attributes"": { ""type"": ""boolean"", ""default"": true },
     ""include_hatch_boundary"": { ""type"": ""boolean"", ""default"": true },
     ""include_extents"": { ""type"": ""boolean"", ""default"": false },
+    ""include_handles"": { ""type"": ""boolean"", ""default"": false },
     ""text_contains"": { ""type"": [""string"", ""null""] },
     ""min_length_mm"": { ""type"": ""number"", ""minimum"": 0, ""default"": 0 },
     ""dedupe_tolerance_mm"": { ""type"": ""number"", ""minimum"": 0, ""default"": 5 },
     ""max_items"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 5000, ""default"": 2000 },
-    ""offset"": { ""type"": ""integer"", ""minimum"": 0, ""default"": 0 }
+    ""offset"": { ""type"": ""integer"", ""minimum"": 0, ""default"": 0 },
+    ""document"": { ""type"": ""string"" },
+    ""path"": { ""type"": ""string"" }
   },
   ""additionalProperties"": false
 }")
@@ -137,14 +231,18 @@ namespace Scio.Server
                 Pack = "cad",
                 ReadOnly = false,
                 Destructive = true,
-                Description = "Transactional AutoCAD/Civil 3D write (ensure_layers, create_entities, or delete_entities) with dry_run=true default, confirmation_token, Transaction commit, and post-commit Handle re-read.",
+                Description = "Transactional AutoCAD/Civil 3D write (ensure_layers, create_entities, or delete_entities by handles and/or filter_layers/types/bbox) with dry_run=true default, confirmation_token, Transaction commit, and post-commit Handle re-read.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""required"": [""operation""],
   ""properties"": {
     ""target_document"": { ""type"": ""string"" },
     ""operation"": { ""type"": ""string"", ""enum"": [""ensure_layers"", ""create_entities"", ""delete_entities""] },
-    ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""object"", ""required"": [""name""], ""properties"": { ""name"": { ""type"": ""string"" }, ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 }, ""is_off"": { ""type"": ""boolean"" }, ""is_frozen"": { ""type"": ""boolean"" }, ""is_locked"": { ""type"": ""boolean"" } }, ""additionalProperties"": false } },
+    ""layers"": { ""type"": ""array"", ""items"": {} },
+    ""filter_layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""types"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""bbox"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },
+    ""bbox_mm"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 },
     ""entities"": { ""type"": ""array"", ""items"": { ""type"": ""object"", ""required"": [""kind""], ""properties"": { ""kind"": { ""type"": ""string"", ""enum"": [""line"", ""polyline"", ""circle"", ""text"", ""point""] }, ""layer"": { ""type"": ""string"" }, ""start"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 }, ""end"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 }, ""points"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 } }, ""closed"": { ""type"": ""boolean"", ""default"": false }, ""center"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 }, ""radius"": { ""type"": ""number"" }, ""position"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 }, ""text"": { ""type"": ""string"" }, ""height"": { ""type"": ""number"" } }, ""additionalProperties"": false } },
     ""handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
     ""dry_run"": { ""type"": ""boolean"", ""default"": true },
@@ -284,17 +382,20 @@ namespace Scio.Server
                 TargetHost = "cad",
                 Pack = "cad",
                 ReadOnly = false,
-                Description = "Atomic AutoCAD / Civil 3D automatic drafting engine: setup_styles (layers, linetypes, lineweights, TextStyle, DimStyle), draw_batch (line, rectangle, polyline with bulge/width, circle, arc, hatch, mtext, callout, dim_linear, dim_aligned, dim_radial, insert_block with attributes, native table), or list_blocks. Mutations default to dry_run=true with confirmation_token and post-commit Handle re-read.",
+                Description = "Atomic AutoCAD / Civil 3D automatic drafting engine: setup_styles (layers, linetypes, lineweights, TextStyle, DimStyle), draw_layered (ultra-compact token-saving drafting grouped by layer with inline layer styles and tuple primitives L/R/P/C/A/H/T/DC/DA/B in 1 transaction), draw_batch (line, rectangle, polyline with bulge/width, circle, arc, hatch, mtext, callout, dim_linear, dim_aligned, dim_radial, dim_chain, insert_block with attributes, native table; supports default_layer, layer_by_kind, inline setup_layers, and compact return_handles), or list_blocks. Mutations default to dry_run=true with confirmation_token and post-commit Handle re-read.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""required"": [""operation""],
   ""properties"": {
     ""target_document"": { ""type"": ""string"" },
-    ""operation"": { ""type"": ""string"", ""enum"": [""setup_styles"", ""draw_batch"", ""list_blocks""] },
+    ""operation"": { ""type"": ""string"", ""enum"": [""setup_styles"", ""draw_batch"", ""draw_layered"", ""list_blocks""] },
     ""name_filter"": { ""type"": ""string"" },
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 100 },
     ""dim_style"": { ""type"": ""string"" },
-    ""layers"": {
+    ""default_layer"": { ""type"": ""string"" },
+    ""layer_by_kind"": { ""type"": ""object"", ""additionalProperties"": { ""type"": ""string"" } },
+    ""return_handles"": { ""type"": ""boolean"" },
+    ""setup_layers"": {
       ""type"": ""array"",
       ""items"": {
         ""type"": ""object"",
@@ -302,13 +403,68 @@ namespace Scio.Server
         ""properties"": {
           ""name"": { ""type"": ""string"" },
           ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+          ""color"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
           ""linetype"": { ""type"": ""string"" },
+          ""lt"": { ""type"": ""string"" },
           ""lineweight_mm"": { ""type"": ""number"" },
+          ""lw"": { ""type"": ""number"" },
           ""description"": { ""type"": ""string"" },
-          ""is_plottable"": { ""type"": ""boolean"" }
+          ""desc"": { ""type"": ""string"" },
+          ""is_plottable"": { ""type"": ""boolean"" },
+          ""plot"": { ""type"": ""boolean"" }
         },
         ""additionalProperties"": false
       }
+    },
+    ""layers"": {
+      ""description"": ""For setup_styles: array of layer objects. For draw_layered: object keyed by layer name with optional style (color/linetype/lw/desc/plot) and compact primitive arrays (L, R, P, C, A, H, T, DC, DA, B)."",
+      ""oneOf"": [
+        {
+          ""type"": ""array"",
+          ""items"": {
+            ""type"": ""object"",
+            ""required"": [""name""],
+            ""properties"": {
+              ""name"": { ""type"": ""string"" },
+              ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+              ""linetype"": { ""type"": ""string"" },
+              ""lineweight_mm"": { ""type"": ""number"" },
+              ""description"": { ""type"": ""string"" },
+              ""is_plottable"": { ""type"": ""boolean"" }
+            },
+            ""additionalProperties"": false
+          }
+        },
+        {
+          ""type"": ""object"",
+          ""additionalProperties"": {
+            ""type"": ""object"",
+            ""properties"": {
+              ""color"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+              ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+              ""linetype"": { ""type"": ""string"" },
+              ""lt"": { ""type"": ""string"" },
+              ""lw"": { ""type"": ""number"" },
+              ""lineweight_mm"": { ""type"": ""number"" },
+              ""desc"": { ""type"": ""string"" },
+              ""description"": { ""type"": ""string"" },
+              ""plot"": { ""type"": ""boolean"" },
+              ""is_plottable"": { ""type"": ""boolean"" },
+              ""L"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 } },
+              ""R"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 5 } },
+              ""P"": { ""type"": ""array"", ""items"": {} },
+              ""C"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 3, ""maxItems"": 3 } },
+              ""A"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 5, ""maxItems"": 5 } },
+              ""H"": { ""type"": ""array"", ""items"": {} },
+              ""T"": { ""type"": ""array"", ""description"": ""Compact mtext tuples: [x, y, text_string, height?, align?, rot_deg?, width?]."", ""items"": { ""type"": ""array"", ""minItems"": 3 } },
+              ""DC"": { ""type"": ""array"", ""items"": {} },
+              ""DA"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""minItems"": 6 } },
+              ""B"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""minItems"": 3 } }
+            },
+            ""additionalProperties"": false
+          }
+        }
+      ]
     },
     ""text_styles"": {
       ""type"": ""array"",
@@ -344,9 +500,11 @@ namespace Scio.Server
         ""type"": ""object"",
         ""required"": [""kind""],
         ""properties"": {
-          ""kind"": { ""type"": ""string"", ""enum"": [""line"", ""rectangle"", ""polyline"", ""circle"", ""arc"", ""hatch"", ""mtext"", ""callout"", ""dim_linear"", ""dim_aligned"", ""dim_radial"", ""insert_block"", ""table""] },
+          ""kind"": { ""type"": ""string"", ""enum"": [""line"", ""rectangle"", ""polyline"", ""circle"", ""arc"", ""hatch"", ""mtext"", ""callout"", ""dim_linear"", ""dim_aligned"", ""dim_radial"", ""dim_chain"", ""insert_block"", ""table""] },
           ""layer"": { ""type"": ""string"" },
           ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+          ""offset"": { ""type"": ""number"" },
+          ""include_total"": { ""type"": ""boolean"" },
           ""start"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
           ""end"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
           ""origin"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
@@ -924,6 +1082,369 @@ namespace Scio.Server
     ""centerline_tolerance"": { ""type"": ""number"", ""minimum"": 0, ""default"": 0.005 },
     ""tolerance"": { ""type"": ""number"", ""minimum"": 0, ""default"": 0.001 },
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 2000, ""default"": 500 }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_organize_layers",
+                RemoteCommand = "cad_organize_layers",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Destructive = true,
+                Description = "Organize and standardize AutoCAD/Civil 3D elements into layers BOTH outside blocks (ModelSpace/PaperSpace) AND inside BlockTableRecord definitions: audit (read-only layer & block diagnostic), organize (wildcard layer_map, entity/text/block rules, block_inner_mode by_layer_0 or by_rules, ByLayer/ByBlock normalization, attribute sync, optional purge_empty_layers), and merge_layers. Mutations default to dry_run=true with confirmation_token and post-commit re-read.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""target_document"": { ""type"": ""string"" },
+    ""operation"": { ""type"": ""string"", ""enum"": [""audit"", ""organize"", ""merge_layers""], ""default"": ""audit"" },
+    ""scope"": { ""type"": ""string"", ""enum"": [""all"", ""model"", ""paper"", ""blocks""], ""default"": ""all"" },
+    ""block_inner_mode"": { ""type"": ""string"", ""enum"": [""by_layer_0"", ""by_rules"", ""keep""], ""default"": ""by_layer_0"" },
+    ""block_inner_props"": { ""type"": ""string"", ""enum"": [""byblock"", ""bylayer"", ""keep""] },
+    ""block_filter"": { ""type"": ""string"" },
+    ""exclude_blocks"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""include_anonymous"": { ""type"": ""boolean"", ""default"": false },
+    ""normalize_bylayer"": { ""type"": ""boolean"", ""default"": true },
+    ""sync_attributes"": { ""type"": ""boolean"", ""default"": true },
+    ""unlock_layers"": { ""type"": ""boolean"", ""default"": false },
+    ""purge_empty_layers"": { ""type"": ""boolean"", ""default"": false },
+    ""layer_definitions"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""name""],
+        ""properties"": {
+          ""name"": { ""type"": ""string"" },
+          ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+          ""color"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+          ""linetype"": { ""type"": ""string"" },
+          ""lt"": { ""type"": ""string"" },
+          ""lineweight_mm"": { ""type"": ""number"" },
+          ""lw"": { ""type"": ""number"" },
+          ""description"": { ""type"": ""string"" },
+          ""desc"": { ""type"": ""string"" },
+          ""is_plottable"": { ""type"": ""boolean"" },
+          ""plot"": { ""type"": ""boolean"" }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""layer_map"": { ""type"": ""object"", ""additionalProperties"": { ""type"": ""string"" } },
+    ""rules"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""target_layer""],
+        ""properties"": {
+          ""entity_types"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+          ""source_layer_pattern"": { ""type"": ""string"" },
+          ""block_name_pattern"": { ""type"": ""string"" },
+          ""text_pattern"": { ""type"": ""string"" },
+          ""target_layer"": { ""type"": ""string"" },
+          ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+          ""linetype"": { ""type"": ""string"" },
+          ""lineweight_mm"": { ""type"": ""number"" }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""source_layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""target_layer"": { ""type"": ""string"" },
+    ""target_layer_def"": {
+      ""type"": ""object"",
+      ""properties"": {
+        ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+        ""linetype"": { ""type"": ""string"" },
+        ""lineweight_mm"": { ""type"": ""number"" },
+        ""description"": { ""type"": ""string"" },
+        ""is_plottable"": { ""type"": ""boolean"" }
+      },
+      ""additionalProperties"": false
+    },
+    ""include_blocks"": { ""type"": ""boolean"", ""default"": true },
+    ""delete_source_layers"": { ""type"": ""boolean"", ""default"": true },
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 100 },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true },
+    ""confirmation_token"": { ""type"": ""string"" }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_blocks",
+                RemoteCommand = "cad_blocks",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Description = "AutoCAD/Civil 3D block library manager, procedural generator, DWG importer, and compact batch inserter: list_library (search active DWG + %USERPROFILE%\\.scio\\block_library\\ and extra library_paths for .dwg and .block.json recipes), define_block (create BlockTableRecord from compact primitives L/R/P/C/A/H/T + attributes and optionally save_to_library), import_from_dwg (single DWG or multi-block catalog via WblockCloneObjects), insert_batch (auto_import from library + compact placements), replace_block (swap block preserving attributes), and schedule (count + optional native Table). Mutations default to dry_run=true with confirmation_token and post-commit re-read.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""target_document"": { ""type"": ""string"" },
+    ""operation"": { ""type"": ""string"", ""enum"": [""list_library"", ""define_block"", ""import_from_dwg"", ""insert_batch"", ""replace_block"", ""schedule""], ""default"": ""list_library"" },
+    ""source"": { ""type"": ""string"", ""enum"": [""all"", ""drawing"", ""library""], ""default"": ""all"" },
+    ""query"": { ""type"": ""string"" },
+    ""name_filter"": { ""type"": ""string"" },
+    ""layer_filter"": { ""type"": ""string"" },
+    ""category"": { ""type"": ""string"" },
+    ""description"": { ""type"": ""string"" },
+    ""tags"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""library_paths"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""block_name"": { ""type"": ""string"" },
+    ""source_block_name"": { ""type"": ""string"" },
+    ""dwg_path"": { ""type"": ""string"" },
+    ""base_point"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+    ""layer"": { ""type"": ""string"" },
+    ""default_layer"": { ""type"": ""string"" },
+    ""layer_def"": {
+      ""type"": ""object"",
+      ""properties"": {
+        ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+        ""color"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+        ""linetype"": { ""type"": ""string"" },
+        ""lt"": { ""type"": ""string"" },
+        ""lineweight_mm"": { ""type"": ""number"" },
+        ""lw"": { ""type"": ""number"" },
+        ""description"": { ""type"": ""string"" },
+        ""desc"": { ""type"": ""string"" },
+        ""is_plottable"": { ""type"": ""boolean"" },
+        ""plot"": { ""type"": ""boolean"" }
+      },
+      ""additionalProperties"": false
+    },
+    ""L"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 4 } },
+    ""R"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 4, ""maxItems"": 5 } },
+    ""P"": { ""type"": ""array"", ""items"": {} },
+    ""C"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 3, ""maxItems"": 3 } },
+    ""A"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 5, ""maxItems"": 5 } },
+    ""H"": { ""type"": ""array"", ""items"": {} },
+    ""T"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""minItems"": 3 } },
+    ""attributes"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""tag""],
+        ""properties"": {
+          ""tag"": { ""type"": ""string"" },
+          ""prompt"": { ""type"": ""string"" },
+          ""default"": { ""type"": ""string"" },
+          ""pos"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+          ""position"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+          ""height"": { ""type"": ""number"" },
+          ""rot_deg"": { ""type"": ""number"" },
+          ""rotation_deg"": { ""type"": ""number"" },
+          ""layer"": { ""type"": ""string"" }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""placements"": { ""type"": ""array"", ""items"": {} },
+    ""source_block"": { ""type"": ""string"" },
+    ""target_block"": { ""type"": ""string"" },
+    ""handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""overwrite"": { ""type"": ""boolean"", ""default"": false },
+    ""normalize_layer_0"": { ""type"": ""boolean"", ""default"": true },
+    ""save_to_library"": { ""type"": ""boolean"", ""default"": false },
+    ""auto_import"": { ""type"": ""boolean"", ""default"": true },
+    ""preserve_attributes"": { ""type"": ""boolean"", ""default"": true },
+    ""return_handles"": { ""type"": ""boolean"" },
+    ""space"": { ""type"": ""string"", ""enum"": [""model"", ""paper"", ""all""], ""default"": ""model"" },
+    ""attribute_tags"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""insert_table"": { ""type"": ""boolean"", ""default"": false },
+    ""table_position"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+    ""table_title"": { ""type"": ""string"" },
+    ""table_layer"": { ""type"": ""string"" },
+    ""text_height"": { ""type"": ""number"" },
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 100 },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true },
+    ""confirmation_token"": { ""type"": ""string"" }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_solid3d",
+                RemoteCommand = "cad_solid3d",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Description = "Native AutoCAD / Civil 3D 3D solid modeling: inspect_solids (read-only volume, centroid, 3D bbox), create_primitives (batch box, cylinder, cone, sphere, wedge, torus, pyramid; note pyramid rotation_deg=0 aligns flat face normal to +X), extrude (existing closed curve handles or inline 2D polygon/polygons with height, base_z, taper_angle_deg), revolve (closed profile around 3D axis), boolean (single or batch booleans[] union/subtract/intersect with non-intersection guard), and section (native Solid3d.GetSection cutting plane with optional 2D projection to XY at target_origin). Mutations default to dry_run=true with confirmation_token and post-commit Handle re-read.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""target_document"": { ""type"": ""string"" },
+    ""operation"": { ""type"": ""string"", ""enum"": [""inspect_solids"", ""create_primitives"", ""extrude"", ""revolve"", ""boolean"", ""section""], ""default"": ""inspect_solids"" },
+    ""layer"": { ""type"": ""string"" },
+    ""default_layer"": { ""type"": ""string"" },
+    ""output_layer"": { ""type"": ""string"" },
+    ""layer_filter"": { ""type"": ""string"" },
+    ""layer_def"": {
+      ""type"": ""object"",
+      ""properties"": {
+        ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+        ""color"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 },
+        ""linetype"": { ""type"": ""string"" },
+        ""lt"": { ""type"": ""string"" },
+        ""lineweight_mm"": { ""type"": ""number"" },
+        ""lw"": { ""type"": ""number"" },
+        ""description"": { ""type"": ""string"" },
+        ""desc"": { ""type"": ""string"" },
+        ""is_plottable"": { ""type"": ""boolean"" },
+        ""plot"": { ""type"": ""boolean"" }
+      },
+      ""additionalProperties"": false
+    },
+    ""items"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""kind""],
+        ""properties"": {
+          ""kind"": { ""type"": ""string"", ""enum"": [""box"", ""cylinder"", ""cone"", ""sphere"", ""wedge"", ""torus"", ""pyramid""] },
+          ""origin"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+          ""center"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+          ""base_center"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+          ""length_x"": { ""type"": ""number"" },
+          ""dx"": { ""type"": ""number"" },
+          ""width"": { ""type"": ""number"" },
+          ""width_y"": { ""type"": ""number"" },
+          ""dy"": { ""type"": ""number"" },
+          ""depth"": { ""type"": ""number"" },
+          ""height_z"": { ""type"": ""number"" },
+          ""dz"": { ""type"": ""number"" },
+          ""height"": { ""type"": ""number"" },
+          ""radius"": { ""type"": ""number"" },
+          ""base_radius"": { ""type"": ""number"" },
+          ""top_radius"": { ""type"": ""number"" },
+          ""major_radius"": { ""type"": ""number"" },
+          ""tube_radius"": { ""type"": ""number"" },
+          ""sides"": { ""type"": ""integer"", ""minimum"": 3, ""maximum"": 32 },
+          ""rotation_deg"": { ""type"": ""number"", ""description"": ""Rotation around Z in degrees. For pyramid, 0 deg aligns flat face normal to +X."" },
+          ""layer"": { ""type"": ""string"" },
+          ""color_aci"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 255 }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""handle"": { ""type"": ""string"" },
+    ""polygons"": { ""type"": ""array"", ""items"": {} },
+    ""polygon"": { ""type"": ""array"", ""items"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 } },
+    ""height"": { ""type"": ""number"" },
+    ""base_z"": { ""type"": ""number"" },
+    ""taper_angle_deg"": { ""type"": ""number"" },
+    ""delete_source"": { ""type"": ""boolean"", ""default"": false },
+    ""axis_point"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+    ""axis_dir"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+    ""angle_deg"": { ""type"": ""number"", ""default"": 360 },
+    ""boolean_op"": { ""type"": ""string"", ""enum"": [""union"", ""subtract"", ""intersect""] },
+    ""target_handle"": { ""type"": ""string"" },
+    ""tool_handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""booleans"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""boolean_op"", ""target_handle"", ""tool_handles""],
+        ""properties"": {
+          ""boolean_op"": { ""type"": ""string"", ""enum"": [""union"", ""subtract"", ""intersect""] },
+          ""target_handle"": { ""type"": ""string"" },
+          ""tool_handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""keep_non_intersecting"": { ""type"": ""boolean"", ""default"": true },
+    ""plane_point"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+    ""plane_normal"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+    ""axis"": { ""type"": ""string"", ""enum"": [""xy"", ""xz"", ""yz""] },
+    ""offset"": { ""type"": ""number"" },
+    ""project_to_2d"": { ""type"": ""boolean"" },
+    ""center_at_target"": { ""type"": ""boolean"", ""default"": true },
+    ""target_origin"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 2, ""maxItems"": 3 },
+    ""explode_to_curves"": { ""type"": ""boolean"", ""default"": true },
+    ""return_handles"": { ""type"": ""boolean"" },
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 100 },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true },
+    ""confirmation_token"": { ""type"": ""string"" }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_cad_materials",
+                RemoteCommand = "cad_materials",
+                TargetHost = "cad",
+                Pack = "cad",
+                ReadOnly = false,
+                Description = "Native AutoCAD / Civil 3D material library and assignment tool: list (read-only ACAD_MATERIAL catalog), create (create/update materials with diffuse_rgb, optional image texture_path, scale_u/scale_v, opacity, reflectivity, shininess), assign (assign material to entity handles and/or layers via LayerTableRecord.MaterialId, with optional inline material_def and reset_entities_to_bylayer), and remove (reset handles to ByLayer / layers to Global). Mutations default to dry_run=true with confirmation_token and post-commit re-read.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""target_document"": { ""type"": ""string"" },
+    ""operation"": { ""type"": ""string"", ""enum"": [""list"", ""create"", ""assign"", ""remove""], ""default"": ""list"" },
+    ""name_filter"": { ""type"": ""string"" },
+    ""name"": { ""type"": ""string"" },
+    ""material_name"": { ""type"": ""string"" },
+    ""description"": { ""type"": ""string"" },
+    ""diffuse_rgb"": { ""type"": ""array"", ""items"": { ""type"": ""integer"", ""minimum"": 0, ""maximum"": 255 }, ""minItems"": 3, ""maxItems"": 3 },
+    ""texture_path"": { ""type"": ""string"" },
+    ""texture_scale"": { ""type"": ""number"" },
+    ""scale_u"": { ""type"": ""number"" },
+    ""scale_v"": { ""type"": ""number"" },
+    ""opacity"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 },
+    ""reflectivity"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 },
+    ""shininess"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 },
+    ""materials"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""name""],
+        ""properties"": {
+          ""name"": { ""type"": ""string"" },
+          ""description"": { ""type"": ""string"" },
+          ""diffuse_rgb"": { ""type"": ""array"", ""items"": { ""type"": ""integer"", ""minimum"": 0, ""maximum"": 255 }, ""minItems"": 3, ""maxItems"": 3 },
+          ""texture_path"": { ""type"": ""string"" },
+          ""texture_scale"": { ""type"": ""number"" },
+          ""scale_u"": { ""type"": ""number"" },
+          ""scale_v"": { ""type"": ""number"" },
+          ""opacity"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 },
+          ""reflectivity"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 },
+          ""shininess"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 }
+        },
+        ""additionalProperties"": false
+      }
+    },
+    ""material_def"": {
+      ""type"": ""object"",
+      ""properties"": {
+        ""name"": { ""type"": ""string"" },
+        ""description"": { ""type"": ""string"" },
+        ""diffuse_rgb"": { ""type"": ""array"", ""items"": { ""type"": ""integer"", ""minimum"": 0, ""maximum"": 255 }, ""minItems"": 3, ""maxItems"": 3 },
+        ""texture_path"": { ""type"": ""string"" },
+        ""texture_scale"": { ""type"": ""number"" },
+        ""scale_u"": { ""type"": ""number"" },
+        ""scale_v"": { ""type"": ""number"" },
+        ""opacity"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 },
+        ""reflectivity"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 },
+        ""shininess"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1 }
+      },
+      ""additionalProperties"": false
+    },
+    ""handles"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""reset_entities_to_bylayer"": { ""type"": ""boolean"", ""default"": false },
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 100 },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true },
+    ""confirmation_token"": { ""type"": ""string"" }
   },
   ""additionalProperties"": false
 }")

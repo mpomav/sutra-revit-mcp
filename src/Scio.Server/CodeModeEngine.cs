@@ -283,17 +283,45 @@ namespace Scio.Server
             {
                 ["PI"] = Math.PI,
                 ["E"] = Math.E,
+                ["DEG2RAD"] = Math.PI / 180.0,
+                ["RAD2DEG"] = 180.0 / Math.PI,
                 ["round"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Round(ToNumber(args[0]), MidpointRounding.AwayFromZero)),
                 ["floor"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Floor(ToNumber(args[0]))),
                 ["ceil"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Ceiling(ToNumber(args[0]))),
                 ["trunc"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Truncate(ToNumber(args[0]))),
                 ["abs"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Abs(ToNumber(args[0]))),
+                ["sign"] = (HostCallable)(args => args.Count == 0 ? double.NaN : (double)Math.Sign(ToNumber(args[0]))),
                 ["sqrt"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Sqrt(ToNumber(args[0]))),
                 ["pow"] = (HostCallable)(args => args.Count < 2 ? double.NaN : Math.Pow(ToNumber(args[0]), ToNumber(args[1]))),
+                ["sin"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Sin(ToNumber(args[0]))),
+                ["cos"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Cos(ToNumber(args[0]))),
+                ["tan"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Tan(ToNumber(args[0]))),
+                ["asin"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Asin(ToNumber(args[0]))),
+                ["acos"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Acos(ToNumber(args[0]))),
+                ["atan"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Atan(ToNumber(args[0]))),
+                ["atan2"] = (HostCallable)(args => args.Count < 2 ? double.NaN : Math.Atan2(ToNumber(args[0]), ToNumber(args[1]))),
+                ["hypot"] = (HostCallable)(args =>
+                {
+                    if (args.Count == 0) return 0.0;
+                    double sum = 0.0;
+                    foreach (object a in args) { double v = ToNumber(a); sum += v * v; }
+                    return Math.Sqrt(sum);
+                }),
+                ["log"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Log(ToNumber(args[0]))),
+                ["log10"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Log10(ToNumber(args[0]))),
+                ["exp"] = (HostCallable)(args => args.Count == 0 ? double.NaN : Math.Exp(ToNumber(args[0]))),
                 ["min"] = (HostCallable)(args => args.Count == 0 ? double.PositiveInfinity : args.Select(ToNumber).Min()),
                 ["max"] = (HostCallable)(args => args.Count == 0 ? double.NegativeInfinity : args.Select(ToNumber).Max())
             };
             env.Define("Math", mathObj);
+
+            // Date (read-only UTC timestamps for script timing)
+            var dateObj = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["now"] = (HostCallable)(_ => (double)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
+                ["iso"] = (HostCallable)(_ => DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture))
+            };
+            env.Define("Date", dateObj);
 
             // Object
             var objectStatic = new Dictionary<string, object>(StringComparer.Ordinal)
@@ -1436,7 +1464,7 @@ namespace Scio.Server
                                 if (r.Kind != FlowKind.Normal) return r;
                             }
                         }
-                        catch (CodeModeException cme) when (cme.Code == "tool_error")
+                        catch (CodeModeException cme) when (cme.Code != "timeout" && cme.Code != "step_limit" && cme.Code != "tool_call_limit")
                         {
                             var cEnv = new Env(env);
                             if (tc.CatchVar != null)
@@ -1755,6 +1783,22 @@ namespace Scio.Server
                         });
                     case "includes": return (HostCallable)(args => args.Count > 0 && list.Any(x => LooseEquals(x, args[0])));
                     case "indexOf": return (HostCallable)(args => args.Count == 0 ? -1.0 : (double)list.FindIndex(x => StrictEquals(x, args[0])));
+                    case "lastIndexOf":
+                        return (HostCallable)(args =>
+                        {
+                            if (args.Count == 0 || list.Count == 0) return -1.0;
+                            int from = list.Count - 1;
+                            if (args.Count >= 2 && args[1] != null && !(args[1] is UndefinedValue))
+                            {
+                                from = (int)ToNumber(args[1]);
+                                if (from < 0) from = list.Count + from;
+                                if (from < 0) return -1.0;
+                                if (from >= list.Count) from = list.Count - 1;
+                            }
+                            for (int idx = from; idx >= 0; idx--)
+                                if (StrictEquals(list[idx], args[0])) return (double)idx;
+                            return -1.0;
+                        });
                     case "slice":
                         return (HostCallable)(args =>
                         {
@@ -1868,7 +1912,34 @@ namespace Scio.Server
                     case "includes": return (HostCallable)(args => args.Count > 0 && s.Contains(FormatValue(args[0])));
                     case "startsWith": return (HostCallable)(args => args.Count > 0 && s.StartsWith(FormatValue(args[0]), StringComparison.Ordinal));
                     case "endsWith": return (HostCallable)(args => args.Count > 0 && s.EndsWith(FormatValue(args[0]), StringComparison.Ordinal));
-                    case "indexOf": return (HostCallable)(args => args.Count == 0 ? -1.0 : (double)s.IndexOf(FormatValue(args[0]), StringComparison.Ordinal));
+                    case "indexOf":
+                        return (HostCallable)(args =>
+                        {
+                            if (args.Count == 0) return -1.0;
+                            string needle = FormatValue(args[0]);
+                            if (args.Count >= 2 && args[1] != null && !(args[1] is UndefinedValue))
+                            {
+                                int from = Math.Max(0, (int)ToNumber(args[1]));
+                                if (from > s.Length) return -1.0;
+                                return (double)s.IndexOf(needle, from, StringComparison.Ordinal);
+                            }
+                            return (double)s.IndexOf(needle, StringComparison.Ordinal);
+                        });
+                    case "lastIndexOf":
+                        return (HostCallable)(args =>
+                        {
+                            if (args.Count == 0) return -1.0;
+                            string needle = FormatValue(args[0]);
+                            if (args.Count >= 2 && args[1] != null && !(args[1] is UndefinedValue))
+                            {
+                                int from = (int)ToNumber(args[1]);
+                                if (from < 0) return needle.Length == 0 ? 0.0 : -1.0;
+                                if (s.Length == 0) return needle.Length == 0 ? 0.0 : -1.0;
+                                if (from >= s.Length) from = s.Length - 1;
+                                return (double)s.LastIndexOf(needle, from, StringComparison.Ordinal);
+                            }
+                            return (double)s.LastIndexOf(needle, StringComparison.Ordinal);
+                        });
                     case "split":
                         return (HostCallable)(args =>
                         {

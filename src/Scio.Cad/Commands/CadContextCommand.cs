@@ -5,6 +5,7 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Newtonsoft.Json.Linq;
+using Scio.Cad.Core;
 
 namespace Scio.Cad.Commands
 {
@@ -12,16 +13,9 @@ namespace Scio.Cad.Commands
     {
         public static JObject Execute(JObject args)
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null)
-                throw new InvalidOperationException("No active AutoCAD / Civil 3D drawing is open.");
-
             bool includeLayers = (bool?)args["include_layers"] ?? false;
             bool includeXrefs = (bool?)args["include_xrefs"] ?? true;
             int maxItems = Math.Max(1, Math.Min(500, (int?)args["max_items"] ?? 50));
-
-            Database db = doc.Database;
-            Editor ed = doc.Editor;
 
             var layersArr = new JArray();
             var xrefsArr = new JArray();
@@ -29,12 +23,31 @@ namespace Scio.Cad.Commands
             int blockCount = 0;
             int xrefCount = 0;
             string currentLayer = "";
-            string activeSpace = db.TileMode ? "Model" : "Paper";
-            string activeLayout = LayoutManager.Current?.CurrentLayout ?? "";
+            string activeSpace = "Model";
+            string activeLayout = "Model";
+            string unitsStr = "";
+            string docTitle = "";
+            string docPath = "";
+            bool isReadOnly = true;
+            bool isSideDb = false;
+            int selectionCount = 0;
+            var selectionTypes = new Dictionary<string, int>(StringComparer.Ordinal);
+            CadCoordKit.ScaleSanity sanity = new CadCoordKit.ScaleSanity();
 
-            using (doc.LockDocument())
-            using (Transaction tr = db.TransactionManager.StartTransaction())
+            using (var scope = CadSideDbScope.Open(args))
             {
+                Database db = scope.Database;
+                Transaction tr = scope.Transaction;
+                isSideDb = scope.IsSideDatabase;
+                docTitle = scope.DrawingName;
+                docPath = scope.DrawingPath;
+                isReadOnly = scope.IsReadOnly;
+                unitsStr = db.Insunits.ToString();
+                activeSpace = db.TileMode ? "Model" : "Paper";
+                if (!isSideDb)
+                    activeLayout = LayoutManager.Current?.CurrentLayout ?? "";
+
+                sanity = CadCoordKit.DetectScaleSanity(tr, db, null);
                 var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
                 foreach (ObjectId lid in lt)
                 {
@@ -76,48 +89,49 @@ namespace Scio.Cad.Commands
                     }
                 }
 
-                tr.Commit();
-            }
-
-            int selectionCount = 0;
-            var selectionTypes = new Dictionary<string, int>(StringComparer.Ordinal);
-            try
-            {
-                PromptSelectionResult sel = ed.SelectImplied();
-                if (sel.Status == PromptStatus.OK && sel.Value != null)
+                if (!isSideDb && scope.ActiveDocument != null)
                 {
-                    selectionCount = sel.Value.Count;
-                    using (doc.LockDocument())
-                    using (Transaction tr = db.TransactionManager.StartTransaction())
+                    try
                     {
-                        int scanned = 0;
-                        foreach (SelectedObject so in sel.Value)
+                        PromptSelectionResult sel = scope.ActiveDocument.Editor.SelectImplied();
+                        if (sel.Status == PromptStatus.OK && sel.Value != null)
                         {
-                            if (so == null || scanned++ >= 200) break;
-                            DBObject obj = tr.GetObject(so.ObjectId, OpenMode.ForRead);
-                            string typeName = obj.GetRXClass().DxfName;
-                            selectionTypes[typeName] = selectionTypes.TryGetValue(typeName, out int c) ? c + 1 : 1;
+                            selectionCount = sel.Value.Count;
+                            int scanned = 0;
+                            foreach (SelectedObject so in sel.Value)
+                            {
+                                if (so == null || scanned++ >= 200) break;
+                                DBObject obj = tr.GetObject(so.ObjectId, OpenMode.ForRead);
+                                string typeName = obj.GetRXClass().DxfName;
+                                selectionTypes[typeName] = selectionTypes.TryGetValue(typeName, out int c) ? c + 1 : 1;
+                            }
                         }
-                        tr.Commit();
                     }
+                    catch { }
                 }
+
+                scope.Complete();
             }
-            catch { }
 
             var selBreakdown = new JObject();
             foreach (var kv in selectionTypes) selBreakdown[kv.Key] = kv.Value;
 
             bool c3dLoaded = Civil3DInspectCommand.IsCivil3DLoaded();
-            string coordSystem = Civil3DInspectCommand.TryReadCoordinateSystem();
+            string coordSystem = isSideDb ? "" : Civil3DInspectCommand.TryReadCoordinateSystem();
 
+            var openDocs = CadDocResolver.ListOpenDocuments();
             var result = new JObject
             {
                 ["host"] = c3dLoaded ? "civil3d" : "autocad",
                 ["civil3d_loaded"] = c3dLoaded,
-                ["document_title"] = Path.GetFileName(doc.Name),
-                ["document_path"] = doc.Name,
-                ["is_read_only"] = doc.IsReadOnly,
-                ["units"] = db.Insunits.ToString(),
+                ["is_side_database"] = isSideDb,
+                ["document_title"] = docTitle,
+                ["document_path"] = docPath,
+                ["is_read_only"] = isReadOnly,
+                ["open_documents_count"] = openDocs.Count,
+                ["open_documents"] = openDocs,
+                ["units"] = unitsStr,
+                ["source_units"] = unitsStr,
                 ["coordinate_system"] = coordSystem,
                 ["active_space"] = activeSpace,
                 ["active_layout"] = activeLayout,
@@ -132,6 +146,11 @@ namespace Scio.Cad.Commands
             if (includeLayers) result["layers"] = layersArr;
             if (includeXrefs) result["xrefs"] = xrefsArr;
             if (c3dLoaded) result["civil3d_summary"] = Civil3DInspectCommand.BuildSummary();
+            if (!string.IsNullOrEmpty(sanity.Warning))
+            {
+                result["units_warning"] = sanity.Warning;
+                result["suspected_units"] = sanity.SuspectedUnits;
+            }
 
             return result;
         }

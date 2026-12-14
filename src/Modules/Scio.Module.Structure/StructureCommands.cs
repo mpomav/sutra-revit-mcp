@@ -96,13 +96,22 @@ namespace Scio.Module.Structure
         }
     }
 
-    [ScioTool("scio_rebar_inspect", "structure", "Inspect Rebar sets in the model or hosted by a specific element (bar type, diameter mm, quantity, total length m, weight kg).", ReadOnly = true)]
+    [ScioTool("scio_rebar_inspect", "structure", "Inspect Rebar sets in the model, for a single host_id, or batched across multiple host_ids in one pass (bar type, diameter mm, quantity, total length m, weight kg, optional per-host rollup).", ReadOnly = true)]
     public sealed class RebarInspectCommand : IRevitCommand
     {
-        [ScioParam("host_id", "Optional host concrete ElementId to filter rebar sets.")]
+        [ScioParam("host_id", "Optional single host concrete ElementId to filter rebar sets.")]
         public long? HostId { get; set; }
 
-        [ScioParam("limit", "Maximum rebar sets to return (default 200).")]
+        [ScioParam("host_ids", "Optional array of host concrete ElementIds to inspect in a single batch pass (avoids N separate calls).")]
+        public List<long>? HostIds { get; set; }
+
+        [ScioParam("group_by_host", "When true (or when host_ids is provided), include a compact per-host summary (sets, total_weight_kg, total_length_m).")]
+        public bool GroupByHost { get; set; } = false;
+
+        [ScioParam("include_items", "Include individual rebar set records in 'rebar' array (default true; set false with group_by_host=true for ultra-compact rollups).")]
+        public bool IncludeItems { get; set; } = true;
+
+        [ScioParam("limit", "Maximum rebar sets to return in 'rebar' array (default 200, max 2000).")]
         public int Limit { get; set; } = 200;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(RebarInspectCommand));
@@ -111,23 +120,58 @@ namespace Scio.Module.Structure
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
             long? hostId = request.Arguments.Value<long?>("host_id");
+            HashSet<long>? hostFilter = null;
+            if (request.Arguments["host_ids"] is JArray hostArr && hostArr.Count > 0)
+            {
+                hostFilter = new HashSet<long>();
+                foreach (var t in hostArr)
+                {
+                    if (t.Type == JTokenType.Integer) hostFilter.Add(t.Value<long>());
+                    else if (long.TryParse(t.ToString(), out long parsed)) hostFilter.Add(parsed);
+                }
+            }
+            if (hostId.HasValue)
+            {
+                hostFilter ??= new HashSet<long>();
+                hostFilter.Add(hostId.Value);
+            }
+
+            bool groupByHost = request.Arguments.Value<bool?>("group_by_host") ?? (hostFilter != null && hostFilter.Count > 1);
+            bool includeItems = request.Arguments.Value<bool?>("include_items") ?? true;
             int limit = Math.Max(1, Math.Min(2000, request.Arguments.Value<int?>("limit") ?? 200));
 
             var items = new JArray();
+            var byHost = groupByHost ? new Dictionary<long, (int Sets, double WeightKg, double LengthM)>() : null;
+            var barTypeCache = new Dictionary<ElementId, RebarBarType?>();
             double totalKg = 0.0;
             int totalSets = 0;
 
             foreach (var r in new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>())
             {
                 long rHost = IdCompat.ToInt64(r.GetHostId());
-                if (hostId.HasValue && rHost != hostId.Value) continue;
+                if (hostFilter != null && !hostFilter.Contains(rHost)) continue;
                 totalSets++;
 
                 double kg = QueryStructureCommand.EstimateRebarKg(doc, r);
+                double lenM = UnitKit.FeetToMm(r.TotalLength) / 1000.0;
                 totalKg += kg;
-                if (items.Count < limit)
+
+                if (byHost != null)
                 {
-                    var bt = doc.GetElement(r.GetTypeId()) as RebarBarType;
+                    if (byHost.TryGetValue(rHost, out var prev))
+                        byHost[rHost] = (prev.Sets + 1, prev.WeightKg + kg, prev.LengthM + lenM);
+                    else
+                        byHost[rHost] = (1, kg, lenM);
+                }
+
+                if (includeItems && items.Count < limit)
+                {
+                    ElementId typeId = r.GetTypeId();
+                    if (!barTypeCache.TryGetValue(typeId, out var bt))
+                    {
+                        bt = doc.GetElement(typeId) as RebarBarType;
+                        barTypeCache[typeId] = bt;
+                    }
                     items.Add(new JObject
                     {
                         ["id"] = IdCompat.ToInt64(r.Id),
@@ -135,18 +179,35 @@ namespace Scio.Module.Structure
                         ["bar_type"] = bt?.Name ?? string.Empty,
                         ["diameter_mm"] = bt == null ? 0 : Math.Round(UnitKit.FeetToMm(bt.BarNominalDiameter), 1),
                         ["quantity"] = r.Quantity,
-                        ["total_length_m"] = Math.Round(UnitKit.FeetToMm(r.TotalLength) / 1000.0, 3),
+                        ["total_length_m"] = Math.Round(lenM, 3),
                         ["weight_kg"] = Math.Round(kg, 2)
                     });
                 }
             }
 
-            return ToolResponse.Success(request.RequestId, new JObject
+            var payload = new JObject
             {
                 ["total_sets"] = totalSets,
                 ["total_weight_kg"] = Math.Round(totalKg, 2),
                 ["rebar"] = items
-            }, $"Inspected {totalSets} rebar set(s), total {Math.Round(totalKg, 1)} kg.");
+            };
+            if (byHost != null)
+            {
+                var hostSummary = new JObject();
+                foreach (var kv in byHost.OrderBy(k => k.Key))
+                {
+                    hostSummary[kv.Key.ToString()] = new JObject
+                    {
+                        ["sets"] = kv.Value.Sets,
+                        ["total_length_m"] = Math.Round(kv.Value.LengthM, 3),
+                        ["total_weight_kg"] = Math.Round(kv.Value.WeightKg, 2)
+                    };
+                }
+                payload["by_host"] = hostSummary;
+                payload["hosts_with_rebar"] = byHost.Count;
+            }
+
+            return ToolResponse.Success(request.RequestId, payload, $"Inspected {totalSets} rebar set(s), total {Math.Round(totalKg, 1)} kg.");
         }
     }
 

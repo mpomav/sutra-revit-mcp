@@ -21,6 +21,7 @@ namespace Scio.Module.CoreRead
 
             // Read, Navigation & Comparison (8)
             yield return new ListElementsCommand();
+            yield return new LinkQueryCommand();
             yield return new QueryModelCommand();
             yield return new ModelScanCommand();
             yield return new ModelDiffCommand();

@@ -42,6 +42,18 @@ namespace Scio.Module.CoreRead
         [ScioParam("include_bbox", "If true, include bounding box in mm.")]
         public bool IncludeBbox { get; set; }
 
+        [ScioParam("include_location", "If true, include LocationCurve (start_mm, end_mm, length_mm, angle_deg) or LocationPoint (point_mm, rotation_deg).")]
+        public bool IncludeLocation { get; set; }
+
+        [ScioParam("fields", "Optional list of fields/parameter names to project (e.g. ['id','family','type','level','Mark','Comments']).")]
+        public List<string>? Fields { get; set; }
+
+        [ScioParam("format", "Output format: 'objects' (default) or 'rows' (compact array-of-arrays with 'columns' header).", EnumValues = new[] { "objects", "rows" })]
+        public string Format { get; set; } = "objects";
+
+        [ScioParam("group_by", "Optional field/parameter name (e.g. 'type', 'level', 'WBS2') to return server-side counts grouped by value instead of streaming individual elements.")]
+        public string GroupBy { get; set; } = string.Empty;
+
         [ScioParam("limit", "Maximum number of elements to return (default 200, max 2000).")]
         public int Limit { get; set; } = 200;
 
@@ -62,6 +74,19 @@ namespace Scio.Module.CoreRead
             bool activeViewOnly = request.Arguments.Value<bool?>("active_view_only") ?? false;
             bool includeParams = request.Arguments.Value<bool?>("include_params") ?? false;
             bool includeBbox = request.Arguments.Value<bool?>("include_bbox") ?? false;
+            bool includeLocation = request.Arguments.Value<bool?>("include_location") ?? false;
+            string format = (request.Arguments.Value<string>("format") ?? "objects").Trim().ToLowerInvariant();
+            string groupBy = (request.Arguments.Value<string>("group_by") ?? string.Empty).Trim();
+            var fields = (request.Arguments["fields"] as JArray)?
+                .Select(t => t?.ToString()?.Trim() ?? string.Empty)
+                .Where(s => !string.IsNullOrEmpty(s))
+                .ToList() ?? new List<string>();
+            if (format == "rows" && fields.Count == 0)
+            {
+                fields = new List<string> { "id", "category", "family", "type", "level" };
+                if (includeBbox) fields.Add("bbox_mm");
+                if (includeLocation) fields.Add("location");
+            }
             int limit = Math.Max(1, Math.Min(2000, request.Arguments.Value<int?>("limit") ?? 200));
             int offset = Math.Max(0, request.Arguments.Value<int?>("offset") ?? 0);
 
@@ -93,6 +118,9 @@ namespace Scio.Module.CoreRead
 
             int totalMatched = 0;
             var items = new JArray();
+            var groupCounts = !string.IsNullOrEmpty(groupBy)
+                ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                : null;
 
             foreach (Element el in collector)
             {
@@ -123,10 +151,51 @@ namespace Scio.Module.CoreRead
                 }
 
                 totalMatched++;
+                if (groupCounts != null)
+                {
+                    string gKey = ReadProjectedField(doc, el, groupBy)?.ToString() ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(gKey)) gKey = "(empty)";
+                    groupCounts[gKey] = groupCounts.TryGetValue(gKey, out int gc) ? gc + 1 : 1;
+                    continue;
+                }
                 if (totalMatched <= offset) continue;
                 if (items.Count >= limit) continue;
 
-                items.Add(RevitElementKit.SummarizeElement(el, includeParams, includeBbox));
+                if (fields.Count > 0)
+                {
+                    if (format == "rows")
+                    {
+                        var row = new JArray();
+                        foreach (string f in fields)
+                            row.Add(ReadProjectedField(doc, el, f));
+                        items.Add(row);
+                    }
+                    else
+                    {
+                        var obj = new JObject();
+                        foreach (string f in fields)
+                            obj[f] = ReadProjectedField(doc, el, f);
+                        items.Add(obj);
+                    }
+                }
+                else
+                {
+                    items.Add(RevitElementKit.SummarizeElement(el, includeParams, includeBbox, includeLocation));
+                }
+            }
+
+            if (groupCounts != null)
+            {
+                var groupsObj = new JObject();
+                foreach (var kv in groupCounts.OrderByDescending(k => k.Value).ThenBy(k => k.Key))
+                    groupsObj[kv.Key] = kv.Value;
+                return ToolResponse.Success(request.RequestId, new JObject
+                {
+                    ["total_matched"] = totalMatched,
+                    ["group_by"] = groupBy,
+                    ["group_count"] = groupCounts.Count,
+                    ["groups"] = groupsObj
+                }, $"Grouped {totalMatched} element(s) into {groupCounts.Count} '{groupBy}' bucket(s).");
             }
 
             var data = new JObject
@@ -135,9 +204,65 @@ namespace Scio.Module.CoreRead
                 ["returned"] = items.Count,
                 ["offset"] = offset,
                 ["limit"] = limit,
-                ["elements"] = items
+                ["format"] = format
             };
+            if (format == "rows")
+            {
+                data["columns"] = new JArray(fields);
+                data["rows"] = items;
+            }
+            else
+            {
+                data["elements"] = items;
+            }
             return ToolResponse.Success(request.RequestId, data, $"Listed {items.Count} of {totalMatched} matching element(s).");
+        }
+
+        private static JToken ReadProjectedField(Document doc, Element el, string field)
+        {
+            string key = field.Trim().ToLowerInvariant();
+            switch (key)
+            {
+                case "id":
+                case "element_id":
+                    return IdCompat.ToInt64(el.Id);
+                case "unique_id":
+                    return el.UniqueId ?? string.Empty;
+                case "category":
+                    return el.Category?.Name ?? string.Empty;
+                case "family":
+                    return (doc.GetElement(el.GetTypeId()) as ElementType)?.FamilyName ?? string.Empty;
+                case "type":
+                    return (doc.GetElement(el.GetTypeId()) as ElementType)?.Name ?? el.Name ?? string.Empty;
+                case "name":
+                    return el.Name ?? string.Empty;
+                case "level":
+                    return (el.LevelId != null && el.LevelId != ElementId.InvalidElementId)
+                        ? (doc.GetElement(el.LevelId)?.Name ?? string.Empty)
+                        : string.Empty;
+                case "bbox_mm":
+                {
+                    var bb = el.get_BoundingBox(null);
+                    if (bb == null) return JValue.CreateNull();
+                    return new JArray(
+                        Math.Round(UnitKit.FeetToMm(bb.Min.X), 1),
+                        Math.Round(UnitKit.FeetToMm(bb.Min.Y), 1),
+                        Math.Round(UnitKit.FeetToMm(bb.Min.Z), 1),
+                        Math.Round(UnitKit.FeetToMm(bb.Max.X), 1),
+                        Math.Round(UnitKit.FeetToMm(bb.Max.Y), 1),
+                        Math.Round(UnitKit.FeetToMm(bb.Max.Z), 1));
+                }
+                case "location":
+                    return (JToken?)RevitElementKit.SerializeLocationMm(el) ?? JValue.CreateNull();
+                case "start_mm":
+                    return RevitElementKit.SerializeLocationMm(el)?["start_mm"] ?? JValue.CreateNull();
+                case "end_mm":
+                    return RevitElementKit.SerializeLocationMm(el)?["end_mm"] ?? JValue.CreateNull();
+                case "point_mm":
+                    return RevitElementKit.SerializeLocationMm(el)?["point_mm"] ?? JValue.CreateNull();
+                default:
+                    return RevitElementKit.ReadParameterDisplay(RevitElementKit.FindParameter(el, field, includeType: true));
+            }
         }
     }
 

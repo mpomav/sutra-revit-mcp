@@ -19,7 +19,10 @@ namespace Scio.Module.CadIfc
             var opt = new Options { ComputeReferences = false, IncludeNonVisibleObjects = false };
             var geom = cad.get_Geometry(opt);
             if (geom == null) return lines;
-            CollectLines(doc, geom, Transform.Identity, layerName, lines, null);
+            string trimmed = (layerName ?? string.Empty).Trim();
+            CollectLines(doc, geom, Transform.Identity, trimmed, null, lines, null, allowXrefSuffix: false);
+            if (lines.Count == 0 && !string.IsNullOrEmpty(trimmed))
+                CollectLines(doc, geom, Transform.Identity, trimmed, null, lines, null, allowXrefSuffix: true);
             return lines;
         }
 
@@ -29,7 +32,7 @@ namespace Scio.Module.CadIfc
             var opt = new Options { ComputeReferences = false, IncludeNonVisibleObjects = false };
             var geom = cad.get_Geometry(opt);
             if (geom == null) return counts;
-            CollectLines(doc, geom, Transform.Identity, null, null, counts);
+            CollectLines(doc, geom, Transform.Identity, null, null, null, counts, allowXrefSuffix: false);
             return counts;
         }
 
@@ -133,31 +136,56 @@ namespace Scio.Module.CadIfc
             return false;
         }
 
+        private static bool LayerMatches(string? effectiveLayer, string filter, bool allowXrefSuffix)
+        {
+            if (string.IsNullOrWhiteSpace(effectiveLayer)) return false;
+            string layer = effectiveLayer!.Trim();
+            if (string.Equals(layer, filter, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (allowXrefSuffix)
+            {
+                int sep = layer.LastIndexOf('$');
+                if (sep >= 0 && sep + 1 < layer.Length &&
+                    string.Equals(layer.Substring(sep + 1), filter, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         private static void CollectLines(
             Document doc,
             GeometryElement geom,
             Transform xform,
             string? layerName,
+            string? inheritedLayer,
             List<Line>? acc,
-            Dictionary<string, int>? counts)
+            Dictionary<string, int>? counts,
+            bool allowXrefSuffix)
         {
+            if (geom == null) return;
             foreach (GeometryObject obj in geom)
             {
-                if (obj is GeometryInstance gi)
-                {
-                    CollectLines(doc, gi.GetSymbolGeometry(), xform.Multiply(gi.Transform), layerName, acc, counts);
-                    continue;
-                }
-
                 string? objLayer = null;
                 if (obj.GraphicsStyleId != ElementId.InvalidElementId && doc.GetElement(obj.GraphicsStyleId) is GraphicsStyle gs)
                     objLayer = gs.GraphicsStyleCategory?.Name;
 
-                if (!string.IsNullOrWhiteSpace(layerName) &&
-                    !string.Equals(objLayer, layerName, StringComparison.OrdinalIgnoreCase))
+                // In CAD blocks, inner geometry on layer "0" (or unnamed) inherits the parent insert's layer.
+                string? effectiveLayer = (!string.IsNullOrWhiteSpace(objLayer) && !string.Equals(objLayer, "0", StringComparison.Ordinal))
+                    ? objLayer
+                    : (!string.IsNullOrWhiteSpace(inheritedLayer) ? inheritedLayer : objLayer);
+
+                if (obj is GeometryInstance gi)
+                {
+                    GeometryElement? symGeom = gi.GetSymbolGeometry();
+                    if (symGeom != null)
+                        CollectLines(doc, symGeom, xform.Multiply(gi.Transform), layerName, effectiveLayer, acc, counts, allowXrefSuffix);
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(layerName) && !LayerMatches(effectiveLayer, layerName!, allowXrefSuffix))
                     continue;
 
-                string layerKey = string.IsNullOrWhiteSpace(objLayer) ? "(Unnamed)" : objLayer!;
+                string layerKey = string.IsNullOrWhiteSpace(effectiveLayer) ? "(Unnamed)" : effectiveLayer!;
                 double minCurveFt = Math.Max(1e-3, doc.Application.ShortCurveTolerance * 1.05);
 
                 if (obj is Line ln)
@@ -193,6 +221,35 @@ namespace Scio.Module.CadIfc
                     }
                 }
             }
+        }
+
+        public static JObject BuildAvailableLayersDetails(Document doc, ImportInstance cad, string requestedLayer)
+        {
+            var counts = CountLayerLines(doc, cad);
+            var topLayers = new JArray(
+                counts.OrderByDescending(kv => kv.Value)
+                    .Take(30)
+                    .Select(kv => new JObject { ["name"] = kv.Key, ["lines"] = kv.Value }));
+            return new JObject
+            {
+                ["requested_layer"] = requestedLayer,
+                ["available_layers"] = topLayers,
+                ["total_layers_with_lines"] = counts.Count
+            };
+        }
+
+        public static JObject BuildAvailableImportsDetails(Document doc)
+        {
+            var imports = new FilteredElementCollector(doc)
+                .OfClass(typeof(ImportInstance))
+                .Cast<ImportInstance>()
+                .Take(20)
+                .Select(i => new JObject
+                {
+                    ["import_id"] = IdCompat.ToInt64(i.Id),
+                    ["name"] = i.Category?.Name ?? i.Name ?? "(CAD Import)"
+                });
+            return new JObject { ["available_imports"] = new JArray(imports) };
         }
 
         public readonly struct PairedWallSegment
@@ -430,7 +487,7 @@ namespace Scio.Module.CadIfc
         }
     }
 
-    [ScioTool("scio_cad_link", "cad_ifc", "Link a DWG/DXF file into the active Revit view with specified import unit.", ReadOnly = false)]
+    [ScioTool("scio_cad_link", "cad_ifc", "Link a DWG/DXF file into a Revit view (active view or specified view_id/view_name for background documents) with specified import unit.", ReadOnly = false)]
     public sealed class CadLinkCommand : IRevitCommand
     {
         [ScioParam("dwg_path", "Absolute path to the .dwg/.dxf file.", Required = true)]
@@ -439,8 +496,14 @@ namespace Scio.Module.CadIfc
         [ScioParam("unit", "CAD file unit: mm, cm, m (default), or default.", EnumValues = new[] { "mm", "cm", "m", "default" })]
         public string Unit { get; set; } = "m";
 
-        [ScioParam("this_view_only", "Link only in active view (default true).")]
+        [ScioParam("this_view_only", "Link only in target view (default true).")]
         public bool ThisViewOnly { get; set; } = true;
+
+        [ScioParam("view_id", "Optional target View ElementId (required when linking in a background document without an active view).")]
+        public long? ViewId { get; set; }
+
+        [ScioParam("view_name", "Optional target View name (case-insensitive) for background documents.")]
+        public string ViewName { get; set; } = string.Empty;
 
         [ScioParam("dry_run", "Preview without committing (default true).")]
         public bool DryRun { get; set; } = true;
@@ -450,10 +513,10 @@ namespace Scio.Module.CadIfc
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
-            var view = context.ActiveUiDocument?.ActiveView;
+            View? view = ResolveTargetView(doc, context, request.Arguments);
             string path = request.Arguments.Value<string>("dwg_path") ?? string.Empty;
             if (view == null || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-                return ToolResponse.Refusal(request.RequestId, "invalid_request", $"Active view and existing 'dwg_path' required ('{path}').");
+                return ToolResponse.Refusal(request.RequestId, "invalid_request", $"Valid target view (active view, view_id, or view_name) and existing 'dwg_path' required ('{path}').");
 
             string unitStr = (request.Arguments.Value<string>("unit") ?? "m").Trim().ToLowerInvariant();
             bool thisViewOnly = request.Arguments.Value<bool?>("this_view_only") ?? true;
@@ -479,10 +542,45 @@ namespace Scio.Module.CadIfc
                         }
                     };
                     bool ok = d.Link(path, opts, view, out ElementId linkId);
-                    return new JObject { ["linked"] = ok, ["id"] = IdCompat.ToInt64(linkId), ["path"] = path };
+                    return new JObject
+                    {
+                        ["linked"] = ok,
+                        ["id"] = IdCompat.ToInt64(linkId),
+                        ["path"] = path,
+                        ["view_id"] = IdCompat.ToInt64(view.Id),
+                        ["view_name"] = view.Name
+                    };
                 },
                 (d, staged) => staged,
-                $"Linked CAD '{Path.GetFileName(path)}'.");
+                $"Linked CAD '{Path.GetFileName(path)}' in view '{view.Name}'.");
+        }
+
+        internal static View? ResolveTargetView(Document doc, RevitContext context, JObject args)
+        {
+            long? viewIdArg = args.Value<long?>("view_id");
+            if (viewIdArg.HasValue)
+            {
+                return doc.GetElement(IdCompat.FromInt64(viewIdArg.Value)) as View;
+            }
+
+            string? viewName = args.Value<string>("view_name")?.Trim();
+            if (!string.IsNullOrWhiteSpace(viewName))
+            {
+                return new FilteredElementCollector(doc)
+                    .OfClass(typeof(View))
+                    .Cast<View>()
+                    .FirstOrDefault(v => !v.IsTemplate && string.Equals(v.Name, viewName, StringComparison.OrdinalIgnoreCase));
+            }
+
+            // Use ActiveView only when it belongs to the target document
+            if (context.ActiveDocument != null && ReferenceEquals(doc, context.ActiveDocument))
+                return context.ActiveUiDocument?.ActiveView;
+
+            // Fallback for background documents: first non-template FloorPlan
+            return new FilteredElementCollector(doc)
+                .OfClass(typeof(ViewPlan))
+                .Cast<ViewPlan>()
+                .FirstOrDefault(v => !v.IsTemplate && v.ViewType == ViewType.FloorPlan);
         }
     }
 
@@ -540,15 +638,18 @@ namespace Scio.Module.CadIfc
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
             var cad = RevitElementKit.ResolveElement(doc, request.Arguments["import_id"]) as ImportInstance;
-            string layer = request.Arguments.Value<string>("layer_name") ?? string.Empty;
-            if (cad == null || string.IsNullOrWhiteSpace(layer))
-                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'import_id' and 'layer_name' required.");
+            string layer = (request.Arguments.Value<string>("layer_name") ?? string.Empty).Trim();
+            if (cad == null)
+                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'import_id' (ImportInstance ElementId) required.", details: CadGeometryKit.BuildAvailableImportsDetails(doc));
+            if (string.IsNullOrWhiteSpace(layer))
+                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'layer_name' required.", details: CadGeometryKit.BuildAvailableLayersDetails(doc, cad, layer));
 
             string mode = (request.Arguments.Value<string>("mode") ?? "centerline").Trim().ToLowerInvariant();
             string? lvlName = request.Arguments.Value<string>("level");
-            var lvl = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation)
-                .FirstOrDefault(l => string.IsNullOrWhiteSpace(lvlName) || string.Equals(l.Name, lvlName, StringComparison.OrdinalIgnoreCase));
-            if (lvl == null) return ToolResponse.Refusal(request.RequestId, "no_level", "Target level not found.");
+            var allLevels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation).ToList();
+            var lvl = allLevels.FirstOrDefault(l => string.IsNullOrWhiteSpace(lvlName) || string.Equals(l.Name, lvlName.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (lvl == null)
+                return ToolResponse.Refusal(request.RequestId, "no_level", $"Target level '{lvlName}' not found.", details: new JObject { ["available_levels"] = new JArray(allLevels.Select(l => l.Name)) });
 
             var allWallTypes = new FilteredElementCollector(doc).OfClass(typeof(WallType)).Cast<WallType>().ToList();
             WallType? defaultWallType = null;
@@ -566,7 +667,7 @@ namespace Scio.Module.CadIfc
             double heightFt = UnitKit.MmToFeet(request.Arguments.Value<double?>("height_mm") ?? 3000.0);
             var lines = CadGeometryKit.ExtractLayerLines(doc, cad, layer).Where(l => l.Length >= minLenFt).ToList();
             if (lines.Count == 0)
-                return ToolResponse.Refusal(request.RequestId, "no_lines", $"No qualifying lines found on CAD layer '{layer}'.");
+                return ToolResponse.Refusal(request.RequestId, "no_lines", $"No qualifying lines found on CAD layer '{layer}'. Check available_layers in details.", details: CadGeometryKit.BuildAvailableLayersDetails(doc, cad, layer));
 
             // Parse optional thickness_map for double_line mode
             var thicknessRules = new List<(double TargetMm, WallType Type)>();
@@ -718,6 +819,9 @@ namespace Scio.Module.CadIfc
         [ScioParam("layer_name", "CAD layer name containing grid lines.", Required = true)]
         public string LayerName { get; set; } = string.Empty;
 
+        [ScioParam("min_length_mm", "Ignore grid line segments shorter than this mm threshold (default 300).")]
+        public double MinLengthMm { get; set; } = 300;
+
         [ScioParam("max_grids", "Maximum grids to create in one call (default 500, max 2000). Truncation is explicitly reported.")]
         public int MaxGrids { get; set; } = 500;
 
@@ -730,13 +834,16 @@ namespace Scio.Module.CadIfc
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
             var cad = RevitElementKit.ResolveElement(doc, request.Arguments["import_id"]) as ImportInstance;
-            string layer = request.Arguments.Value<string>("layer_name") ?? string.Empty;
-            if (cad == null || string.IsNullOrWhiteSpace(layer))
-                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'import_id' and 'layer_name' required.");
+            string layer = (request.Arguments.Value<string>("layer_name") ?? string.Empty).Trim();
+            if (cad == null)
+                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'import_id' (ImportInstance ElementId) required.", details: CadGeometryKit.BuildAvailableImportsDetails(doc));
+            if (string.IsNullOrWhiteSpace(layer))
+                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'layer_name' required.", details: CadGeometryKit.BuildAvailableLayersDetails(doc, cad, layer));
 
-            var lines = CadGeometryKit.ExtractLayerLines(doc, cad, layer).Where(l => l.Length >= 1.0).ToList();
+            double minLenFt = UnitKit.MmToFeet(Math.Max(10.0, request.Arguments.Value<double?>("min_length_mm") ?? 300.0));
+            var lines = CadGeometryKit.ExtractLayerLines(doc, cad, layer).Where(l => l.Length >= minLenFt).ToList();
             if (lines.Count == 0)
-                return ToolResponse.Refusal(request.RequestId, "no_lines", $"No grid lines found on CAD layer '{layer}'.");
+                return ToolResponse.Refusal(request.RequestId, "no_lines", $"No grid lines found on CAD layer '{layer}'. Check available_layers in details.", details: CadGeometryKit.BuildAvailableLayersDetails(doc, cad, layer));
 
             int maxGrids = Math.Max(1, Math.Min(2000, request.Arguments.Value<int?>("max_grids") ?? 500));
             bool dryRun = request.DryRun ?? request.Arguments.Value<bool?>("dry_run") ?? true;
@@ -1103,6 +1210,345 @@ namespace Scio.Module.CadIfc
                 ["survey_point_shared_m"] = sp == null ? null : FormatSharedCoords(spPos, sp.SharedPosition)
             };
             return ToolResponse.Success(request.RequestId, data, $"Georeference read for '{doc.Title}'.");
+        }
+    }
+
+    [ScioTool("scio_cad_relink", "cad_ifc", "Reload or relink an existing CADLinkType (DWG/DXF) to a new file path in the active or background Revit document, with dry_run preview and post-commit read-back.", ReadOnly = false)]
+    public sealed class CadRelinkCommand : IRevitCommand
+    {
+        [ScioParam("link_type_id", "Optional CADLinkType ElementId to reload/relink.")]
+        public long? LinkTypeId { get; set; }
+
+        [ScioParam("link_name", "Optional CADLinkType name (exact or substring match) if link_type_id is omitted.")]
+        public string LinkName { get; set; } = string.Empty;
+
+        [ScioParam("new_dwg_path", "Optional new absolute .dwg/.dxf path to LoadFrom. If omitted, reloads from current path.")]
+        public string NewDwgPath { get; set; } = string.Empty;
+
+        [ScioParam("dry_run", "Preview without committing (default true).")]
+        public bool DryRun { get; set; } = true;
+
+        public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CadRelinkCommand));
+
+        public ToolResponse Execute(RevitContext context, ToolRequest request)
+        {
+            var doc = context.RequireActiveDocument(request.TargetDocument);
+            long? linkTypeId = request.Arguments.Value<long?>("link_type_id");
+            string linkName = (request.Arguments.Value<string>("link_name") ?? string.Empty).Trim();
+            string newPath = (request.Arguments.Value<string>("new_dwg_path") ?? string.Empty).Trim();
+            bool dryRun = request.DryRun ?? request.Arguments.Value<bool?>("dry_run") ?? true;
+
+            if (!string.IsNullOrWhiteSpace(newPath) && !File.Exists(newPath))
+                return ToolResponse.Refusal(request.RequestId, "file_not_found", $"New DWG/DXF file not found: '{newPath}'.");
+
+            var allLinks = new FilteredElementCollector(doc)
+                .OfClass(typeof(CADLinkType))
+                .Cast<CADLinkType>()
+                .ToList();
+
+            CADLinkType? target = null;
+            if (linkTypeId.HasValue)
+            {
+                target = allLinks.FirstOrDefault(l => IdCompat.ToInt64(l.Id) == linkTypeId.Value);
+            }
+            else if (!string.IsNullOrWhiteSpace(linkName))
+            {
+                target = allLinks.FirstOrDefault(l => string.Equals(l.Name, linkName, StringComparison.OrdinalIgnoreCase))
+                      ?? allLinks.FirstOrDefault(l => l.Name.IndexOf(linkName, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+
+            if (target == null)
+            {
+                var available = new JArray(allLinks.Select(l => new JObject
+                {
+                    ["id"] = IdCompat.ToInt64(l.Id),
+                    ["name"] = l.Name
+                }));
+                return ToolResponse.Refusal(
+                    request.RequestId,
+                    "cad_link_not_found",
+                    $"CADLinkType not found (link_type_id={linkTypeId}, link_name='{linkName}'). Available: {available.Count}.");
+            }
+
+            string currentPath = ReadExternalPath(target, out string currentStatus);
+            string action = string.IsNullOrWhiteSpace(newPath) ? "reload" : "load_from";
+
+            if (dryRun)
+            {
+                return ToolResponse.Success(request.RequestId, new JObject
+                {
+                    ["dry_run"] = true,
+                    ["committed"] = false,
+                    ["action"] = action,
+                    ["document"] = doc.Title,
+                    ["link_type_id"] = IdCompat.ToInt64(target.Id),
+                    ["link_name"] = target.Name,
+                    ["current_path"] = currentPath,
+                    ["current_status"] = currentStatus,
+                    ["target_path"] = string.IsNullOrWhiteSpace(newPath) ? currentPath : newPath
+                }, $"Dry-run: would {action} CAD link '{target.Name}'.");
+            }
+
+            // CADLinkType.LoadFrom / Reload manage their own Revit transaction and must run outside an open Transaction.
+            if (!string.IsNullOrWhiteSpace(newPath))
+                target.LoadFrom(newPath);
+            else
+                target.Reload();
+
+            string verifiedPath = ReadExternalPath(target, out string verifiedStatus);
+            return ToolResponse.Success(request.RequestId, new JObject
+            {
+                ["dry_run"] = false,
+                ["committed"] = true,
+                ["action"] = action,
+                ["document"] = doc.Title,
+                ["link_type_id"] = IdCompat.ToInt64(target.Id),
+                ["link_name"] = target.Name,
+                ["previous_path"] = currentPath,
+                ["verified_path"] = verifiedPath,
+                ["verified_status"] = verifiedStatus
+            }, $"Updated CAD link '{target.Name}' ({action}) -> '{verifiedPath}' ({verifiedStatus}).");
+        }
+
+        private static string ReadExternalPath(CADLinkType linkType, out string status)
+        {
+            status = "Unknown";
+            try
+            {
+                ExternalFileReference? efr = linkType.GetExternalFileReference();
+                if (efr != null)
+                {
+                    status = efr.GetLinkedFileStatus().ToString();
+                    return ModelPathUtils.ConvertModelPathToUserVisiblePath(efr.GetAbsolutePath()) ?? string.Empty;
+                }
+            }
+            catch { }
+            return string.Empty;
+        }
+    }
+
+    [ScioTool("scio_cad_revit_snapshot", "cad_ifc", "Extract a compact mm-coordinate snapshot of a Revit document (levels, grids, walls, family instances, text notes, sheets, and CAD links) for CAD-vs-Revit comparison. Fully supports background target_document.", ReadOnly = true)]
+    public sealed class CadRevitSnapshotCommand : IRevitCommand
+    {
+        [ScioParam("level_name", "Optional level name filter (case-insensitive) for walls and family instances.")]
+        public string LevelName { get; set; } = string.Empty;
+
+        [ScioParam("view_name", "Optional view name filter for TextNotes.")]
+        public string ViewName { get; set; } = string.Empty;
+
+        [ScioParam("max_walls", "Maximum walls to return (default 2500, max 10000).")]
+        public int MaxWalls { get; set; } = 2500;
+
+        [ScioParam("max_families", "Maximum family instances to return (default 2500, max 10000).")]
+        public int MaxFamilies { get; set; } = 2500;
+
+        [ScioParam("max_texts", "Maximum text notes to return (default 1500, max 5000).")]
+        public int MaxTexts { get; set; } = 1500;
+
+        public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CadRevitSnapshotCommand));
+
+        public ToolResponse Execute(RevitContext context, ToolRequest request)
+        {
+            var doc = context.RequireActiveDocument(request.TargetDocument);
+            string levelFilter = (request.Arguments.Value<string>("level_name") ?? string.Empty).Trim();
+            string viewFilter = (request.Arguments.Value<string>("view_name") ?? string.Empty).Trim();
+            int maxWalls = Math.Max(50, Math.Min(10000, request.Arguments.Value<int?>("max_walls") ?? 2500));
+            int maxFamilies = Math.Max(50, Math.Min(10000, request.Arguments.Value<int?>("max_families") ?? 2500));
+            int maxTexts = Math.Max(50, Math.Min(5000, request.Arguments.Value<int?>("max_texts") ?? 1500));
+
+            // 1. Levels
+            var levelById = new Dictionary<long, string>();
+            var levels = new JArray();
+            foreach (Level lvl in new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation))
+            {
+                long id = IdCompat.ToInt64(lvl.Id);
+                levelById[id] = lvl.Name;
+                levels.Add(new JObject
+                {
+                    ["id"] = id,
+                    ["name"] = lvl.Name,
+                    ["elevation_mm"] = Math.Round(UnitKit.FeetToMm(lvl.Elevation), 1)
+                });
+            }
+
+            // 2. Grids
+            var grids = new JArray();
+            foreach (Grid g in new FilteredElementCollector(doc).OfClass(typeof(Grid)).Cast<Grid>())
+            {
+                Curve? c = g.Curve;
+                if (c == null) continue;
+                XYZ p0 = c.GetEndPoint(0);
+                XYZ p1 = c.GetEndPoint(1);
+                grids.Add(new JObject
+                {
+                    ["id"] = IdCompat.ToInt64(g.Id),
+                    ["name"] = g.Name,
+                    ["x1_mm"] = Math.Round(UnitKit.FeetToMm(p0.X), 1),
+                    ["y1_mm"] = Math.Round(UnitKit.FeetToMm(p0.Y), 1),
+                    ["x2_mm"] = Math.Round(UnitKit.FeetToMm(p1.X), 1),
+                    ["y2_mm"] = Math.Round(UnitKit.FeetToMm(p1.Y), 1)
+                });
+            }
+
+            // 3. Walls
+            var walls = new JArray();
+            foreach (Wall w in new FilteredElementCollector(doc).OfClass(typeof(Wall)).Cast<Wall>())
+            {
+                if (walls.Count >= maxWalls) break;
+                string lvlName = levelById.TryGetValue(IdCompat.ToInt64(w.LevelId), out var ln) ? ln : string.Empty;
+                if (!string.IsNullOrEmpty(levelFilter) && !string.Equals(lvlName, levelFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (w.Location is LocationCurve lc && lc.Curve != null)
+                {
+                    XYZ p0 = lc.Curve.GetEndPoint(0);
+                    XYZ p1 = lc.Curve.GetEndPoint(1);
+                    walls.Add(new JObject
+                    {
+                        ["id"] = IdCompat.ToInt64(w.Id),
+                        ["type_name"] = w.WallType?.Name ?? w.Name,
+                        ["level"] = lvlName,
+                        ["width_mm"] = Math.Round(UnitKit.FeetToMm(w.Width), 1),
+                        ["length_mm"] = Math.Round(UnitKit.FeetToMm(lc.Curve.Length), 1),
+                        ["x1_mm"] = Math.Round(UnitKit.FeetToMm(p0.X), 1),
+                        ["y1_mm"] = Math.Round(UnitKit.FeetToMm(p0.Y), 1),
+                        ["x2_mm"] = Math.Round(UnitKit.FeetToMm(p1.X), 1),
+                        ["y2_mm"] = Math.Round(UnitKit.FeetToMm(p1.Y), 1)
+                    });
+                }
+            }
+
+            // 4. FamilyInstances
+            var families = new JArray();
+            foreach (FamilyInstance fi in new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).WhereElementIsNotElementType().Cast<FamilyInstance>())
+            {
+                if (families.Count >= maxFamilies) break;
+                string lvlName = levelById.TryGetValue(IdCompat.ToInt64(fi.LevelId), out var ln) ? ln : string.Empty;
+                if (!string.IsNullOrEmpty(levelFilter) && !string.Equals(lvlName, levelFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                XYZ? pt = null;
+                double rotDeg = 0.0;
+                if (fi.Location is LocationPoint lp)
+                {
+                    pt = lp.Point;
+                    rotDeg = Math.Round(UnitKit.RadToDeg(lp.Rotation), 2);
+                }
+                else if (fi.Location is LocationCurve flc && flc.Curve != null)
+                {
+                    pt = flc.Curve.Evaluate(0.5, true);
+                }
+                if (pt == null) continue;
+
+                families.Add(new JObject
+                {
+                    ["id"] = IdCompat.ToInt64(fi.Id),
+                    ["category"] = fi.Category?.Name ?? string.Empty,
+                    ["family_name"] = fi.Symbol?.FamilyName ?? string.Empty,
+                    ["type_name"] = fi.Symbol?.Name ?? fi.Name,
+                    ["level"] = lvlName,
+                    ["x_mm"] = Math.Round(UnitKit.FeetToMm(pt.X), 1),
+                    ["y_mm"] = Math.Round(UnitKit.FeetToMm(pt.Y), 1),
+                    ["rot_deg"] = rotDeg
+                });
+            }
+
+            // 5. TextNotes
+            var texts = new JArray();
+            var viewNameCache = new Dictionary<long, string>();
+            foreach (TextNote tn in new FilteredElementCollector(doc).OfClass(typeof(TextNote)).Cast<TextNote>())
+            {
+                if (texts.Count >= maxTexts) break;
+                long ownerId = IdCompat.ToInt64(tn.OwnerViewId);
+                if (!viewNameCache.TryGetValue(ownerId, out string? ownerName))
+                {
+                    ownerName = (doc.GetElement(tn.OwnerViewId) as View)?.Name ?? string.Empty;
+                    viewNameCache[ownerId] = ownerName;
+                }
+                if (!string.IsNullOrEmpty(viewFilter) && ownerName.IndexOf(viewFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+
+                string txt = (tn.Text ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
+                if (string.IsNullOrEmpty(txt)) continue;
+                XYZ c = tn.Coord;
+                texts.Add(new JObject
+                {
+                    ["id"] = IdCompat.ToInt64(tn.Id),
+                    ["view"] = ownerName,
+                    ["x_mm"] = Math.Round(UnitKit.FeetToMm(c.X), 1),
+                    ["y_mm"] = Math.Round(UnitKit.FeetToMm(c.Y), 1),
+                    ["text"] = txt
+                });
+            }
+
+            // 6. Sheets
+            var sheets = new JArray();
+            foreach (ViewSheet vs in new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>().OrderBy(s => s.SheetNumber, StringComparer.OrdinalIgnoreCase))
+            {
+                sheets.Add(new JObject
+                {
+                    ["id"] = IdCompat.ToInt64(vs.Id),
+                    ["sheet_number"] = vs.SheetNumber,
+                    ["name"] = vs.Name,
+                    ["placed_views_count"] = vs.GetAllPlacedViews().Count
+                });
+            }
+
+            // 7. CAD Links (CADLinkType)
+            var cadLinks = new JArray();
+            foreach (CADLinkType clt in new FilteredElementCollector(doc).OfClass(typeof(CADLinkType)).Cast<CADLinkType>())
+            {
+                string path = string.Empty;
+                string status = "Unknown";
+                try
+                {
+                    var efr = clt.GetExternalFileReference();
+                    if (efr != null)
+                    {
+                        status = efr.GetLinkedFileStatus().ToString();
+                        path = ModelPathUtils.ConvertModelPathToUserVisiblePath(efr.GetAbsolutePath()) ?? string.Empty;
+                    }
+                }
+                catch { }
+
+                cadLinks.Add(new JObject
+                {
+                    ["link_type_id"] = IdCompat.ToInt64(clt.Id),
+                    ["name"] = clt.Name,
+                    ["path"] = path,
+                    ["status"] = status
+                });
+            }
+
+            var data = new JObject
+            {
+                ["schema"] = "sutra.revit_cad_snapshot.v1",
+                ["document"] = doc.Title,
+                ["path"] = doc.PathName,
+                ["level_filter"] = levelFilter,
+                ["summary"] = new JObject
+                {
+                    ["levels_count"] = levels.Count,
+                    ["grids_count"] = grids.Count,
+                    ["walls_count"] = walls.Count,
+                    ["families_count"] = families.Count,
+                    ["texts_count"] = texts.Count,
+                    ["sheets_count"] = sheets.Count,
+                    ["cad_links_count"] = cadLinks.Count
+                },
+                ["levels"] = levels,
+                ["grids"] = grids,
+                ["walls"] = walls,
+                ["families"] = families,
+                ["texts"] = texts,
+                ["sheets"] = sheets,
+                ["cad_links"] = cadLinks
+            };
+
+            return ToolResponse.Success(
+                request.RequestId,
+                data,
+                $"Revit snapshot '{doc.Title}': {grids.Count} grids, {walls.Count} walls, {families.Count} families, {texts.Count} texts, {sheets.Count} sheets, {cadLinks.Count} CAD links.");
         }
     }
 }

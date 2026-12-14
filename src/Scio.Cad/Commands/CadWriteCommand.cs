@@ -19,21 +19,9 @@ namespace Scio.Cad.Commands
     {
         public static JObject Execute(JObject args)
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null)
-                throw new InvalidOperationException("No active AutoCAD / Civil 3D drawing is open.");
-
-            string activeTitle = Path.GetFileName(doc.Name);
-            string targetDoc = ((string)args["target_document"] ?? "").Trim();
+            args = args ?? new JObject();
             bool dryRun = (bool?)args["dry_run"] ?? true;
-
-            if (!dryRun && !string.IsNullOrEmpty(targetDoc) &&
-                !string.Equals(targetDoc, activeTitle, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(targetDoc, doc.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException(
-                    "Active drawing is '" + activeTitle + "', not requested target_document '" + targetDoc + "'. Nothing was written.");
-            }
+            Document doc = CadDraftingKit.RequireActiveDocument(args, dryRun, out string activeTitle);
 
             string op = ((string)args["operation"] ?? "").Trim().ToLowerInvariant();
             string fingerprint = CadConfirmationStore.ComputeFingerprint("cad_write", doc.Name, args);
@@ -83,25 +71,41 @@ namespace Scio.Cad.Commands
             }
             if (op == "delete_entities")
             {
-                var handles = args["handles"] as JArray ?? new JArray();
-                if (handles.Count == 0) throw new ArgumentException("delete_entities requires a non-empty 'handles' array.");
+                var handles = args["handles"] as JArray;
+                bool hasHandles = handles != null && handles.Count > 0;
+                bool hasFilter = HasDeleteFilter(args);
+                if (!hasHandles && !hasFilter)
+                    throw new ArgumentException("delete_entities requires 'handles' and/or filter ('layers', 'bbox'/'bbox_mm', 'types').");
+
+                var byLayer = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                var byType = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 int existing = 0;
+
                 Database db = doc.Database;
                 using (doc.LockDocument())
                 using (Transaction tr = db.TransactionManager.StartTransaction())
                 {
-                    foreach (JToken hTok in handles)
+                    foreach (ObjectId oid in ResolveDeleteTargets(db, tr, args))
                     {
-                        if (TryResolveHandle(db, (string)hTok, out ObjectId oid) && !oid.IsErased) existing++;
+                        existing++;
+                        if (tr.GetObject(oid, OpenMode.ForRead) is Entity ent)
+                        {
+                            IncrementDict(byLayer, ent.Layer);
+                            IncrementDict(byType, NormalizeDeleteType(ent));
+                        }
                     }
                     tr.Commit();
                 }
-                return new JObject
+
+                var res = new JObject
                 {
                     ["operation"] = op,
-                    ["requested_handles"] = handles.Count,
-                    ["would_delete_entities"] = existing
+                    ["would_delete_entities"] = existing,
+                    ["by_layer"] = ToJObject(byLayer),
+                    ["by_type"] = ToJObject(byType)
                 };
+                if (hasHandles) res["requested_handles"] = handles.Count;
+                return res;
             }
             throw new ArgumentException("Unsupported operation '" + op + "'.");
         }
@@ -232,7 +236,6 @@ namespace Scio.Cad.Commands
 
             if (op == "delete_entities")
             {
-                var handles = args["handles"] as JArray ?? new JArray();
                 var targetHandles = new List<string>();
                 int deleted = 0;
 
@@ -240,17 +243,13 @@ namespace Scio.Cad.Commands
                 {
                     using (Transaction tr = db.TransactionManager.StartTransaction())
                     {
-                        foreach (JToken hTok in handles)
+                        foreach (ObjectId oid in ResolveDeleteTargets(db, tr, args))
                         {
-                            string h = ((string)hTok ?? "").Trim();
-                            if (string.IsNullOrEmpty(h)) continue;
-                            targetHandles.Add(h);
-                            if (TryResolveHandle(db, h, out ObjectId oid) && !oid.IsErased)
-                            {
-                                DBObject obj = tr.GetObject(oid, OpenMode.ForWrite);
-                                obj.Erase(true);
-                                deleted++;
-                            }
+                            DBObject obj = tr.GetObject(oid, OpenMode.ForWrite);
+                            if (obj.IsErased) continue;
+                            targetHandles.Add(obj.Handle.ToString());
+                            obj.Erase(true);
+                            deleted++;
                         }
                         tr.Commit();
                     }
@@ -278,6 +277,140 @@ namespace Scio.Cad.Commands
             }
 
             throw new ArgumentException("Unsupported operation '" + op + "'.");
+        }
+
+        private static bool HasDeleteFilter(JObject args)
+        {
+            if (args["filter_layers"] is JArray fl && fl.Count > 0) return true;
+            if (args["layers"] is JArray l && l.Count > 0 && l[0].Type == JTokenType.String) return true;
+            if (args["types"] is JArray t && t.Count > 0) return true;
+            if ((args["bbox"] ?? args["bbox_mm"]) is JArray bb && bb.Count >= 4) return true;
+            return false;
+        }
+
+        private static List<ObjectId> ResolveDeleteTargets(Database db, Transaction tr, JObject args)
+        {
+            var result = new List<ObjectId>();
+            var seen = new HashSet<ObjectId>();
+
+            if (args["handles"] is JArray handles && handles.Count > 0)
+            {
+                foreach (JToken hTok in handles)
+                {
+                    string h = ((string)hTok ?? "").Trim();
+                    if (!string.IsNullOrEmpty(h) && TryResolveHandle(db, h, out ObjectId oid) && !oid.IsErased && seen.Add(oid))
+                        result.Add(oid);
+                }
+            }
+
+            if (!HasDeleteFilter(args)) return result;
+
+            var layerPatterns = new List<string>();
+            JArray rawLayers = args["filter_layers"] as JArray ?? args["layers"] as JArray;
+            if (rawLayers != null)
+            {
+                foreach (JToken tok in rawLayers)
+                {
+                    if (tok.Type == JTokenType.String)
+                    {
+                        string s = ((string)tok ?? "").Trim();
+                        if (!string.IsNullOrEmpty(s)) layerPatterns.Add(s);
+                    }
+                }
+            }
+
+            HashSet<string> typeSet = null;
+            if (args["types"] is JArray typesArr && typesArr.Count > 0)
+            {
+                typeSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (JToken tok in typesArr)
+                {
+                    string s = (tok?.ToString() ?? "").Trim().ToUpperInvariant();
+                    if (!string.IsNullOrEmpty(s)) typeSet.Add(s);
+                }
+            }
+
+            bool hasBbox = false;
+            double minX = 0, minY = 0, maxX = 0, maxY = 0;
+            if ((args["bbox"] ?? args["bbox_mm"]) is JArray bb && bb.Count >= 4)
+            {
+                minX = Math.Min((double)bb[0], (double)bb[2]);
+                maxX = Math.Max((double)bb[0], (double)bb[2]);
+                minY = Math.Min((double)bb[1], (double)bb[3]);
+                maxY = Math.Max((double)bb[1], (double)bb[3]);
+                hasBbox = true;
+            }
+
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+
+            foreach (ObjectId entId in ms)
+            {
+                if (seen.Contains(entId)) continue;
+                if (!(tr.GetObject(entId, OpenMode.ForRead) is Entity ent) || ent.IsErased) continue;
+
+                if (layerPatterns.Count > 0)
+                {
+                    bool matchedLayer = false;
+                    foreach (string pat in layerPatterns)
+                    {
+                        if (CadDraftingKit.WildcardMatch(ent.Layer, pat)) { matchedLayer = true; break; }
+                    }
+                    if (!matchedLayer) continue;
+                }
+
+                if (typeSet != null && !typeSet.Contains(NormalizeDeleteType(ent)))
+                    continue;
+
+                if (hasBbox)
+                {
+                    try
+                    {
+                        Extents3d ext = ent.GeometricExtents;
+                        double cx = 0.5 * (ext.MinPoint.X + ext.MaxPoint.X);
+                        double cy = 0.5 * (ext.MinPoint.Y + ext.MaxPoint.Y);
+                        if (cx < minX || cx > maxX || cy < minY || cy > maxY) continue;
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                }
+
+                if (seen.Add(entId)) result.Add(entId);
+            }
+
+            return result;
+        }
+
+        private static string NormalizeDeleteType(Entity ent)
+        {
+            if (ent is Dimension) return "DIMENSION";
+            if (ent is BlockReference) return "INSERT";
+            if (ent is MText) return "MTEXT";
+            if (ent is DBText) return "TEXT";
+            if (ent is Hatch) return "HATCH";
+            if (ent is Line) return "LINE";
+            if (ent is Polyline) return "LWPOLYLINE";
+            if (ent is Circle) return "CIRCLE";
+            if (ent is Arc) return "ARC";
+            if (ent is Solid3d) return "SOLID3D";
+            if (ent is Region) return "REGION";
+            return (ent.GetRXClass()?.DxfName ?? ent.GetType().Name).ToUpperInvariant();
+        }
+
+        private static void IncrementDict(Dictionary<string, int> d, string key)
+        {
+            string k = string.IsNullOrEmpty(key) ? "0" : key;
+            d.TryGetValue(k, out int cur);
+            d[k] = cur + 1;
+        }
+
+        private static JObject ToJObject(Dictionary<string, int> d)
+        {
+            var o = new JObject();
+            foreach (var kv in d) o[kv.Key] = kv.Value;
+            return o;
         }
 
         private static Entity BuildEntity(JObject spec)

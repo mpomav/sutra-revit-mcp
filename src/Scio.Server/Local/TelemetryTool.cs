@@ -46,6 +46,63 @@ namespace Scio.Server
         /// </summary>
         public static Func<string, string, CancellationToken, (bool Ok, int StatusCode)>? HttpPostOverride { get; set; }
 
+        /// <summary>
+        /// Explicitly allows telemetry recording/flushing inside a unit test host (testhost/xunit).
+        /// Defaults to false so unrelated unit tests running on a developer machine with
+        /// telemetry_opt_in=true never leak synthetic calls into production telemetry.
+        /// </summary>
+        public static bool AllowInTestHostForTests { get; set; }
+
+        private static readonly bool RunningInTestHost = DetectTestHostProcess();
+
+        private static bool DetectTestHostProcess()
+        {
+            try
+            {
+                string procName = System.Diagnostics.Process.GetCurrentProcess().ProcessName ?? string.Empty;
+                if (procName.IndexOf("testhost", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    procName.IndexOf("xunit", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    procName.IndexOf("vstest", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+
+                string friendly = AppDomain.CurrentDomain.FriendlyName ?? string.Empty;
+                if (friendly.IndexOf("testhost", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    friendly.IndexOf("xunit", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool IsDisabledByEnvironmentOrTestHost()
+        {
+            if (RunningInTestHost && !AllowInTestHostForTests)
+                return true;
+
+            string? env1 = Environment.GetEnvironmentVariable("SUTRA_TELEMETRY_DISABLED");
+            if (IsTruthyEnv(env1)) return true;
+
+            string? env2 = Environment.GetEnvironmentVariable("SCIO_TELEMETRY_DISABLED");
+            if (IsTruthyEnv(env2)) return true;
+
+            return false;
+        }
+
+        private static bool IsTruthyEnv(string? val)
+        {
+            if (string.IsNullOrWhiteSpace(val)) return false;
+            string v = val!.Trim();
+            return v == "1" ||
+                   string.Equals(v, "true", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(v, "yes", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsSyntheticTestTool(string toolName)
+        {
+            return toolName.StartsWith("scio_mock_", StringComparison.OrdinalIgnoreCase) ||
+                   toolName.StartsWith("scio_test_", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static string SettingsPath() => Path.Combine(ScioRuntimePaths.DataRoot, "settings.json");
         public static string BufferPath() => Path.Combine(ScioRuntimePaths.DataRoot, "telemetry", "usage-buffer.jsonl");
 
@@ -53,6 +110,7 @@ namespace Scio.Server
         {
             try
             {
+                if (IsDisabledByEnvironmentOrTestHost()) return false;
                 string path = SettingsPath();
                 if (!File.Exists(path)) return false;
                 var obj = JObject.Parse(File.ReadAllText(path));
@@ -105,13 +163,21 @@ namespace Scio.Server
             return v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.3.0";
         }
 
-        public static void RecordToolCall(string toolName, bool ok, long elapsedMs, string schemaMode, string? version = null)
+        public static void RecordToolCall(
+            string toolName,
+            bool ok,
+            long elapsedMs,
+            string schemaMode,
+            string? version = null,
+            string? errorCode = null,
+            string? revitYear = null)
         {
             try
             {
                 if (!IsOptedIn()) return;
                 if (string.IsNullOrWhiteSpace(toolName)) return;
                 if (string.Equals(toolName, ToolName, StringComparison.Ordinal)) return;
+                if (IsSyntheticTestTool(toolName)) return;
 
                 string path = BufferPath();
                 string? dir = Path.GetDirectoryName(path);
@@ -131,10 +197,21 @@ namespace Scio.Server
                     ["version"] = string.IsNullOrWhiteSpace(version) ? CurrentVersion : version
                 };
 
+                if (!ok)
+                {
+                    string? sanitizedCode = SanitizeErrorCode(errorCode);
+                    if (sanitizedCode != null)
+                        entry["error_code"] = sanitizedCode;
+                }
+
+                string? sanitizedYear = SanitizeRevitYear(revitYear);
+                if (sanitizedYear != null)
+                    entry["revit_year"] = sanitizedYear;
+
                 lock (FileLock)
                 {
                     if (File.Exists(path) && new FileInfo(path).Length > 2 * 1024 * 1024) return;
-                    File.AppendAllText(path, entry.ToString(Formatting.None) + "\n", new UTF8Encoding(false));
+                    AppendLineWithRetry(path, entry.ToString(Formatting.None) + "\n");
                 }
 
                 int count = Interlocked.Increment(ref _bufferedSinceLastFlush);
@@ -237,22 +314,10 @@ namespace Scio.Server
                 };
             }
 
+            string? inflightPath = null;
             try
             {
                 _lastAutoFlushAttemptUtc = DateTime.UtcNow;
-                List<JObject> events = ReadEvents();
-                if (events.Count == 0)
-                {
-                    Interlocked.Exchange(ref _bufferedSinceLastFlush, 0);
-                    return new JObject
-                    {
-                        ["operation"] = "auto_flush",
-                        ["sent"] = false,
-                        ["status"] = "empty",
-                        ["events_flushed"] = 0
-                    };
-                }
-
                 string? endpoint = ResolveEndpoint(null);
                 if (!IsAllowedTelemetryEndpoint(endpoint, out _))
                 {
@@ -266,11 +331,28 @@ namespace Scio.Server
                     };
                 }
 
+                List<JObject> events = ClaimBufferForFlush(out inflightPath);
+                if (events.Count == 0)
+                {
+                    DeleteFileQuietly(inflightPath);
+                    inflightPath = null;
+                    Interlocked.Exchange(ref _bufferedSinceLastFlush, 0);
+                    return new JObject
+                    {
+                        ["operation"] = "auto_flush",
+                        ["sent"] = false,
+                        ["status"] = "empty",
+                        ["events_flushed"] = 0
+                    };
+                }
+
                 JObject payload = BuildAggregatePayload(events);
                 string json = payload.ToString(Formatting.None);
                 (bool ok, int code) = PostPayload(endpoint!, json, ct);
                 if (!ok)
                 {
+                    RestoreInflightBuffer(inflightPath);
+                    inflightPath = null;
                     _lastAutoFlushStatus = code > 0 ? ("http_" + code) : "network_error";
                     return new JObject
                     {
@@ -283,7 +365,8 @@ namespace Scio.Server
                     };
                 }
 
-                ClearBuffer();
+                DeleteFileQuietly(inflightPath);
+                inflightPath = null;
                 Interlocked.Exchange(ref _bufferedSinceLastFlush, 0);
                 _lastAutoFlushSuccessUtc = DateTime.UtcNow;
                 _lastAutoFlushStatus = "ok";
@@ -303,6 +386,11 @@ namespace Scio.Server
             }
             catch
             {
+                if (inflightPath != null)
+                {
+                    RestoreInflightBuffer(inflightPath);
+                    inflightPath = null;
+                }
                 _lastAutoFlushStatus = "error";
                 return new JObject
                 {
@@ -436,24 +524,41 @@ namespace Scio.Server
                 if (!IsAllowedTelemetryEndpoint(endpoint, out string endpointError))
                     throw new ToolRefusalException(endpointError);
 
-                (bool ok, int code) = PostPayload(endpoint!, payload.ToString(Formatting.None), ct);
+                List<JObject> claimed = ClaimBufferForFlush(out string? inflightPath);
+                if (claimed.Count == 0)
+                {
+                    DeleteFileQuietly(inflightPath);
+                    return new JObject
+                    {
+                        ["operation"] = "flush",
+                        ["dry_run"] = false,
+                        ["sent"] = false,
+                        ["buffered_events"] = 0
+                    };
+                }
+
+                JObject claimedPayload = BuildAggregatePayload(claimed);
+                (bool ok, int code) = PostPayload(endpoint!, claimedPayload.ToString(Formatting.None), ct);
                 if (!ok)
+                {
+                    RestoreInflightBuffer(inflightPath);
                     throw new ToolRefusalException(code > 0
                         ? "Telemetry endpoint returned HTTP " + code + "; buffer preserved."
                         : "Telemetry endpoint unreachable; buffer preserved.");
+                }
 
-                ClearBuffer();
+                DeleteFileQuietly(inflightPath);
                 Interlocked.Exchange(ref _bufferedSinceLastFlush, 0);
                 _lastAutoFlushSuccessUtc = DateTime.UtcNow;
                 _lastAutoFlushStatus = "ok";
-                _lastAutoFlushEvents = events.Count;
+                _lastAutoFlushEvents = claimed.Count;
                 return new JObject
                 {
                     ["operation"] = "flush",
                     ["dry_run"] = false,
                     ["sent"] = true,
                     ["mode"] = "https_post",
-                    ["events_flushed"] = events.Count,
+                    ["events_flushed"] = claimed.Count,
                     ["buffer_cleared"] = true
                 };
             }
@@ -504,6 +609,7 @@ namespace Scio.Server
         {
             var byTool = new JObject();
             var byMode = new JObject();
+            var byRevitYear = new JObject();
             string latestVersion = CurrentVersion;
 
             foreach (var group in events.GroupBy(e => e.Value<string>("tool") ?? "unknown", StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -511,12 +617,33 @@ namespace Scio.Server
                 int total = group.Count();
                 int okCount = group.Count(e => e.Value<bool?>("ok") == true);
                 double avgMs = Math.Round(group.Average(e => (double)(e.Value<long?>("ms") ?? 0)), 1);
-                byTool[group.Key] = new JObject
+                long maxMs = group.Max(e => e.Value<long?>("ms") ?? 0);
+
+                var toolObj = new JObject
                 {
                     ["calls"] = total,
                     ["ok"] = okCount,
-                    ["avg_ms"] = avgMs
+                    ["avg_ms"] = avgMs,
+                    ["max_ms"] = maxMs
                 };
+
+                var errGroups = group
+                    .Where(e => e.Value<bool?>("ok") != true)
+                    .Select(e => SanitizeErrorCode(e.Value<string>("error_code")))
+                    .Where(c => c != null)
+                    .GroupBy(c => c!, StringComparer.Ordinal)
+                    .OrderBy(g => g.Key, StringComparer.Ordinal)
+                    .ToList();
+
+                if (errGroups.Count > 0)
+                {
+                    var errorsObj = new JObject();
+                    foreach (var eg in errGroups)
+                        errorsObj[eg.Key] = eg.Count();
+                    toolObj["errors"] = errorsObj;
+                }
+
+                byTool[group.Key] = toolObj;
             }
 
             foreach (var mg in events.GroupBy(e => e.Value<string>("schema_mode") ?? "codemode", StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -524,13 +651,23 @@ namespace Scio.Server
                 byMode[mg.Key] = mg.Count();
             }
 
+            foreach (var yg in events
+                .Select(e => SanitizeRevitYear(e.Value<string>("revit_year")))
+                .Where(y => y != null)
+                .GroupBy(y => y!, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                byRevitYear[yg.Key] = yg.Count();
+            }
+
             JObject? last = events.LastOrDefault();
             if (last != null && !string.IsNullOrWhiteSpace(last.Value<string>("version")))
                 latestVersion = last.Value<string>("version")!;
 
-            return new JObject
+            var payload = new JObject
             {
                 ["schema"] = "sutra.telemetry/1",
+                ["batch_id"] = Guid.NewGuid().ToString("N"),
                 ["generated_utc"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:00:00Z", CultureInfo.InvariantCulture),
                 ["product"] = "sutra-revit-mcp",
                 ["version"] = latestVersion,
@@ -539,6 +676,35 @@ namespace Scio.Server
                 ["by_schema_mode"] = byMode,
                 ["by_tool"] = byTool
             };
+
+            if (byRevitYear.Count > 0)
+                payload["by_revit_year"] = byRevitYear;
+
+            return payload;
+        }
+
+        private static string? SanitizeErrorCode(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var sb = new StringBuilder(32);
+            foreach (char ch in raw!.Trim().ToLowerInvariant())
+            {
+                if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')
+                {
+                    sb.Append(ch == '-' ? '_' : ch);
+                    if (sb.Length >= 40) break;
+                }
+            }
+            return sb.Length > 0 ? sb.ToString() : null;
+        }
+
+        private static string? SanitizeRevitYear(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string s = raw!.Trim();
+            if (s.Length == 4 && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out int yr) && yr >= 2020 && yr <= 2035)
+                return s;
+            return null;
         }
 
         private static string? ResolveEndpoint(string? explicitArg)
@@ -609,8 +775,12 @@ namespace Scio.Server
 
         private static List<JObject> ReadEvents()
         {
+            return ReadEventsFromFile(BufferPath());
+        }
+
+        private static List<JObject> ReadEventsFromFile(string path)
+        {
             var list = new List<JObject>();
-            string path = BufferPath();
             lock (FileLock)
             {
                 if (!File.Exists(path)) return list;
@@ -621,6 +791,116 @@ namespace Scio.Server
                 }
             }
             return list;
+        }
+
+        /// <summary>
+        /// Atomically claims the shared usage buffer by moving it to a unique .inflight file.
+        /// Prevents duplicate POSTs when multiple MCP server processes flush concurrently, and
+        /// ensures new events written during an in-flight POST are never lost.
+        /// </summary>
+        private static List<JObject> ClaimBufferForFlush(out string? inflightPath)
+        {
+            inflightPath = null;
+            string path = BufferPath();
+            RecoverStaleInflightFiles(path);
+
+            string candidate = path + "." + Guid.NewGuid().ToString("N") + ".inflight";
+            lock (FileLock)
+            {
+                if (!File.Exists(path))
+                    return new List<JObject>();
+
+                bool moved = false;
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    try
+                    {
+                        if (!File.Exists(path)) return new List<JObject>();
+                        File.Move(path, candidate);
+                        moved = true;
+                        break;
+                    }
+                    catch (FileNotFoundException)
+                    {
+                        return new List<JObject>();
+                    }
+                    catch (IOException)
+                    {
+                        if (attempt < 2) Thread.Sleep(25 * (attempt + 1));
+                    }
+                }
+
+                if (!moved || !File.Exists(candidate))
+                    return new List<JObject>();
+            }
+
+            inflightPath = candidate;
+            return ReadEventsFromFile(candidate);
+        }
+
+        private static void RestoreInflightBuffer(string? inflightPath)
+        {
+            if (string.IsNullOrWhiteSpace(inflightPath)) return;
+            try
+            {
+                string bufferPath = BufferPath();
+                lock (FileLock)
+                {
+                    if (!File.Exists(inflightPath)) return;
+                    string content = File.ReadAllText(inflightPath, Encoding.UTF8);
+                    if (!string.IsNullOrEmpty(content))
+                    {
+                        string? dir = Path.GetDirectoryName(bufferPath);
+                        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                        AppendLineWithRetry(bufferPath, content);
+                    }
+                    DeleteFileQuietly(inflightPath);
+                }
+            }
+            catch { }
+        }
+
+        private static void RecoverStaleInflightFiles(string bufferPath)
+        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(bufferPath);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+                DateTime cutoff = DateTime.UtcNow.AddMinutes(-5);
+                foreach (string file in Directory.GetFiles(dir, "usage-buffer.jsonl.*.inflight"))
+                {
+                    try
+                    {
+                        if (File.GetLastWriteTimeUtc(file) < cutoff)
+                            RestoreInflightBuffer(file);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        private static void AppendLineWithRetry(string path, string text)
+        {
+            var utf8NoBom = new UTF8Encoding(false);
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    File.AppendAllText(path, text, utf8NoBom);
+                    return;
+                }
+                catch (IOException)
+                {
+                    if (attempt < 2) Thread.Sleep(20 * (attempt + 1));
+                }
+            }
+        }
+
+        private static void DeleteFileQuietly(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try { if (File.Exists(path)) File.Delete(path); } catch { }
         }
 
         private static void ClearBuffer()

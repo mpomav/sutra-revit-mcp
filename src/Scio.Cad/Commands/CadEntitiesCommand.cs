@@ -24,10 +24,6 @@ namespace Scio.Cad.Commands
 
         public static JObject Execute(JObject args)
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null)
-                throw new InvalidOperationException("No active AutoCAD / Civil 3D drawing is open.");
-
             var typesArr = args["types"] as JArray;
             if (typesArr == null || typesArr.Count == 0)
                 throw new ArgumentException("Field 'types' is required and must contain one or more of: TEXT, MTEXT, INSERT, HATCH, LINE, LWPOLYLINE, ACAD_TABLE.");
@@ -57,6 +53,7 @@ namespace Scio.Cad.Commands
             bool includeAttributes = (bool?)args["include_attributes"] ?? true;
             bool includeHatchBoundary = (bool?)args["include_hatch_boundary"] ?? true;
             bool includeExtents = (bool?)args["include_extents"] ?? false;
+            bool includeHandles = (bool?)args["include_handles"] ?? false;
             string textContains = ((string)args["text_contains"] ?? string.Empty).Trim();
             string unitsOverrideRaw = (string)args["units_override"];
             double dedupeTolMm = Math.Max(0.0, (double?)args["dedupe_tolerance_mm"] ?? 5.0);
@@ -77,8 +74,11 @@ namespace Scio.Cad.Commands
 
             CadCoordKit.ResolveOriginMm(args, hasBbox, minXMm, minYMm, out double originXMm, out double originYMm, out _);
 
-            Database db = doc.Database;
-            double scaleToMm = CadCoordKit.ResolveScaleToMm(db.Insunits, unitsOverrideRaw, out string unitsOverride);
+            double scaleToMm = 1.0;
+            string unitsOverride = null;
+            string docName = "";
+            string unitsSource = "";
+            bool isSideDb = false;
 
             var allItems = new List<(string Kind, JToken Row)>();
             var dedupeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -131,7 +131,11 @@ namespace Scio.Cad.Commands
                 return true;
             }
 
-            void TryAddSegment(Point3d rawA, Point3d rawB, Matrix3d xf, string effLayer)
+            int coordDecimals = 1;
+            CadCoordKit.ScaleSanity sanity = new CadCoordKit.ScaleSanity();
+            double RoundVal(double v) => CadCoordKit.RoundCoord(v, coordDecimals);
+
+            void TryAddSegment(Point3d rawA, Point3d rawB, Matrix3d xf, string effLayer, string handleStr)
             {
                 Point3d pa = rawA.TransformBy(xf);
                 Point3d pb = rawB.TransformBy(xf);
@@ -151,17 +155,26 @@ namespace Scio.Cad.Commands
                 if (!CheckSegmentDedupe(effLayer, x1Mm, y1Mm, x2Mm, y2Mm))
                     return;
 
-                allItems.Add(("L", new JArray(
-                    CadCoordKit.RoundMm(x1Mm - originXMm),
-                    CadCoordKit.RoundMm(y1Mm - originYMm),
-                    CadCoordKit.RoundMm(x2Mm - originXMm),
-                    CadCoordKit.RoundMm(y2Mm - originYMm),
-                    effLayer)));
+                var segRow = new JArray(
+                    CadCoordKit.RoundCoord(x1Mm - originXMm, coordDecimals),
+                    CadCoordKit.RoundCoord(y1Mm - originYMm, coordDecimals),
+                    CadCoordKit.RoundCoord(x2Mm - originXMm, coordDecimals),
+                    CadCoordKit.RoundCoord(y2Mm - originYMm, coordDecimals),
+                    effLayer);
+                if (includeHandles && !string.IsNullOrEmpty(handleStr)) segRow.Add(handleStr);
+                allItems.Add(("L", segRow));
             }
 
-            using (doc.LockDocument())
-            using (Transaction tr = db.TransactionManager.StartTransaction())
+            using (var scope = CadSideDbScope.Open(args))
             {
+                Database db = scope.Database;
+                Transaction tr = scope.Transaction;
+                isSideDb = scope.IsSideDatabase;
+                docName = scope.DrawingName;
+                unitsSource = db.Insunits.ToString();
+                scaleToMm = CadCoordKit.ResolveScaleToMm(db.Insunits, unitsOverrideRaw, out unitsOverride);
+                sanity = CadCoordKit.DetectScaleSanity(tr, db, unitsOverride);
+                coordDecimals = sanity.RecommendedDecimals;
                 var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
                 var spacesToScan = new List<ObjectId>();
 
@@ -217,12 +230,13 @@ namespace Scio.Cad.Commands
                         double hMm = dt.Height * scaleMag * scaleToMm;
                         double rotDeg = NormalizeDeg((dt.Rotation + GetTransformRotation(xf)) * 180.0 / Math.PI);
                         var row = new JArray(
-                            CadCoordKit.RoundMm(xMm - originXMm),
-                            CadCoordKit.RoundMm(yMm - originYMm),
-                            CadCoordKit.RoundMm(hMm),
+                            RoundVal(xMm - originXMm),
+                            RoundVal(yMm - originYMm),
+                            RoundVal(hMm),
                             rotDeg, txt, effLayer);
                         if (includeExtents)
                             row.Add(CadCoordKit.TryGetExtentsMm(dt, xf, scaleToMm, originXMm, originYMm, xMm, yMm));
+                        if (includeHandles) row.Add(dt.Handle.ToString());
                         allItems.Add(("T", row));
                     }
                     else if (ent is MText mt)
@@ -242,12 +256,13 @@ namespace Scio.Cad.Commands
                         double hMm = mt.TextHeight * scaleMag * scaleToMm;
                         double rotDeg = NormalizeDeg((mt.Rotation + GetTransformRotation(xf)) * 180.0 / Math.PI);
                         var row = new JArray(
-                            CadCoordKit.RoundMm(xMm - originXMm),
-                            CadCoordKit.RoundMm(yMm - originYMm),
-                            CadCoordKit.RoundMm(hMm),
+                            RoundVal(xMm - originXMm),
+                            RoundVal(yMm - originYMm),
+                            RoundVal(hMm),
                             rotDeg, txt, effLayer);
                         if (includeExtents)
                             row.Add(CadCoordKit.TryGetExtentsMm(mt, xf, scaleToMm, originXMm, originYMm, xMm, yMm));
+                        if (includeHandles) row.Add(mt.Handle.ToString());
                         allItems.Add(("T", row));
                     }
                     else if (ent is BlockReference br)
@@ -270,11 +285,12 @@ namespace Scio.Cad.Commands
                                     double sx = Math.Round(br.ScaleFactors.X, 4);
                                     double sy = Math.Round(br.ScaleFactors.Y, 4);
                                     var row = new JArray(
-                                        CadCoordKit.RoundMm(xMm - originXMm),
-                                        CadCoordKit.RoundMm(yMm - originYMm),
+                                        RoundVal(xMm - originXMm),
+                                        RoundVal(yMm - originYMm),
                                         rotDeg, sx, sy, blkName, effLayer);
                                     if (attrs != null && attrs.Count > 0) row.Add(attrs);
                                     else row.Add(new JObject());
+                                    if (includeHandles) row.Add(br.Handle.ToString());
                                     allItems.Add(("I", row));
                                 }
                             }
@@ -315,15 +331,16 @@ namespace Scio.Cad.Commands
                         {
                             var polyArr = new JArray();
                             foreach (var p in poly)
-                                polyArr.Add(new JArray(CadCoordKit.RoundMm(p[0] - originXMm), CadCoordKit.RoundMm(p[1] - originYMm)));
+                                polyArr.Add(new JArray(RoundVal(p[0] - originXMm), RoundVal(p[1] - originYMm)));
                             row.Add(polyArr);
                         }
+                        if (includeHandles) row.Add(h.Handle.ToString());
                         allItems.Add(("H", row));
                     }
                     else if (ent is Line ln)
                     {
                         if (!wantedTypes.Contains("LINE") || !LayerOk(effLayer)) continue;
-                        TryAddSegment(ln.StartPoint, ln.EndPoint, xf, effLayer);
+                        TryAddSegment(ln.StartPoint, ln.EndPoint, xf, effLayer, ln.Handle.ToString());
                     }
                     else if (ent is Polyline pl)
                     {
@@ -331,11 +348,12 @@ namespace Scio.Cad.Commands
                         int vCount = pl.NumberOfVertices;
                         if (vCount < 2) continue;
                         int segCount = pl.Closed ? vCount : vCount - 1;
+                        string plHandle = pl.Handle.ToString();
                         for (int i = 0; i < segCount; i++)
                         {
                             Point3d a = pl.GetPoint3dAt(i);
                             Point3d b = pl.GetPoint3dAt((i + 1) % vCount);
-                            TryAddSegment(a, b, xf, effLayer);
+                            TryAddSegment(a, b, xf, effLayer, plHandle);
                         }
                     }
                     else if (ent is Table tbl)
@@ -379,8 +397,8 @@ namespace Scio.Cad.Commands
 
                         var tblObj = new JObject
                         {
-                            ["x_mm"] = CadCoordKit.RoundMm(xMm - originXMm),
-                            ["y_mm"] = CadCoordKit.RoundMm(yMm - originYMm),
+                            ["x_mm"] = RoundVal(xMm - originXMm),
+                            ["y_mm"] = RoundVal(yMm - originYMm),
                             ["layer"] = effLayer,
                             ["rows"] = nRows,
                             ["cols"] = nCols,
@@ -413,10 +431,12 @@ namespace Scio.Cad.Commands
 
             var resp = new JObject
             {
-                ["document"] = Path.GetFileName(doc.Name ?? string.Empty),
-                ["units_source"] = db.Insunits.ToString(),
+                ["document"] = docName,
+                ["is_side_database"] = isSideDb,
+                ["units_source"] = unitsSource,
+                ["source_units"] = unitsSource,
                 ["scale_to_mm"] = scaleToMm,
-                ["origin_mm"] = new JArray(CadCoordKit.RoundMm(originXMm), CadCoordKit.RoundMm(originYMm)),
+                ["origin_mm"] = new JArray(RoundVal(originXMm), RoundVal(originYMm)),
                 ["total"] = total,
                 ["returned"] = returned,
                 ["truncated"] = truncated,
@@ -430,6 +450,12 @@ namespace Scio.Cad.Commands
             };
             if (!string.IsNullOrEmpty(unitsOverride))
                 resp["units_override"] = unitsOverride;
+            if (!string.IsNullOrEmpty(sanity.Warning))
+            {
+                resp["units_warning"] = sanity.Warning;
+                resp["suspected_units"] = sanity.SuspectedUnits;
+                resp["coord_decimals"] = coordDecimals;
+            }
             return resp;
         }
 

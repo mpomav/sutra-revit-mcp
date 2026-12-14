@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -25,13 +26,14 @@ namespace Scio.Navisworks
                 ["navis_context"] = Context,
                 ["navis_clashes"] = NavisClashCommands.Clashes,
                 ["navis_viewpoints"] = Viewpoints,
-                ["navis_selection_sets"] = SelectionSets,
+                ["navis_selection_sets"] = NavisSelectionSetCommands.Execute,
                 ["navis_properties"] = Properties,
                 ["navis_search"] = Search,
                 ["navis_bbox"] = BoundingBox,
                 ["navis_model_transform"] = ModelTransform,
                 ["navis_timeliner"] = NavisTimelinerCommands.Timeliner,
-                ["navis_timeliner_simulate"] = NavisTimelinerCommands.Simulate
+                ["navis_timeliner_simulate"] = NavisTimelinerCommands.Simulate,
+                ["navis_timeliner_datasource"] = NavisTimelinerCommands.DataSource
             };
         }
 
@@ -278,44 +280,117 @@ namespace Scio.Navisworks
             return roots;
         }
 
+        private static volatile bool _searchCancelRequested;
+
+        internal static void RequestCancelSearch()
+        {
+            _searchCancelRequested = true;
+        }
+
+        internal sealed class SearchExecutionStats
+        {
+            public int ScannedCount;
+            public long ElapsedMs;
+            public bool TimedOut;
+            public bool Cancelled;
+            public int ModelsScoped;
+        }
+
         internal static List<ModelItem> FindItemsFast(
             Document doc,
             string nameContains,
             string category,
             string property,
             string valueContains,
-            int limit)
+            int limit,
+            string modelFilter = null,
+            int timeoutMs = 10000,
+            int maxScanned = 50000,
+            SearchExecutionStats stats = null)
         {
+            _searchCancelRequested = false;
+            var sw = Stopwatch.StartNew();
             var results = new List<ModelItem>();
             var seen = new HashSet<ModelItem>();
             if (doc?.Models == null || limit <= 0) return results;
+
+            timeoutMs = Math.Max(500, Math.Min(60000, timeoutMs));
+            maxScanned = Math.Max(100, Math.Min(500000, maxScanned));
+            int scanned = 0;
+            bool timedOut = false;
+            bool cancelled = false;
+
+            bool ShouldStop()
+            {
+                if (_searchCancelRequested) { cancelled = true; return true; }
+                if (sw.ElapsedMilliseconds >= timeoutMs) { timedOut = true; return true; }
+                if (scanned >= maxScanned) { timedOut = true; return true; }
+                return false;
+            }
+
+            void FinishStats(int modelsScoped)
+            {
+                sw.Stop();
+                if (stats != null)
+                {
+                    stats.ScannedCount = scanned;
+                    stats.ElapsedMs = sw.ElapsedMilliseconds;
+                    stats.TimedOut = timedOut;
+                    stats.Cancelled = cancelled;
+                    stats.ModelsScoped = modelsScoped;
+                }
+            }
+
+            // Optional model_filter: scope search to matching appended models only.
+            ModelItemCollection scopedModelRoots = null;
+            int scopedCount = doc.Models.Count;
+            if (!string.IsNullOrWhiteSpace(modelFilter))
+            {
+                var matchedRoots = FindModelRootMatches(doc, modelFilter.Trim(), 1000);
+                scopedModelRoots = new ModelItemCollection();
+                foreach (ModelItem r in matchedRoots) scopedModelRoots.Add(r);
+                scopedCount = scopedModelRoots.Count;
+                if (scopedCount == 0)
+                {
+                    FinishStats(0);
+                    return results;
+                }
+            }
 
             bool hasPropFilter = !string.IsNullOrEmpty(category) ||
                                  !string.IsNullOrEmpty(property) ||
                                  !string.IsNullOrEmpty(valueContains);
 
             // Fast path 1: check Document.Models roots first (sub-millisecond).
-            // If nameContains looks like a model filename (e.g. ends with .nwc) and matches model roots,
-            // return those roots immediately without scanning descendants.
             if (!string.IsNullOrEmpty(nameContains))
             {
-                var rootMatches = FindModelRootMatches(doc, nameContains, limit);
-                foreach (ModelItem root in rootMatches)
+                IEnumerable<ModelItem> candidateRoots = scopedModelRoots != null
+                    ? scopedModelRoots.Cast<ModelItem>()
+                    : FindModelRootMatches(doc, nameContains, limit);
+                foreach (ModelItem root in candidateRoots)
                 {
-                    if (results.Count >= limit) break;
+                    if (results.Count >= limit || ShouldStop()) break;
+                    scanned++;
+                    if (!Matches(root.DisplayName, nameContains)) continue;
                     if (hasPropFilter && !ItemMatchesPropertyFilter(root, category, property, valueContains))
                         continue;
                     if (seen.Add(root))
                         results.Add(root);
                 }
 
-                if (results.Count >= limit || (LooksLikeModelFileFilter(nameContains) && results.Count > 0))
+                if (results.Count >= limit || timedOut || cancelled || (LooksLikeModelFileFilter(nameContains) && results.Count > 0))
+                {
+                    FinishStats(scopedCount);
                     return results;
+                }
             }
 
-            // Fast path 2: use Navisworks native Search API with FindIncremental (stops at limit).
+            // Fast path 2: use Navisworks native Search API with FindIncremental (stops at limit/timeout/cancel).
             var search = new Search();
-            search.Selection.SelectAll();
+            if (scopedModelRoots != null)
+                search.Selection.CopyFrom(scopedModelRoots);
+            else
+                search.Selection.SelectAll();
             search.Locations = SearchLocations.DescendantsAndSelf;
 
             bool addedNativeCondition = false;
@@ -331,8 +406,10 @@ namespace Scio.Navisworks
             bool usedExactPropCondition = false;
             if (!string.IsNullOrEmpty(category) && !string.IsNullOrEmpty(property))
             {
-                search.SearchConditions.Add(
-                    SearchCondition.HasPropertyByDisplayName(category, property));
+                SearchCondition propCond = SearchCondition.HasPropertyByDisplayName(category, property);
+                if (!string.IsNullOrEmpty(valueContains))
+                    propCond = propCond.DisplayStringContains(valueContains).IgnoreStringValueCase();
+                search.SearchConditions.Add(propCond);
                 addedNativeCondition = true;
                 usedExactPropCondition = true;
             }
@@ -350,7 +427,8 @@ namespace Scio.Navisworks
                 {
                     foreach (ModelItem mi in search.FindIncremental(doc, false))
                     {
-                        if (results.Count >= limit) break;
+                        if (results.Count >= limit || ShouldStop()) break;
+                        scanned++;
                         if (mi == null || seen.Contains(mi)) continue;
                         if (!string.IsNullOrEmpty(nameContains) && !Matches(mi.DisplayName, nameContains)) continue;
                         if (hasPropFilter && !ItemMatchesPropertyFilter(mi, category, property, valueContains)) continue;
@@ -363,19 +441,22 @@ namespace Scio.Navisworks
                     // Fall through to bounded traversal if native Search fails on a custom condition.
                 }
 
-                // If native Search already found items, or we did not use an exact category/property name
-                // that might have missed a substring match, we are done.
-                if (results.Count > 0 || !usedExactPropCondition)
+                if (results.Count > 0 || timedOut || cancelled || !usedExactPropCondition)
+                {
+                    FinishStats(scopedCount);
                     return results;
+                }
             }
 
-            // Fallback (substring category/property filter that didn't match exact display names,
-            // or completely unfiltered search): bounded traversal with safety cap.
+            // Fallback (substring category/property filter or unfiltered search): strictly bounded by timeoutMs & maxScanned.
             IEnumerable<ModelItem> fallbackSource;
             if (!string.IsNullOrEmpty(nameContains))
             {
                 var nameSearch = new Search();
-                nameSearch.Selection.SelectAll();
+                if (scopedModelRoots != null)
+                    nameSearch.Selection.CopyFrom(scopedModelRoots);
+                else
+                    nameSearch.Selection.SelectAll();
                 nameSearch.Locations = SearchLocations.DescendantsAndSelf;
                 nameSearch.SearchConditions.Add(
                     SearchCondition.HasPropertyByName(PropertyCategoryNames.Item, DataPropertyNames.ItemName)
@@ -385,12 +466,15 @@ namespace Scio.Navisworks
             }
             else
             {
-                fallbackSource = doc.Models.CreateCollectionFromRootItems().DescendantsAndSelf;
+                fallbackSource = scopedModelRoots != null
+                    ? scopedModelRoots.DescendantsAndSelf
+                    : doc.Models.CreateCollectionFromRootItems().DescendantsAndSelf;
             }
 
             foreach (ModelItem mi in fallbackSource)
             {
-                if (results.Count >= limit) break;
+                if (results.Count >= limit || ShouldStop()) break;
+                scanned++;
                 if (mi == null || seen.Contains(mi)) continue;
                 if (!string.IsNullOrEmpty(nameContains) && !Matches(mi.DisplayName, nameContains)) continue;
                 if (hasPropFilter && !ItemMatchesPropertyFilter(mi, category, property, valueContains)) continue;
@@ -398,6 +482,7 @@ namespace Scio.Navisworks
                     results.Add(mi);
             }
 
+            FinishStats(scopedCount);
             return results;
         }
 
@@ -559,15 +644,29 @@ namespace Scio.Navisworks
 
         private static JObject Search(JObject args)
         {
+            if (args.Value<bool?>("cancel") == true)
+            {
+                RequestCancelSearch();
+                return new JObject
+                {
+                    ["cancelled"] = true,
+                    ["message"] = "Cancellation signal sent to active Navisworks search."
+                };
+            }
+
             Document doc = RequireDoc();
             string nameContains = (args.Value<string>("name_contains") ?? string.Empty).Trim();
             string category = (args.Value<string>("category") ?? string.Empty).Trim();
             string property = (args.Value<string>("property") ?? string.Empty).Trim();
             string valueContains = (args.Value<string>("value_contains") ?? string.Empty).Trim();
+            string modelFilter = (args.Value<string>("model_filter") ?? string.Empty).Trim();
             bool selectMatches = args.Value<bool?>("select_matches") == true;
             int limit = Math.Max(1, Math.Min(500, args.Value<int?>("limit") ?? 100));
+            int timeoutMs = Math.Max(500, Math.Min(60000, args.Value<int?>("timeout_ms") ?? 10000));
+            int maxScanned = Math.Max(100, Math.Min(500000, args.Value<int?>("max_scanned") ?? 50000));
 
-            var hits = FindItemsFast(doc, nameContains, category, property, valueContains, limit);
+            var stats = new SearchExecutionStats();
+            var hits = FindItemsFast(doc, nameContains, category, property, valueContains, limit, modelFilter, timeoutMs, maxScanned, stats);
             var matched = new ModelItemCollection();
             var rows = new JArray();
 
@@ -590,6 +689,12 @@ namespace Scio.Navisworks
             {
                 ["count"] = rows.Count,
                 ["selected"] = selectMatches,
+                ["model_filter"] = modelFilter,
+                ["models_scoped"] = stats.ModelsScoped,
+                ["scanned_count"] = stats.ScannedCount,
+                ["elapsed_ms"] = stats.ElapsedMs,
+                ["timed_out"] = stats.TimedOut,
+                ["cancelled"] = stats.Cancelled,
                 ["items"] = rows
             };
         }

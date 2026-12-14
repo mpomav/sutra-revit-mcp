@@ -222,6 +222,7 @@ namespace Scio.Server
             LocalToolsRegistrar.RegisterAll(_registry);
             CadToolsRegistrar.RegisterAll(_registry);
             NavisToolsRegistrar.RegisterAll(_registry);
+            MsProjectToolsRegistrar.RegisterAll(_registry);
 
             _registry.RegisterRemoteTool(new ToolDescriptor
             {

@@ -32,8 +32,8 @@ namespace Scio.Server
         public const string ToolName = "scio_code_mode";
         private const int DefaultMaxToolCalls = 25;
         private const int HardMaxToolCalls = 100;
-        private const int DefaultMaxSteps = 50_000;
-        private const int HardMaxSteps = 200_000;
+        private const int DefaultMaxSteps = 150_000;
+        private const int HardMaxSteps = 500_000;
         private const int DefaultTimeoutMs = 30_000;
         private const int HardTimeoutMs = 120_000;
         private const int DefaultMaxOutputBytes = 32 * 1024;
@@ -47,7 +47,10 @@ namespace Scio.Server
                 "Execute a short sandboxed JS script locally inside Scio.Server to orchestrate multiple SCIO tools " +
                 "in one turn (loops, filtering, aggregation, branching) and return only the compact final result. " +
                 "Inside the script, use `scio.call(name, args)` (or `call(name, args)` or `scio.<tool>(args)`), " +
-                "`scio.search(query)` and `scio.describe(name)`. All SCIO permission, toolset, dry_run and " +
+                "`scio.tryCall(name, args)` (returns `{ok, data, error}` without aborting on tool failure), " +
+                "`scio.search(query)` and `scio.describe(name)`. Note: `scio.call(...)` returns the tool's `data` payload " +
+                "directly (no `{ok}` wrapper) and throws on error; use `scio.tryCall(...)` when you want an `{ok, data, error}` envelope. " +
+                "All SCIO permission, toolset, dry_run and " +
                 "verification gates still apply; `scio_execute_python` and `scio_promote_script` (list/show/invocation) " +
                 "are permitted only when python_authorized=true and read_only=false (with external scripts restricted to " +
                 "allowed_script_roots); `scio_cad_run_lisp` is permitted only when lisp_authorized=true and read_only=false " +
@@ -62,7 +65,7 @@ namespace Scio.Server
 ""inputs"":{""type"":""object"",""description"":""Optional JSON object exposed inside the script as `inputs`.""},
 ""read_only"":{""type"":""boolean"",""default"":true,""description"":""When true (default), refuses any mutating, destructive, or uncontracted tool call (fail-closed). Set false explicitly to permit writes.""},
 ""max_tool_calls"":{""type"":""integer"",""minimum"":1,""maximum"":100,""default"":25,""description"":""Maximum SCIO tool calls allowed in this script run.""},
-""max_steps"":{""type"":""integer"",""minimum"":100,""maximum"":200000,""default"":50000,""description"":""Maximum AST evaluation steps.""},
+""max_steps"":{""type"":""integer"",""minimum"":100,""maximum"":500000,""default"":150000,""description"":""Maximum AST evaluation steps.""},
 ""timeout_ms"":{""type"":""integer"",""minimum"":100,""maximum"":120000,""default"":30000,""description"":""Wall-clock timeout in milliseconds.""},
 ""max_output_bytes"":{""type"":""integer"",""minimum"":512,""maximum"":131072,""default"":32768,""description"":""Maximum UTF-8 byte size for `result`.""},
 ""trace_mode"":{""type"":""string"",""enum"":[""full"",""errors"",""none""],""default"":""full"",""description"":""Controls per-step trace verbosity on success: 'full' (default), 'errors' (only failed/blocked steps), or 'none' (omit trace array to save tokens on batch runs).""}
@@ -312,6 +315,49 @@ namespace Scio.Server
                 return InvokeScioTool(name, callArgs);
             };
 
+            CodeModeEngine.HostCallable tryCallFn = fnArgs =>
+            {
+                if (fnArgs.Count == 0)
+                {
+                    return new Dictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["ok"] = false,
+                        ["data"] = null,
+                        ["error"] = "scio.tryCall(name, args) requires a tool name."
+                    };
+                }
+                string name = CodeModeEngine.FormatValue(fnArgs[0]);
+                JObject callArgs = fnArgs.Count >= 2 ? CodeModeEngine.ToJToken(fnArgs[1]) as JObject : new JObject();
+                try
+                {
+                    object data = InvokeScioTool(name, callArgs);
+                    return new Dictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["ok"] = true,
+                        ["data"] = data,
+                        ["error"] = null
+                    };
+                }
+                catch (CodeModeException cme) when (cme.Code == "tool_error")
+                {
+                    return new Dictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["ok"] = false,
+                        ["data"] = null,
+                        ["error"] = cme.Message
+                    };
+                }
+                catch (Exception ex) when (!(ex is CodeModeException) && !(ex is OperationCanceledException))
+                {
+                    return new Dictionary<string, object>(StringComparer.Ordinal)
+                    {
+                        ["ok"] = false,
+                        ["data"] = null,
+                        ["error"] = ex.Message
+                    };
+                }
+            };
+
             CodeModeEngine.HostCallable searchFn = fnArgs =>
             {
                 var qArgs = new JObject();
@@ -337,8 +383,10 @@ namespace Scio.Server
                     return InvokeScioTool(prop, callArgs);
                 }));
             scioObj["call"] = callFn;
+            scioObj["tryCall"] = tryCallFn;
             scioObj["search"] = searchFn;
             scioObj["describe"] = describeFn;
+            scioObj["now"] = (CodeModeEngine.HostCallable)(_ => (double)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
             var geoObj = new Dictionary<string, object>(StringComparer.Ordinal)
             {
@@ -360,6 +408,7 @@ namespace Scio.Server
                 ["scio"] = scioObj,
                 ["geo"] = geoObj,
                 ["call"] = callFn,
+                ["tryCall"] = tryCallFn,
                 ["search"] = searchFn,
                 ["describe"] = describeFn,
                 ["inputs"] = inputs != null ? CodeModeEngine.FromJToken(inputs) : new Dictionary<string, object>(StringComparer.Ordinal)

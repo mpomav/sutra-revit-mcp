@@ -12,7 +12,9 @@ namespace Scio.Module.Structure
             yield return new QueryStructureCommand();
             yield return new RebarInspectCommand();
             yield return new RebarCreateCommand();
+            yield return new RebarColumnCommand();
             yield return new RebarCoverCommand();
+            yield return new SteelBaseplateCommand();
             yield return new StructuralConnectionsCommand();
             yield return new AnalyticalAuditCommand();
             yield return new StructuralScheduleParserCommand();

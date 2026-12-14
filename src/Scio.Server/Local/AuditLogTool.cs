@@ -58,6 +58,24 @@ namespace Scio.Server
             long elapsedMs,
             string? dbPathOverride = null)
         {
+            try
+            {
+                RecordFromDispatchCore(registry, request, response, descriptor, elapsedMs, dbPathOverride);
+            }
+            catch
+            {
+                // Audit logging must never abort or mask a completed tool dispatch.
+            }
+        }
+
+        private static void RecordFromDispatchCore(
+            ServerToolRegistry registry,
+            ToolRequest request,
+            ToolResponse response,
+            ToolDescriptor? descriptor,
+            long elapsedMs,
+            string? dbPathOverride)
+        {
             if (request == null || response == null || string.IsNullOrWhiteSpace(request.Tool)) return;
             if (SkipTools.Contains(request.Tool)) return;
 
@@ -369,11 +387,17 @@ namespace Scio.Server
             if (!string.IsNullOrWhiteSpace(fromArg)) return fromArg;
             if (response.Data is JObject data)
             {
-                return data.Value<string>("document")
+                string? direct = data.Value<string>("document")
                     ?? data.Value<string>("documento")
                     ?? data.Value<string>("document_title")
-                    ?? data.Value<string>("doc_title")
-                    ?? data["active_document"]?.Value<string>("title");
+                    ?? data.Value<string>("doc_title");
+                if (!string.IsNullOrWhiteSpace(direct)) return direct;
+
+                JToken? activeDoc = data["active_document"];
+                if (activeDoc?.Type == JTokenType.String)
+                    return activeDoc.Value<string>();
+                if (activeDoc is JObject activeDocObj)
+                    return activeDocObj.Value<string>("title");
             }
             return null;
         }

@@ -340,7 +340,7 @@ namespace Scio.Module.IsoInterop
         }
     }
 
-    [ScioTool("scio_export_excel_csv", "interop", "Export model elements and specified parameters to an Excel-compatible UTF-8 BOM CSV file.", ReadOnly = true, OpenWorld = true)]
+    [ScioTool("scio_export_excel_csv", "interop", "Export model elements and specified parameters to an Excel-compatible UTF-8 BOM CSV file (defaults to %USERPROFILE%\\.scio\\salidas\\), with optional parameter filters and bounding-box columns.", ReadOnly = true, OpenWorld = true)]
     public sealed class ExportExcelCsvCommand : IRevitCommand
     {
         [ScioParam("category", "Category name to export.", Required = true)]
@@ -349,8 +349,14 @@ namespace Scio.Module.IsoInterop
         [ScioParam("parameters", "List of parameter names to include as columns.", Required = true)]
         public List<string> Parameters { get; set; } = new List<string>();
 
-        [ScioParam("output_path", "Absolute output .csv file path.", Required = true)]
+        [ScioParam("output_path", "Optional output .csv file path. Defaults to %USERPROFILE%\\.scio\\salidas\\<category>_<timestamp>.csv; relative paths resolve inside .scio\\salidas\\.", Required = false)]
         public string OutputPath { get; set; } = string.Empty;
+
+        [ScioParam("filters", "Optional parameter filter object { param_name, param_value } or array of filter objects.")]
+        public JToken? Filters { get; set; }
+
+        [ScioParam("include_bbox", "If true, include MinX_mm..MaxZ_mm bounding-box columns (default false).")]
+        public bool IncludeBbox { get; set; } = false;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(ExportExcelCsvCommand));
 
@@ -359,27 +365,90 @@ namespace Scio.Module.IsoInterop
             var doc = context.RequireActiveDocument(request.TargetDocument);
             var cat = RevitElementKit.ResolveDocumentCategory(doc, request.Arguments.Value<string>("category"));
             var paramNames = (request.Arguments["parameters"] as JArray)?.Select(t => t.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? new List<string>();
-            string outPath = request.Arguments.Value<string>("output_path") ?? string.Empty;
-            if (cat == null || string.IsNullOrWhiteSpace(outPath))
-                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'category' and 'output_path' required.");
+            if (cat == null)
+                return ToolResponse.Refusal(request.RequestId, "invalid_request", "Valid 'category' required.");
 
-            string? dir = Path.GetDirectoryName(outPath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            bool includeBbox = request.Arguments.Value<bool?>("include_bbox") ?? false;
+            var filterList = new List<(string Name, string Value)>();
+            JToken? filtersTok = request.Arguments["filters"];
+            if (filtersTok is JObject singleFilter)
+            {
+                string fn = (singleFilter.Value<string>("param_name") ?? string.Empty).Trim();
+                string fv = (singleFilter.Value<string>("param_value") ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(fn)) filterList.Add((fn, fv));
+            }
+            else if (filtersTok is JArray filterArr)
+            {
+                foreach (var fo in filterArr.OfType<JObject>())
+                {
+                    string fn = (fo.Value<string>("param_name") ?? string.Empty).Trim();
+                    string fv = (fo.Value<string>("param_value") ?? string.Empty).Trim();
+                    if (!string.IsNullOrEmpty(fn)) filterList.Add((fn, fv));
+                }
+            }
+
+            string requestedPath = (request.Arguments.Value<string>("output_path") ?? string.Empty).Trim();
+            string safeCat = Regex.Replace(cat.Name ?? "export", @"[^a-zA-Z0-9_-]+", "_").Trim('_');
+            if (string.IsNullOrEmpty(safeCat)) safeCat = "export";
+            string defaultFile = $"export_{safeCat}_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
+            string outPath = ScioPaths.ResolveSalidasFile(requestedPath, defaultFile);
+
+            string? deliverableWarning = null;
+            if (!string.IsNullOrEmpty(requestedPath) && Path.IsPathRooted(requestedPath) &&
+                !outPath.StartsWith(ScioPaths.SalidasDir(), StringComparison.OrdinalIgnoreCase) &&
+                Regex.IsMatch(outPath, @"(entregable|deliverable|lev\.|emision|final)", RegexOptions.IgnoreCase))
+            {
+                deliverableWarning = $"Output path '{outPath}' appears to be inside a deliverables folder. Omit 'output_path' to write to '{ScioPaths.SalidasDir()}' by default.";
+            }
 
             var sb = new StringBuilder();
             sb.Append("ElementId,UniqueId,Category,Family,Type");
+            if (includeBbox) sb.Append(",MinX_mm,MinY_mm,MinZ_mm,MaxX_mm,MaxY_mm,MaxZ_mm");
             foreach (string pn in paramNames) sb.Append(',').Append(InteropKit.CsvCell(pn));
             sb.AppendLine();
 
             int rows = 0;
             foreach (var el in new FilteredElementCollector(doc).OfCategoryId(cat.Id).WhereElementIsNotElementType())
             {
+                if (filterList.Count > 0)
+                {
+                    bool ok = true;
+                    foreach (var flt in filterList)
+                    {
+                        var fp = RevitElementKit.FindParameter(el, flt.Name, includeType: true);
+                        if (fp == null) { ok = false; break; }
+                        if (!string.IsNullOrEmpty(flt.Value))
+                        {
+                            string disp = RevitElementKit.ReadParameterDisplay(fp);
+                            if (disp.IndexOf(flt.Value, StringComparison.OrdinalIgnoreCase) < 0) { ok = false; break; }
+                        }
+                    }
+                    if (!ok) continue;
+                }
+
                 var et = doc.GetElement(el.GetTypeId()) as ElementType;
                 sb.Append(IdCompat.ToInt64(el.Id)).Append(',')
                   .Append(InteropKit.CsvCell(el.UniqueId)).Append(',')
                   .Append(InteropKit.CsvCell(cat.Name)).Append(',')
                   .Append(InteropKit.CsvCell(et?.FamilyName)).Append(',')
                   .Append(InteropKit.CsvCell(et?.Name ?? el.Name));
+                if (includeBbox)
+                {
+                    var bb = el.get_BoundingBox(null);
+                    if (bb != null)
+                    {
+                        sb.Append(',').Append(Math.Round(UnitKit.FeetToMm(bb.Min.X), 1).ToString(CultureInfo.InvariantCulture))
+                          .Append(',').Append(Math.Round(UnitKit.FeetToMm(bb.Min.Y), 1).ToString(CultureInfo.InvariantCulture))
+                          .Append(',').Append(Math.Round(UnitKit.FeetToMm(bb.Min.Z), 1).ToString(CultureInfo.InvariantCulture))
+                          .Append(',').Append(Math.Round(UnitKit.FeetToMm(bb.Max.X), 1).ToString(CultureInfo.InvariantCulture))
+                          .Append(',').Append(Math.Round(UnitKit.FeetToMm(bb.Max.Y), 1).ToString(CultureInfo.InvariantCulture))
+                          .Append(',').Append(Math.Round(UnitKit.FeetToMm(bb.Max.Z), 1).ToString(CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        sb.Append(",,,,,,");
+                    }
+                }
                 foreach (string pn in paramNames)
                 {
                     string v = RevitElementKit.ReadParameterDisplay(RevitElementKit.FindParameter(el, pn, includeType: true));
@@ -390,12 +459,15 @@ namespace Scio.Module.IsoInterop
             }
 
             File.WriteAllText(outPath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            return ToolResponse.Success(request.RequestId, new JObject
+            var respData = new JObject
             {
                 ["path"] = outPath,
                 ["category"] = cat.Name,
                 ["rows"] = rows
-            }, $"Exported {rows} row(s) of '{cat.Name}' to '{outPath}'.");
+            };
+            if (!string.IsNullOrEmpty(deliverableWarning))
+                respData["warning"] = deliverableWarning;
+            return ToolResponse.Success(request.RequestId, respData, $"Exported {rows} row(s) of '{cat.Name}' to '{outPath}'.");
         }
     }
 

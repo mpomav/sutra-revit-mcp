@@ -7,6 +7,7 @@ using System.Text;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Newtonsoft.Json.Linq;
+using Scio.Cad.Core;
 using Scio.Revit.Core;
 
 namespace Scio.Cad.Commands
@@ -31,24 +32,32 @@ namespace Scio.Cad.Commands
 
         public static JObject Execute(JObject args)
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null)
-                throw new InvalidOperationException("No active AutoCAD / Civil 3D drawing is open.");
-
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             string spaceMode = ((string)args["space"] ?? "model").Trim().ToLowerInvariant();
             string layerFilter = ((string)args["layer_filter"] ?? "").Trim();
+            string unitsOverrideRaw = (string)args["units_override"];
             int maxGroups = Math.Max(1, Math.Min(500, (int?)args["max_groups"] ?? 50));
 
-            Database db = doc.Database;
             var groups = new Dictionary<string, GroupRow>(StringComparer.Ordinal);
             var rawRows = new List<string>();
-            rawRows.Add("handle,space,entity_type,layer,block_name,length,area,color_index");
+            rawRows.Add("handle,space,entity_type,layer,block_name,length,area,color_index,cx,cy,x0,y0,x1,y1,texto_norm");
 
             int totalEntities = 0;
+            string docName = "drawing";
+            string unitsStr = "";
+            double scaleToMm = 1.0;
+            string unitsOverride = null;
+            bool isSideDb = false;
 
-            using (doc.LockDocument())
-            using (Transaction tr = db.TransactionManager.StartTransaction())
+            using (var scope = CadSideDbScope.Open(args))
             {
+                Database db = scope.Database;
+                Transaction tr = scope.Transaction;
+                isSideDb = scope.IsSideDatabase;
+                docName = scope.DrawingName;
+                unitsStr = db.Insunits.ToString();
+                scaleToMm = CadCoordKit.ResolveScaleToMm(db.Insunits, unitsOverrideRaw, out unitsOverride);
+
                 var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
                 var spacesToScan = new List<KeyValuePair<string, ObjectId>>();
 
@@ -111,6 +120,33 @@ namespace Scio.Cad.Commands
                         g.TotalLength += length;
                         g.TotalArea += area;
 
+                        double cx = 0, cy = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+                        try
+                        {
+                            Extents3d ext = ent.GeometricExtents;
+                            x0 = ext.MinPoint.X; y0 = ext.MinPoint.Y;
+                            x1 = ext.MaxPoint.X; y1 = ext.MaxPoint.Y;
+                            cx = 0.5 * (x0 + x1);
+                            cy = 0.5 * (y0 + y1);
+                        }
+                        catch { }
+
+                        string textoNorm = string.Empty;
+                        if (ent is DBText dt)
+                        {
+                            textoNorm = CadCoordKit.CleanAutoCadText(dt.TextString, " ").Replace("\u2205", "Ø");
+                            cx = dt.Position.X; cy = dt.Position.Y;
+                        }
+                        else if (ent is MText mt)
+                        {
+                            textoNorm = CadCoordKit.CleanAutoCadText(mt.Text, " ").Replace("\u2205", "Ø");
+                            cx = mt.Location.X; cy = mt.Location.Y;
+                        }
+                        else if (ent is BlockReference brPos)
+                        {
+                            cx = brPos.Position.X; cy = brPos.Position.Y;
+                        }
+
                         rawRows.Add(string.Join(",",
                             Csv(ent.Handle.ToString()),
                             Csv(sp.Key),
@@ -119,18 +155,27 @@ namespace Scio.Cad.Commands
                             Csv(blockName),
                             length.ToString("0.####", CultureInfo.InvariantCulture),
                             area.ToString("0.####", CultureInfo.InvariantCulture),
-                            ent.ColorIndex.ToString(CultureInfo.InvariantCulture)));
+                            ent.ColorIndex.ToString(CultureInfo.InvariantCulture),
+                            (cx * scaleToMm).ToString("0.##", CultureInfo.InvariantCulture),
+                            (cy * scaleToMm).ToString("0.##", CultureInfo.InvariantCulture),
+                            (x0 * scaleToMm).ToString("0.##", CultureInfo.InvariantCulture),
+                            (y0 * scaleToMm).ToString("0.##", CultureInfo.InvariantCulture),
+                            (x1 * scaleToMm).ToString("0.##", CultureInfo.InvariantCulture),
+                            (y1 * scaleToMm).ToString("0.##", CultureInfo.InvariantCulture),
+                            Csv(textoNorm)));
                     }
                 }
 
-                tr.Commit();
+                scope.Complete();
             }
 
             string salidasDir = Path.Combine(ScioPaths.DataRoot(), "salidas");
             Directory.CreateDirectory(salidasDir);
-            string safeDoc = SanitizeFileName(Path.GetFileNameWithoutExtension(doc.Name));
+            string safeDoc = SanitizeFileName(Path.GetFileNameWithoutExtension(docName));
             string csvPath = Path.Combine(salidasDir, "cad_censo_" + safeDoc + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv");
             File.WriteAllLines(csvPath, rawRows, new UTF8Encoding(false));
+            sw.Stop();
+            CadLog.Info("cad_censo path=" + docName + " side=" + isSideDb + " entities=" + totalEntities + " ms=" + sw.ElapsedMilliseconds);
 
             var sorted = groups.Values.OrderByDescending(x => x.Count).ToList();
             var sample = new JArray();
@@ -148,16 +193,22 @@ namespace Scio.Cad.Commands
                 });
             }
 
-            return new JObject
+            var resp = new JObject
             {
-                ["document"] = Path.GetFileName(doc.Name),
-                ["units"] = db.Insunits.ToString(),
+                ["document"] = docName,
+                ["is_side_database"] = isSideDb,
+                ["units"] = unitsStr,
+                ["source_units"] = unitsStr,
+                ["scale_to_mm"] = scaleToMm,
                 ["space"] = spaceMode,
                 ["total_entities"] = totalEntities,
                 ["total_groups"] = sorted.Count,
+                ["elapsed_ms"] = sw.ElapsedMilliseconds,
                 ["csv_path"] = csvPath,
                 ["top_groups"] = sample
             };
+            if (!string.IsNullOrEmpty(unitsOverride)) resp["units_override"] = unitsOverride;
+            return resp;
         }
 
         private static double TryGetLength(Entity ent)

@@ -90,6 +90,12 @@ namespace Scio.Module.CoreRead
         [ScioParam("audit", "If true, runs Revit audit on open.")]
         public bool Audit { get; set; }
 
+        [ScioParam("load_links", "If false, closes all worksets on open (for workshared models) to skip loading heavy Revit links (default true).")]
+        public bool LoadLinks { get; set; } = true;
+
+        [ScioParam("timeout_sec", "Optional IPC timeout in seconds for large .rvt models (30-900, default 300).")]
+        public int TimeoutSec { get; set; } = 300;
+
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(OpenDocumentCommand));
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
@@ -101,6 +107,7 @@ namespace Scio.Module.CoreRead
             bool activate = request.Arguments.Value<bool?>("activate") ?? true;
             bool detach = request.Arguments.Value<bool?>("detach") ?? false;
             bool audit = request.Arguments.Value<bool?>("audit") ?? false;
+            bool loadLinks = request.Arguments.Value<bool?>("load_links") ?? true;
 
             var modelPath = ModelPathUtils.ConvertUserVisiblePathToModelPath(filePath);
             var opts = new OpenOptions
@@ -110,6 +117,14 @@ namespace Scio.Module.CoreRead
                     ? DetachFromCentralOption.DetachAndPreserveWorksets
                     : DetachFromCentralOption.DoNotDetach
             };
+            if (!loadLinks)
+            {
+                try
+                {
+                    opts.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets));
+                }
+                catch { }
+            }
 
             Document opened;
             if (activate)

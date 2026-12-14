@@ -385,6 +385,15 @@ namespace Scio.Module.Modeling
         [ScioParam("new_type_id", "Target ElementType ID for change_type.")]
         public long? NewTypeId { get; set; }
 
+        [ScioParam("keep_base_level", "When true on vertical copy/move (dz != 0), preserves each element's original Base Constraint/Level, adds dz to Base Offset, and preserves Unconnected Height / Top Offset instead of letting Revit reassign to an intermediate level (default false).")]
+        public bool KeepBaseLevel { get; set; } = false;
+
+        [ScioParam("disallow_joins", "When true on move/rotate, temporarily unjoins geometry and disallows framing/wall end joins before transforming, then restores joins afterward in a single transaction so ElementId is preserved (default false).")]
+        public bool DisallowJoins { get; set; } = false;
+
+        [ScioParam("rejoin", "When disallow_joins=true, attempts to re-join previously joined elements and re-allow end joins after moving (default true).")]
+        public bool Rejoin { get; set; } = true;
+
         [ScioParam("dry_run", "Preview without committing (default true).")]
         public bool DryRun { get; set; } = true;
 
@@ -399,6 +408,9 @@ namespace Scio.Module.Modeling
                 return ToolResponse.Refusal(request.RequestId, "no_elements", "No matching elements found.");
 
             var ids = elements.Select(e => e.Id).ToList();
+            bool keepBaseLevel = request.Arguments.Value<bool?>("keep_base_level") ?? false;
+            bool disallowJoins = request.Arguments.Value<bool?>("disallow_joins") ?? false;
+            bool rejoin = request.Arguments.Value<bool?>("rejoin") ?? true;
             bool dryRun = request.DryRun ?? request.Arguments.Value<bool?>("dry_run") ?? true;
 
             return TransactionPipeline.RunVerified(
@@ -414,14 +426,49 @@ namespace Scio.Module.Modeling
                         case "move":
                         {
                             var vec = ModelingGeometryKit.ParsePointMm(request.Arguments["translation_mm"]);
+                            var snaps = (keepBaseLevel && Math.Abs(vec.Z) > 1e-6) ? elements.Select(CaptureVerticalState).ToList() : null;
+                            var joinState = disallowJoins ? ReleaseJoinsBeforeTransform(d, elements) : null;
                             ElementTransformUtils.MoveElements(d, ids, vec);
+                            if (snaps != null)
+                            {
+                                d.Regenerate();
+                                for (int i = 0; i < elements.Count; i++)
+                                    RestoreVerticalState(elements[i], snaps[i], vec.Z);
+                                result["keep_base_level_applied"] = true;
+                            }
+                            if (joinState != null)
+                            {
+                                d.Regenerate();
+                                ApplyJoinRestoreReport(d, elements, joinState, rejoin, result);
+                            }
                             break;
                         }
                         case "copy":
                         {
                             var vec = ModelingGeometryKit.ParsePointMm(request.Arguments["translation_mm"]);
-                            var copied = ElementTransformUtils.CopyElements(d, ids, vec);
-                            result["copied_ids"] = new JArray(copied.Select(IdCompat.ToInt64));
+                            if (keepBaseLevel && Math.Abs(vec.Z) > 1e-6)
+                            {
+                                var copiedIds = new List<ElementId>(elements.Count);
+                                var snaps = elements.Select(CaptureVerticalState).ToList();
+                                for (int i = 0; i < elements.Count; i++)
+                                {
+                                    var oneCopy = ElementTransformUtils.CopyElements(d, new List<ElementId> { elements[i].Id }, vec);
+                                    foreach (var cid in oneCopy)
+                                    {
+                                        copiedIds.Add(cid);
+                                        var copyEl = d.GetElement(cid);
+                                        if (copyEl != null)
+                                            RestoreVerticalState(copyEl, snaps[i], vec.Z);
+                                    }
+                                }
+                                result["copied_ids"] = new JArray(copiedIds.Select(IdCompat.ToInt64));
+                                result["keep_base_level_applied"] = true;
+                            }
+                            else
+                            {
+                                var copied = ElementTransformUtils.CopyElements(d, ids, vec);
+                                result["copied_ids"] = new JArray(copied.Select(IdCompat.ToInt64));
+                            }
                             break;
                         }
                         case "rotate":
@@ -431,7 +478,13 @@ namespace Scio.Module.Modeling
                                 : XYZ.Zero;
                             double rad = UnitKit.DegToRad(request.Arguments.Value<double?>("angle_deg") ?? 0.0);
                             var axis = Line.CreateBound(origin, origin + XYZ.BasisZ);
+                            var joinState = disallowJoins ? ReleaseJoinsBeforeTransform(d, elements) : null;
                             ElementTransformUtils.RotateElements(d, ids, axis, rad);
+                            if (joinState != null)
+                            {
+                                d.Regenerate();
+                                ApplyJoinRestoreReport(d, elements, joinState, rejoin, result);
+                            }
                             break;
                         }
                         case "pin":
@@ -456,6 +509,219 @@ namespace Scio.Module.Modeling
                 },
                 (d, staged) => staged,
                 $"Applied '{action}' to {ids.Count} element(s).");
+        }
+
+        private sealed class ReleasedJoinState
+        {
+            public List<(ElementId A, ElementId B)> UnjoinedPairs { get; } = new List<(ElementId, ElementId)>();
+            public int EndJoinsDisallowed { get; set; }
+        }
+
+        private static ReleasedJoinState ReleaseJoinsBeforeTransform(Document doc, List<Element> elements)
+        {
+            var state = new ReleasedJoinState();
+            var seenPairs = new HashSet<(long, long)>();
+
+            foreach (var el in elements)
+            {
+                // 1. Unjoin all geometry joins
+                try
+                {
+                    var joined = JoinGeometryUtils.GetJoinedElements(doc, el);
+                    if (joined != null)
+                    {
+                        long idA = IdCompat.ToInt64(el.Id);
+                        foreach (ElementId otherId in joined)
+                        {
+                            long idB = IdCompat.ToInt64(otherId);
+                            var pairKey = idA < idB ? (idA, idB) : (idB, idA);
+                            if (!seenPairs.Add(pairKey)) continue;
+                            var other = doc.GetElement(otherId);
+                            if (other == null) continue;
+                            try
+                            {
+                                if (JoinGeometryUtils.AreElementsJoined(doc, el, other))
+                                {
+                                    JoinGeometryUtils.UnjoinGeometry(doc, el, other);
+                                    state.UnjoinedPairs.Add((el.Id, otherId));
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+
+                // 2. Disallow structural framing / wall end joins
+                if (el is FamilyInstance fi)
+                {
+                    try
+                    {
+                        if (StructuralFramingUtils.CanSetEndReference(fi, 0) || fi.StructuralType == StructuralType.Beam || fi.StructuralType == StructuralType.Brace)
+                        {
+                            StructuralFramingUtils.DisallowJoinAtEnd(fi, 0);
+                            StructuralFramingUtils.DisallowJoinAtEnd(fi, 1);
+                            state.EndJoinsDisallowed += 2;
+                        }
+                    }
+                    catch { }
+                }
+                else if (el is Wall w)
+                {
+                    try
+                    {
+                        WallUtils.DisallowWallJoinAtEnd(w, 0);
+                        WallUtils.DisallowWallJoinAtEnd(w, 1);
+                        state.EndJoinsDisallowed += 2;
+                    }
+                    catch { }
+                }
+            }
+
+            doc.Regenerate();
+            return state;
+        }
+
+        private static void ApplyJoinRestoreReport(Document doc, List<Element> elements, ReleasedJoinState state, bool rejoin, JObject result)
+        {
+            int rejoined = 0;
+            int rejoinSkipped = 0;
+
+            if (rejoin)
+            {
+                foreach (var el in elements)
+                {
+                    if (el is FamilyInstance fi)
+                    {
+                        try
+                        {
+                            if (fi.StructuralType == StructuralType.Beam || fi.StructuralType == StructuralType.Brace)
+                            {
+                                StructuralFramingUtils.AllowJoinAtEnd(fi, 0);
+                                StructuralFramingUtils.AllowJoinAtEnd(fi, 1);
+                            }
+                        }
+                        catch { }
+                    }
+                    else if (el is Wall w)
+                    {
+                        try
+                        {
+                            WallUtils.AllowWallJoinAtEnd(w, 0);
+                            WallUtils.AllowWallJoinAtEnd(w, 1);
+                        }
+                        catch { }
+                    }
+                }
+
+                foreach (var (idA, idB) in state.UnjoinedPairs)
+                {
+                    var a = doc.GetElement(idA);
+                    var b = doc.GetElement(idB);
+                    if (a == null || b == null) { rejoinSkipped++; continue; }
+                    try
+                    {
+                        if (!JoinGeometryUtils.AreElementsJoined(doc, a, b))
+                            JoinGeometryUtils.JoinGeometry(doc, a, b);
+                        rejoined++;
+                    }
+                    catch
+                    {
+                        rejoinSkipped++;
+                    }
+                }
+            }
+
+            result["disallow_joins_applied"] = true;
+            result["unjoined_count"] = state.UnjoinedPairs.Count;
+            result["end_joins_disallowed"] = state.EndJoinsDisallowed;
+            result["rejoined_count"] = rejoined;
+            result["rejoin_skipped"] = rejoinSkipped;
+        }
+
+        private sealed class VerticalStateSnapshot
+        {
+            public ElementId? BaseLevelId;
+            public double? BaseOffsetFt;
+            public ElementId? TopLevelId;
+            public double? TopOffsetFt;
+            public double? UnconnectedHeightFt;
+            public BuiltInParameter BaseLevelParam;
+            public BuiltInParameter BaseOffsetParam;
+        }
+
+        private static VerticalStateSnapshot CaptureVerticalState(Element el)
+        {
+            var snap = new VerticalStateSnapshot();
+            var baseCandidates = new[]
+            {
+                (BuiltInParameter.WALL_BASE_CONSTRAINT, BuiltInParameter.WALL_BASE_OFFSET),
+                (BuiltInParameter.FAMILY_BASE_LEVEL_PARAM, BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM),
+                (BuiltInParameter.SCHEDULE_BASE_LEVEL_PARAM, BuiltInParameter.SCHEDULE_BASE_LEVEL_OFFSET_PARAM),
+                (BuiltInParameter.FAMILY_LEVEL_PARAM, BuiltInParameter.INSTANCE_ELEVATION_PARAM)
+            };
+            foreach (var (lvlP, offP) in baseCandidates)
+            {
+                var pLvl = el.get_Parameter(lvlP);
+                var pOff = el.get_Parameter(offP);
+                if (pLvl != null && pOff != null && !pLvl.IsReadOnly && !pOff.IsReadOnly)
+                {
+                    snap.BaseLevelParam = lvlP;
+                    snap.BaseOffsetParam = offP;
+                    snap.BaseLevelId = pLvl.AsElementId();
+                    snap.BaseOffsetFt = pOff.AsDouble();
+                    break;
+                }
+            }
+
+            var pTopLvl = el.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE);
+            if (pTopLvl != null && !pTopLvl.IsReadOnly)
+                snap.TopLevelId = pTopLvl.AsElementId();
+
+            var pTopOff = el.get_Parameter(BuiltInParameter.WALL_TOP_OFFSET);
+            if (pTopOff != null && !pTopOff.IsReadOnly)
+                snap.TopOffsetFt = pTopOff.AsDouble();
+
+            var pHeight = el.get_Parameter(BuiltInParameter.WALL_USER_HEIGHT_PARAM);
+            if (pHeight != null && !pHeight.IsReadOnly)
+                snap.UnconnectedHeightFt = pHeight.AsDouble();
+
+            return snap;
+        }
+
+        private static void RestoreVerticalState(Element el, VerticalStateSnapshot snap, double dzFt)
+        {
+            try
+            {
+                if (snap.BaseLevelId != null && snap.BaseLevelId != ElementId.InvalidElementId)
+                {
+                    var pLvl = el.get_Parameter(snap.BaseLevelParam);
+                    if (pLvl != null && !pLvl.IsReadOnly) pLvl.Set(snap.BaseLevelId);
+                }
+                if (snap.BaseOffsetFt.HasValue)
+                {
+                    var pOff = el.get_Parameter(snap.BaseOffsetParam);
+                    if (pOff != null && !pOff.IsReadOnly) pOff.Set(snap.BaseOffsetFt.Value + dzFt);
+                }
+                bool isUnconnected = snap.TopLevelId == null || snap.TopLevelId == ElementId.InvalidElementId;
+                if (isUnconnected && snap.UnconnectedHeightFt.HasValue)
+                {
+                    var pHeight = el.get_Parameter(BuiltInParameter.WALL_USER_HEIGHT_PARAM);
+                    if (pHeight != null && !pHeight.IsReadOnly) pHeight.Set(snap.UnconnectedHeightFt.Value);
+                }
+                else if (!isUnconnected)
+                {
+                    var pTopLvl = el.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE);
+                    if (pTopLvl != null && !pTopLvl.IsReadOnly && snap.TopLevelId != null)
+                        pTopLvl.Set(snap.TopLevelId);
+                    if (snap.TopOffsetFt.HasValue)
+                    {
+                        var pTopOff = el.get_Parameter(BuiltInParameter.WALL_TOP_OFFSET);
+                        if (pTopOff != null && !pTopOff.IsReadOnly) pTopOff.Set(snap.TopOffsetFt.Value + dzFt);
+                    }
+                }
+            }
+            catch { }
         }
     }
 

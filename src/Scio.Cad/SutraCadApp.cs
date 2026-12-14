@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Windows.Threading;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.Runtime;
+using Newtonsoft.Json.Linq;
 using Scio.Cad.Commands;
 using Scio.Cad.Core;
 using Scio.Cad.Transport;
@@ -42,6 +43,10 @@ namespace Scio.Cad
             dispatcher.Register("cad_context", CadContextCommand.Execute);
             dispatcher.Register("cad_censo", CadCensoCommand.Execute);
             dispatcher.Register("cad_texts", CadTextsCommand.Execute);
+            dispatcher.Register("cad_export_texts", CadExportTextsCommand.Execute);
+            dispatcher.Register("cad_open", CadOpenCommand.Execute);
+            dispatcher.Register("cad_close", args => { var a = (JObject)(args != null ? args.DeepClone() : new JObject()); a["action"] = "close"; return CadOpenCommand.Execute(a); });
+            dispatcher.Register("cad_diff", CadSideDiffCommand.Execute);
             dispatcher.Register("cad_entities", CadEntitiesCommand.Execute);
             dispatcher.Register("c3d_inspect", Civil3DInspectCommand.Execute);
             dispatcher.Register("cad_write", CadWriteCommand.Execute);
@@ -58,6 +63,10 @@ namespace Scio.Cad
             dispatcher.Register("cad_criteria", CadCriteriaCommand.Execute);
             dispatcher.Register("cad_struct", CadStructCommand.Execute);
             dispatcher.Register("cad_civil_draft", CadCivilDraftCommand.Execute);
+            dispatcher.Register("cad_organize_layers", CadOrganizeLayersCommand.Execute);
+            dispatcher.Register("cad_blocks", CadBlocksCommand.Execute);
+            dispatcher.Register("cad_solid3d", CadSolid3dCommand.Execute);
+            dispatcher.Register("cad_materials", CadMaterialsCommand.Execute);
             dispatcher.RegisterAsync("cad_run_lisp", CadRunLispCommand.ExecuteAsync);
 
             _pipeServer = new CadPipeServer(dispatcher, CadYear, HostKind, AddinVersion);

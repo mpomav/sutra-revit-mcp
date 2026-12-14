@@ -189,7 +189,11 @@ namespace Scio.Revit.Sdk
                             return p.Set(value.Value<bool>() ? 1 : 0);
                         if (int.TryParse(value.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int iv))
                             return p.Set(iv);
-                        error = $"Value '{value}' is not a valid integer.";
+                        if (IsYesNoParameter(p) && Scio.Abstractions.YesNoValueParser.TryParse(value.ToString(), out int yesNoVal))
+                            return p.Set(yesNoVal);
+                        error = IsYesNoParameter(p)
+                            ? $"Value '{value}' is not a valid Yes/No value (use 1/0, true/false, Yes/No, or Sí/No)."
+                            : $"Value '{value}' is not a valid integer.";
                         return false;
 
                     case StorageType.Double:
@@ -217,6 +221,18 @@ namespace Scio.Revit.Sdk
             catch (Exception ex)
             {
                 error = ex.Message;
+                return false;
+            }
+        }
+
+        private static bool IsYesNoParameter(Parameter p)
+        {
+            try
+            {
+                return p.Definition?.GetDataType() == SpecTypeId.Boolean.YesNo;
+            }
+            catch
+            {
                 return false;
             }
         }
@@ -258,7 +274,7 @@ namespace Scio.Revit.Sdk
             }
         }
 
-        public static JObject SummarizeElement(Element el, bool includeParams = false, bool includeBbox = false)
+        public static JObject SummarizeElement(Element el, bool includeParams = false, bool includeBbox = false, bool includeLocation = false)
         {
             var obj = new JObject
             {
@@ -291,6 +307,12 @@ namespace Scio.Revit.Sdk
                 if (bbox != null) obj["bbox_mm"] = bbox;
             }
 
+            if (includeLocation)
+            {
+                var loc = SerializeLocationMm(el);
+                if (loc != null) obj["location"] = loc;
+            }
+
             if (includeParams)
             {
                 var pObj = new JObject();
@@ -307,20 +329,77 @@ namespace Scio.Revit.Sdk
             return obj;
         }
 
-        public static JObject? SerializeBoundingBoxMm(BoundingBoxXYZ? bb)
+        public static JObject? SerializeBoundingBoxMm(BoundingBoxXYZ? bb, Transform? transform = null)
         {
             if (bb == null) return null;
+            XYZ minPt = bb.Min;
+            XYZ maxPt = bb.Max;
+            if (transform != null && !transform.IsIdentity)
+            {
+                var corners = new[]
+                {
+                    transform.OfPoint(new XYZ(bb.Min.X, bb.Min.Y, bb.Min.Z)),
+                    transform.OfPoint(new XYZ(bb.Max.X, bb.Min.Y, bb.Min.Z)),
+                    transform.OfPoint(new XYZ(bb.Min.X, bb.Max.Y, bb.Min.Z)),
+                    transform.OfPoint(new XYZ(bb.Max.X, bb.Max.Y, bb.Min.Z)),
+                    transform.OfPoint(new XYZ(bb.Min.X, bb.Min.Y, bb.Max.Z)),
+                    transform.OfPoint(new XYZ(bb.Max.X, bb.Min.Y, bb.Max.Z)),
+                    transform.OfPoint(new XYZ(bb.Min.X, bb.Max.Y, bb.Max.Z)),
+                    transform.OfPoint(new XYZ(bb.Max.X, bb.Max.Y, bb.Max.Z))
+                };
+                minPt = new XYZ(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Min(c => c.Z));
+                maxPt = new XYZ(corners.Max(c => c.X), corners.Max(c => c.Y), corners.Max(c => c.Z));
+            }
             return new JObject
             {
                 ["min"] = new JArray(
-                    Math.Round(UnitKit.FeetToMm(bb.Min.X), 1),
-                    Math.Round(UnitKit.FeetToMm(bb.Min.Y), 1),
-                    Math.Round(UnitKit.FeetToMm(bb.Min.Z), 1)),
+                    Math.Round(UnitKit.FeetToMm(minPt.X), 1),
+                    Math.Round(UnitKit.FeetToMm(minPt.Y), 1),
+                    Math.Round(UnitKit.FeetToMm(minPt.Z), 1)),
                 ["max"] = new JArray(
-                    Math.Round(UnitKit.FeetToMm(bb.Max.X), 1),
-                    Math.Round(UnitKit.FeetToMm(bb.Max.Y), 1),
-                    Math.Round(UnitKit.FeetToMm(bb.Max.Z), 1))
+                    Math.Round(UnitKit.FeetToMm(maxPt.X), 1),
+                    Math.Round(UnitKit.FeetToMm(maxPt.Y), 1),
+                    Math.Round(UnitKit.FeetToMm(maxPt.Z), 1))
             };
+        }
+
+        public static JObject? SerializeLocationMm(Element el, Transform? transform = null)
+        {
+            if (el?.Location == null) return null;
+            bool applyXf = transform != null && !transform.IsIdentity;
+
+            if (el.Location is LocationCurve lc && lc.Curve != null)
+            {
+                XYZ p0 = applyXf ? transform!.OfPoint(lc.Curve.GetEndPoint(0)) : lc.Curve.GetEndPoint(0);
+                XYZ p1 = applyXf ? transform!.OfPoint(lc.Curve.GetEndPoint(1)) : lc.Curve.GetEndPoint(1);
+                double dx = UnitKit.FeetToMm(p1.X - p0.X);
+                double dy = UnitKit.FeetToMm(p1.Y - p0.Y);
+                double dz = UnitKit.FeetToMm(p1.Z - p0.Z);
+                double chordMm = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                double angleDeg = Math.Round(Math.Atan2(dy, dx) * 180.0 / Math.PI, 2);
+                return new JObject
+                {
+                    ["kind"] = "curve",
+                    ["start_mm"] = new JArray(Math.Round(UnitKit.FeetToMm(p0.X), 1), Math.Round(UnitKit.FeetToMm(p0.Y), 1), Math.Round(UnitKit.FeetToMm(p0.Z), 1)),
+                    ["end_mm"] = new JArray(Math.Round(UnitKit.FeetToMm(p1.X), 1), Math.Round(UnitKit.FeetToMm(p1.Y), 1), Math.Round(UnitKit.FeetToMm(p1.Z), 1)),
+                    ["length_mm"] = Math.Round(UnitKit.FeetToMm(lc.Curve.Length), 1),
+                    ["chord_mm"] = Math.Round(chordMm, 1),
+                    ["angle_deg"] = angleDeg
+                };
+            }
+
+            if (el.Location is LocationPoint lp)
+            {
+                XYZ pt = applyXf ? transform!.OfPoint(lp.Point) : lp.Point;
+                return new JObject
+                {
+                    ["kind"] = "point",
+                    ["point_mm"] = new JArray(Math.Round(UnitKit.FeetToMm(pt.X), 1), Math.Round(UnitKit.FeetToMm(pt.Y), 1), Math.Round(UnitKit.FeetToMm(pt.Z), 1)),
+                    ["rotation_deg"] = Math.Round(lp.Rotation * 180.0 / Math.PI, 2)
+                };
+            }
+
+            return null;
         }
 
         private static string NormalizeKey(string s)
@@ -343,6 +422,10 @@ namespace Scio.Revit.Sdk
                 ["floor"] = BuiltInCategory.OST_Floors,
                 ["floors"] = BuiltInCategory.OST_Floors,
                 ["suelos"] = BuiltInCategory.OST_Floors,
+                ["stair"] = BuiltInCategory.OST_Stairs,
+                ["stairs"] = BuiltInCategory.OST_Stairs,
+                ["escalera"] = BuiltInCategory.OST_Stairs,
+                ["escaleras"] = BuiltInCategory.OST_Stairs,
                 ["roof"] = BuiltInCategory.OST_Roofs,
                 ["roofs"] = BuiltInCategory.OST_Roofs,
                 ["ceiling"] = BuiltInCategory.OST_Ceilings,

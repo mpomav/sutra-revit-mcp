@@ -19,20 +19,35 @@ namespace Scio.Cad.Core
     {
         public static Document RequireActiveDocument(JObject args, bool dryRun, out string activeTitle)
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null)
+            DocumentCollection docs = Application.DocumentManager;
+            Document activeDoc = docs.MdiActiveDocument;
+            if (activeDoc == null)
                 throw new InvalidOperationException("No active AutoCAD / Civil 3D drawing is open.");
 
-            activeTitle = Path.GetFileName(doc.Name);
-            string targetDoc = ((string)args["target_document"] ?? "").Trim();
-            if (!dryRun && !string.IsNullOrEmpty(targetDoc) &&
-                !string.Equals(targetDoc, activeTitle, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(targetDoc, doc.Name, StringComparison.OrdinalIgnoreCase))
+            string targetDoc = ((string)args?["target_document"] ?? "").Trim();
+            if (!string.IsNullOrEmpty(targetDoc))
             {
+                var openNames = new List<string>();
+                foreach (Document d in docs)
+                {
+                    if (d == null) continue;
+                    string title = Path.GetFileName(d.Name);
+                    openNames.Add(title);
+                    if (string.Equals(targetDoc, title, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(targetDoc, d.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        activeTitle = title;
+                        return d;
+                    }
+                }
+
                 throw new InvalidOperationException(
-                    "Active drawing is '" + activeTitle + "', not requested target_document '" + targetDoc + "'. Nothing was written.");
+                    "Requested target_document '" + targetDoc + "' is not open. Open drawings: [" +
+                    string.Join(", ", openNames) + "]. Active drawing: '" + Path.GetFileName(activeDoc.Name) + "'.");
             }
-            return doc;
+
+            activeTitle = Path.GetFileName(activeDoc.Name);
+            return activeDoc;
         }
 
         public static Point3d ReadPoint3d(JToken tok, string field)
@@ -266,9 +281,24 @@ namespace Scio.Cad.Core
             string layer,
             short? colorAci = null)
         {
-            if (polygon == null || polygon.Count < 3) return null;
+            if (polygon == null || polygon.Count < 3)
+                throw new ArgumentException("Hatch boundary requires at least 3 points.");
+
+            // Deduplicate consecutive identical points to prevent eInvalidInput in EvaluateHatch
+            var cleanPts = new List<Point2d>(polygon.Count + 1);
+            for (int i = 0; i < polygon.Count; i++)
+            {
+                if (cleanPts.Count == 0 || !polygon[i].IsEqualTo(cleanPts[cleanPts.Count - 1], new Tolerance(1e-6, 1e-6)))
+                    cleanPts.Add(polygon[i]);
+            }
+            if (cleanPts.Count > 1 && cleanPts[0].IsEqualTo(cleanPts[cleanPts.Count - 1], new Tolerance(1e-6, 1e-6)))
+                cleanPts.RemoveAt(cleanPts.Count - 1);
+
+            if (cleanPts.Count < 3)
+                throw new ArgumentException("Hatch boundary must have at least 3 distinct vertices.");
 
             var hatch = new Hatch();
+            hatch.SetDatabaseDefaults();
             string handle = Append(ms, tr, db, hatch, layer, colorAci);
 
             string pat = string.IsNullOrWhiteSpace(patternName) ? "SOLID" : patternName.Trim().ToUpperInvariant();
@@ -277,34 +307,33 @@ namespace Scio.Cad.Core
 
             try
             {
-                hatch.PatternScale = scale;
-                hatch.PatternAngle = angleRad;
                 hatch.SetHatchPattern(HatchPatternType.PreDefined, pat);
+                if (!string.Equals(pat, "SOLID", StringComparison.OrdinalIgnoreCase))
+                {
+                    hatch.PatternScale = scale;
+                    hatch.PatternAngle = angleRad;
+                    hatch.SetHatchPattern(HatchPatternType.PreDefined, pat);
+                }
             }
             catch
             {
                 // Fallback to SOLID if a custom pattern is not installed in acadiso.pat
-                hatch.PatternScale = 1.0;
-                hatch.PatternAngle = 0.0;
                 hatch.SetHatchPattern(HatchPatternType.PreDefined, "SOLID");
             }
 
             var pts = new Point2dCollection();
             var bulges = new DoubleCollection();
-            for (int i = 0; i < polygon.Count; i++)
+            for (int i = 0; i < cleanPts.Count; i++)
             {
-                pts.Add(polygon[i]);
+                pts.Add(cleanPts[i]);
                 bulges.Add(0.0);
             }
-            // Close loop explicitly for Hatch.AppendLoop(Point2dCollection)
-            if (!polygon[0].IsEqualTo(polygon[polygon.Count - 1]))
-            {
-                pts.Add(polygon[0]);
-                bulges.Add(0.0);
-            }
+            // Explicitly close loop for HatchLoopTypes.Polyline
+            pts.Add(cleanPts[0]);
+            bulges.Add(0.0);
 
             hatch.Associative = false;
-            hatch.AppendLoop(HatchLoopTypes.Default, pts, bulges);
+            hatch.AppendLoop(HatchLoopTypes.External | HatchLoopTypes.Polyline, pts, bulges);
             hatch.EvaluateHatch(true);
             return handle;
         }
@@ -507,6 +536,230 @@ namespace Scio.Cad.Core
                 verifyTr.Commit();
             }
             return verified;
+        }
+
+        public static JArray ComputeHandlesBbox(Database db, IList<string> handles)
+        {
+            if (handles == null || handles.Count == 0) return null;
+            double minX = double.PositiveInfinity, minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+            bool any = false;
+
+            using (Transaction tr = db.TransactionManager.StartTransaction())
+            {
+                foreach (string h in handles)
+                {
+                    if (!TryResolveHandle(db, h, out ObjectId oid) || oid.IsErased) continue;
+                    if (tr.GetObject(oid, OpenMode.ForRead) is Entity ent)
+                    {
+                        try
+                        {
+                            Extents3d ext = ent.GeometricExtents;
+                            if (ext.MinPoint.X < minX) minX = ext.MinPoint.X;
+                            if (ext.MinPoint.Y < minY) minY = ext.MinPoint.Y;
+                            if (ext.MaxPoint.X > maxX) maxX = ext.MaxPoint.X;
+                            if (ext.MaxPoint.Y > maxY) maxY = ext.MaxPoint.Y;
+                            any = true;
+                        }
+                        catch
+                        {
+                            // Some entities (e.g. empty text or un-evaluated dims) may not have valid GeometricExtents
+                        }
+                    }
+                }
+                tr.Commit();
+            }
+
+            if (!any) return null;
+            return new JArray
+            {
+                Math.Round(minX, 3),
+                Math.Round(minY, 3),
+                Math.Round(maxX, 3),
+                Math.Round(maxY, 3)
+            };
+        }
+
+        public static List<string> AddDimChain(
+            BlockTableRecord ms,
+            Transaction tr,
+            Database db,
+            IList<Point3d> points,
+            double offset,
+            bool includeTotal,
+            double? rotationDeg,
+            string layer,
+            ObjectId dimStyleId)
+        {
+            var handles = new List<string>();
+            if (points == null || points.Count < 2)
+                throw new ArgumentException("dim_chain requires at least 2 points.");
+
+            Vector3d span = points[points.Count - 1] - points[0];
+            double angleRad;
+            if (rotationDeg.HasValue)
+            {
+                angleRad = rotationDeg.Value * Math.PI / 180.0;
+            }
+            else if (span.Length > 1e-6)
+            {
+                angleRad = Math.Atan2(span.Y, span.X);
+            }
+            else
+            {
+                angleRad = 0.0;
+            }
+
+            double deg = angleRad * 180.0 / Math.PI;
+            Vector3d perp = new Vector3d(-Math.Sin(angleRad), Math.Cos(angleRad), 0.0);
+            double off = Math.Abs(offset) < 1e-6 ? 1.0 : offset;
+
+            for (int i = 0; i < points.Count - 1; i++)
+            {
+                Point3d p1 = points[i];
+                Point3d p2 = points[i + 1];
+                Point3d mid = new Point3d((p1.X + p2.X) * 0.5, (p1.Y + p2.Y) * 0.5, (p1.Z + p2.Z) * 0.5);
+                Point3d dimPt = mid + perp * off;
+                handles.Add(AddLinearDim(ms, tr, db, p1, p2, dimPt, deg, layer, dimStyleId));
+            }
+
+            if (includeTotal && points.Count >= 3)
+            {
+                Point3d pFirst = points[0];
+                Point3d pLast = points[points.Count - 1];
+                Point3d mid = new Point3d((pFirst.X + pLast.X) * 0.5, (pFirst.Y + pLast.Y) * 0.5, (pFirst.Z + pLast.Z) * 0.5);
+                double totalOff = off + Math.Sign(off) * Math.Max(Math.Abs(off) * 0.6, 0.5);
+                Point3d totalPt = mid + perp * totalOff;
+                handles.Add(AddLinearDim(ms, tr, db, pFirst, pLast, totalPt, deg, layer, dimStyleId));
+            }
+
+            return handles;
+        }
+
+        public static string AddBlockInsert(
+            BlockTable bt,
+            BlockTableRecord ms,
+            Transaction tr,
+            Database db,
+            string blockName,
+            Point3d position,
+            double rotationDeg,
+            double scaleX,
+            double scaleY,
+            double scaleZ,
+            string layer,
+            short? colorAci,
+            JObject attributes)
+        {
+            string cleanName = (blockName ?? "").Trim();
+            if (string.IsNullOrEmpty(cleanName) || !bt.Has(cleanName))
+                throw new ArgumentException("Block '" + cleanName + "' was not found in the active drawing.");
+
+            var br = new BlockReference(position, bt[cleanName])
+            {
+                ScaleFactors = new Scale3d(
+                    Math.Abs(scaleX) < 1e-9 ? 1.0 : scaleX,
+                    Math.Abs(scaleY) < 1e-9 ? 1.0 : scaleY,
+                    Math.Abs(scaleZ) < 1e-9 ? 1.0 : scaleZ),
+                Rotation = rotationDeg * Math.PI / 180.0
+            };
+            string handle = Append(ms, tr, db, br, layer, colorAci);
+
+            var btr = (BlockTableRecord)tr.GetObject(bt[cleanName], OpenMode.ForRead);
+            if (btr.HasAttributeDefinitions)
+            {
+                foreach (ObjectId id in btr)
+                {
+                    if (tr.GetObject(id, OpenMode.ForRead) is AttributeDefinition ad && !ad.Constant)
+                    {
+                        var ar = new AttributeReference();
+                        ar.SetAttributeFromBlock(ad, br.BlockTransform);
+                        ar.Position = ad.Position.TransformBy(br.BlockTransform);
+                        if (attributes != null)
+                        {
+                            JToken val = attributes[ad.Tag];
+                            if (val == null)
+                            {
+                                // Case-insensitive attribute tag lookup
+                                foreach (JProperty prop in attributes.Properties())
+                                {
+                                    if (string.Equals(prop.Name, ad.Tag, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        val = prop.Value;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (val != null) ar.TextString = val.ToString();
+                        }
+                        br.AttributeCollection.AppendAttribute(ar);
+                        tr.AddNewlyCreatedDBObject(ar, true);
+                    }
+                }
+            }
+            return handle;
+        }
+
+        public static AttachmentPoint ParseAttachment(string align)
+        {
+            switch (((align ?? "").Trim().ToLowerInvariant()))
+            {
+                case "tc":
+                case "top_center": return AttachmentPoint.TopCenter;
+                case "tr":
+                case "top_right": return AttachmentPoint.TopRight;
+                case "ml":
+                case "middle_left": return AttachmentPoint.MiddleLeft;
+                case "mc":
+                case "middle_center": return AttachmentPoint.MiddleCenter;
+                case "mr":
+                case "middle_right": return AttachmentPoint.MiddleRight;
+                case "bl":
+                case "bottom_left": return AttachmentPoint.BottomLeft;
+                case "bc":
+                case "bottom_center": return AttachmentPoint.BottomCenter;
+                case "br":
+                case "bottom_right": return AttachmentPoint.BottomRight;
+                default: return AttachmentPoint.TopLeft;
+            }
+        }
+
+        public static bool WildcardMatch(string input, string pattern)
+        {
+            if (string.IsNullOrEmpty(pattern) || pattern == "*") return true;
+            if (input == null) return false;
+
+            string s = input.ToUpperInvariant();
+            string p = pattern.ToUpperInvariant();
+            int si = 0, pi = 0, starIdx = -1, matchIdx = 0;
+
+            while (si < s.Length)
+            {
+                if (pi < p.Length && (p[pi] == '?' || p[pi] == s[si]))
+                {
+                    si++;
+                    pi++;
+                }
+                else if (pi < p.Length && p[pi] == '*')
+                {
+                    starIdx = pi;
+                    matchIdx = si;
+                    pi++;
+                }
+                else if (starIdx != -1)
+                {
+                    pi = starIdx + 1;
+                    matchIdx++;
+                    si = matchIdx;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            while (pi < p.Length && p[pi] == '*') pi++;
+            return pi == p.Length;
         }
     }
 }

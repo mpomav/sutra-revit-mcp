@@ -39,6 +39,87 @@ namespace Scio.Cad.Core
 
         public static double RoundMm(double valueMm) => Math.Round(valueMm, 1);
 
+        public static double RoundCoord(double value, int decimals) => Math.Round(value, decimals < 0 ? 1 : (decimals > 6 ? 6 : decimals));
+
+        internal sealed class ScaleSanity
+        {
+            public string SuspectedUnits;
+            public int RecommendedDecimals = 1;
+            public string Warning;
+            public double MedianTextHeight;
+            public double MedianLineLength;
+        }
+
+        /// <summary>
+        /// T12: Samples ModelSpace text heights & line lengths to detect when a DWG declares Millimeters
+        /// (or Undefined) but is actually drawn in meters/cm. Returns adaptive rounding decimals so
+        /// meter-scale coordinates are never rounded to 0.1 (= 10 cm).
+        /// </summary>
+        public static ScaleSanity DetectScaleSanity(Transaction tr, Database db, string unitsOverride)
+        {
+            var res = new ScaleSanity { RecommendedDecimals = 1 };
+            if (!string.IsNullOrWhiteSpace(unitsOverride)) return res;
+            if (db.Insunits != UnitsValue.Millimeters && db.Insunits != UnitsValue.Undefined) return res;
+
+            var textHeights = new System.Collections.Generic.List<double>(256);
+            var lineLengths = new System.Collections.Generic.List<double>(256);
+            try
+            {
+                var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                int scanned = 0;
+                foreach (ObjectId eid in ms)
+                {
+                    if (++scanned > 2000 || (textHeights.Count >= 200 && lineLengths.Count >= 200)) break;
+                    Entity ent = tr.GetObject(eid, OpenMode.ForRead) as Entity;
+                    if (ent == null || ent.IsErased) continue;
+                    if (ent is DBText dt && dt.Height > 1e-6 && textHeights.Count < 200)
+                        textHeights.Add(dt.Height);
+                    else if (ent is MText mt && mt.TextHeight > 1e-6 && textHeights.Count < 200)
+                        textHeights.Add(mt.TextHeight);
+                    else if (ent is Line ln && ln.Length > 1e-6 && lineLengths.Count < 200)
+                        lineLengths.Add(ln.Length);
+                }
+            }
+            catch { }
+
+            double medText = ComputeMedian(textHeights);
+            double medLine = ComputeMedian(lineLengths);
+            res.MedianTextHeight = Math.Round(medText, 4);
+            res.MedianLineLength = Math.Round(medLine, 4);
+
+            bool looksLikeMeters = (medText >= 0.015 && medText <= 5.0) || (medText <= 0.0 && medLine >= 0.05 && medLine <= 40.0);
+            bool looksLikeCm = !looksLikeMeters && (medText > 5.0 && medText <= 45.0);
+
+            if (looksLikeMeters)
+            {
+                res.SuspectedUnits = "m";
+                res.RecommendedDecimals = 4;
+                res.Warning = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "DWG declares '{0}' but geometry appears drawn in meters (median text height={1:0.###}, median line={2:0.###}). Pass units_override:'m' for true mm coordinates; using 4-decimal precision to avoid 10 cm rounding loss.",
+                    db.Insunits.ToString(), medText, medLine);
+            }
+            else if (looksLikeCm)
+            {
+                res.SuspectedUnits = "cm";
+                res.RecommendedDecimals = 2;
+                res.Warning = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "DWG declares '{0}' but geometry appears drawn in centimeters (median text height={1:0.##}, median line={2:0.##}). Pass units_override:'cm' for true mm coordinates; using 2-decimal precision.",
+                    db.Insunits.ToString(), medText, medLine);
+            }
+            return res;
+        }
+
+        private static double ComputeMedian(System.Collections.Generic.List<double> list)
+        {
+            if (list == null || list.Count == 0) return 0.0;
+            list.Sort();
+            int mid = list.Count / 2;
+            return (list.Count % 2 == 1) ? list[mid] : 0.5 * (list[mid - 1] + list[mid]);
+        }
+
         public static double ResolveScaleToMm(UnitsValue units, string unitsOverride, out string normalizedOverride)
         {
             normalizedOverride = null;

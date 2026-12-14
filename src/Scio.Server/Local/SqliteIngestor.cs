@@ -41,6 +41,7 @@ namespace Scio.Server
         {
             "scio_censo",
             "scio_cad_censo",
+            "scio_cad_export_texts",
             "scio_c3d_export",
             "scio_metrado_partidas",
             "scio_auditoria_parametros",
@@ -50,7 +51,8 @@ namespace Scio.Server
             "scio_get_schedule_data",
             "scio_quantities",
             "scio_query_model",
-            "scio_presync_check"
+            "scio_presync_check",
+            "scio_msp_export"
         };
 
         private static readonly Regex ForbiddenSqlKeywords = new Regex(
@@ -960,10 +962,17 @@ namespace Scio.Server
         private static string ExtractModelName(JObject payload)
         {
             if (payload == null) return null;
-            return payload.Value<string>("documento")
+            string direct = payload.Value<string>("documento")
                 ?? payload.Value<string>("document")
-                ?? payload.Value<string>("model_name")
-                ?? payload["active_document"]?.Value<string>("title");
+                ?? payload.Value<string>("model_name");
+            if (!string.IsNullOrWhiteSpace(direct)) return direct;
+
+            JToken activeDoc = payload["active_document"];
+            if (activeDoc?.Type == JTokenType.String)
+                return activeDoc.Value<string>();
+            if (activeDoc is JObject activeDocObj)
+                return activeDocObj.Value<string>("title");
+            return null;
         }
 
         private static string CompactSummaryForRun(JToken result)

@@ -33,7 +33,10 @@ namespace Scio.Server
             "scio_presync_check",
             "scio_query_model",
             "scio_cad_censo",
-            "scio_c3d_export"
+            "scio_c3d_export",
+            "scio_cad_inspect",
+            "scio_cad_revit_snapshot",
+            "get_document_info"
         };
 
         public static async Task<JObject> HandleAsync(
@@ -120,6 +123,13 @@ namespace Scio.Server
 
             string? standardProfile = manifest.Value<string>("standard_profile")?.Trim();
             bool continueOnError = manifest.Value<bool?>("continue_on_error") ?? true;
+            bool autoOpen = manifest.Value<bool?>("auto_open") ?? false;
+            bool autoClose = manifest.Value<bool?>("auto_close") ?? autoOpen;
+            bool detach = manifest.Value<bool?>("detach") ?? true;
+            bool auditOnOpen = manifest.Value<bool?>("audit") ?? false;
+            bool launchRevitIfNeeded = manifest.Value<bool?>("launch_revit_if_needed") ?? false;
+            int? revitYear = manifest.Value<int?>("revit_year");
+            int launchTimeoutSec = Math.Max(15, Math.Min(300, manifest.Value<int?>("launch_timeout_sec") ?? 90));
 
             if (op == "plan")
             {
@@ -131,6 +141,11 @@ namespace Scio.Server
                     ["total_steps"] = models.Count * operations.Count,
                     ["standard_profile"] = string.IsNullOrWhiteSpace(standardProfile) ? JValue.CreateNull() : new JValue(standardProfile),
                     ["continue_on_error"] = continueOnError,
+                    ["auto_open"] = autoOpen,
+                    ["auto_close"] = autoClose,
+                    ["detach"] = detach,
+                    ["audit"] = auditOnOpen,
+                    ["launch_revit_if_needed"] = launchRevitIfNeeded,
                     ["models"] = new JArray(models),
                     ["operations"] = new JArray(operations)
                 };
@@ -138,6 +153,12 @@ namespace Scio.Server
 
             if (op != "run")
                 throw new ToolRefusalException($"Unsupported operation '{op}'. Expected: plan, run, status.");
+
+            bool revitLaunched = false;
+            if (launchRevitIfNeeded)
+            {
+                revitLaunched = await EnsureRevitBackgroundSessionAsync(registry, revitYear, launchTimeoutSec, ct).ConfigureAwait(false);
+            }
 
             string batchId = "batch-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
             var totalSw = Stopwatch.StartNew();
@@ -149,61 +170,155 @@ namespace Scio.Server
                 ct.ThrowIfCancellationRequested();
                 bool modelFailed = false;
                 var opResults = new JArray();
+                string effectiveTarget = model;
+                string? openedTitle = null;
+                bool openedByBatch = false;
 
-                foreach (string toolName in operations)
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    var callArgs = new JObject
+                    if (autoOpen && LooksLikeRevitFilePath(model))
                     {
-                        ["target_document"] = model
-                    };
-                    if (!string.IsNullOrWhiteSpace(standardProfile))
-                        callArgs["standard_profile"] = standardProfile;
+                        var openReq = new ToolRequest
+                        {
+                            Tool = "scio_open_document",
+                            Arguments = new JObject
+                            {
+                                ["path"] = model,
+                                ["activate"] = false,
+                                ["detach"] = detach,
+                                ["audit"] = auditOnOpen
+                            }
+                        };
 
-                    var req = new ToolRequest
-                    {
-                        Tool = toolName,
-                        Arguments = callArgs,
-                        TargetDocument = model
-                    };
+                        var openSw = Stopwatch.StartNew();
+                        ToolResponse openResp;
+                        try
+                        {
+                            openResp = await registry.DispatchAsync(openReq, ct).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            openResp = ToolResponse.Failure(openReq.RequestId, "batch_open_exception", ex.Message);
+                        }
+                        openSw.Stop();
 
-                    var stepSw = Stopwatch.StartNew();
-                    ToolResponse resp;
-                    try
-                    {
-                        resp = await registry.DispatchAsync(req, ct).ConfigureAwait(false);
+                        opResults.Add(new JObject
+                        {
+                            ["tool"] = "scio_open_document",
+                            ["ok"] = openResp.Ok,
+                            ["elapsed_ms"] = openSw.ElapsedMilliseconds,
+                            ["summary"] = openResp.Summary ?? openResp.Error?.Message ?? string.Empty,
+                            ["error_code"] = openResp.Error?.Code
+                        });
+
+                        if (!openResp.Ok)
+                        {
+                            failed++;
+                            modelFailed = true;
+                        }
+                        else
+                        {
+                            openedByBatch = true;
+                            openedTitle = (openResp.Data as JObject)?.Value<string>("title");
+                            if (!string.IsNullOrWhiteSpace(openedTitle))
+                                effectiveTarget = openedTitle!;
+                        }
                     }
-                    catch (Exception ex)
-                    {
-                        resp = ToolResponse.Failure(req.RequestId, "batch_step_exception", ex.Message);
-                    }
-                    stepSw.Stop();
 
-                    if (resp.Ok)
+                    if (!modelFailed)
                     {
-                        succeeded++;
-                    }
-                    else
-                    {
-                        failed++;
-                        modelFailed = true;
-                    }
+                        foreach (string toolName in operations)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            var callArgs = new JObject
+                            {
+                                ["target_document"] = effectiveTarget
+                            };
+                            if (!string.IsNullOrWhiteSpace(standardProfile))
+                                callArgs["standard_profile"] = standardProfile;
 
-                    opResults.Add(new JObject
-                    {
-                        ["tool"] = toolName,
-                        ["ok"] = resp.Ok,
-                        ["elapsed_ms"] = stepSw.ElapsedMilliseconds,
-                        ["summary"] = resp.Summary ?? resp.Error?.Message ?? string.Empty,
-                        ["error_code"] = resp.Error?.Code
-                    });
+                            var req = new ToolRequest
+                            {
+                                Tool = toolName,
+                                Arguments = callArgs,
+                                TargetDocument = effectiveTarget
+                            };
 
-                    if (modelFailed && !continueOnError) break;
+                            var stepSw = Stopwatch.StartNew();
+                            ToolResponse resp;
+                            try
+                            {
+                                resp = await registry.DispatchAsync(req, ct).ConfigureAwait(false);
+                            }
+                            catch (Exception ex)
+                            {
+                                resp = ToolResponse.Failure(req.RequestId, "batch_step_exception", ex.Message);
+                            }
+                            stepSw.Stop();
+
+                            if (resp.Ok)
+                            {
+                                succeeded++;
+                            }
+                            else
+                            {
+                                failed++;
+                                modelFailed = true;
+                            }
+
+                            opResults.Add(new JObject
+                            {
+                                ["tool"] = toolName,
+                                ["ok"] = resp.Ok,
+                                ["elapsed_ms"] = stepSw.ElapsedMilliseconds,
+                                ["summary"] = resp.Summary ?? resp.Error?.Message ?? string.Empty,
+                                ["error_code"] = resp.Error?.Code
+                            });
+
+                            if (modelFailed && !continueOnError) break;
+                        }
+                    }
+                }
+                finally
+                {
+                    if (openedByBatch && autoClose && !string.IsNullOrWhiteSpace(openedTitle))
+                    {
+                        var closeSw = Stopwatch.StartNew();
+                        ToolResponse closeResp;
+                        try
+                        {
+                            var closeReq = new ToolRequest
+                            {
+                                Tool = "scio_document_session",
+                                Arguments = new JObject
+                                {
+                                    ["action"] = "close",
+                                    ["title"] = openedTitle!,
+                                    ["save_modified"] = false
+                                }
+                            };
+                            closeResp = await registry.DispatchAsync(closeReq, CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            closeResp = ToolResponse.Failure("batch-close", "batch_close_exception", ex.Message);
+                        }
+                        closeSw.Stop();
+                        opResults.Add(new JObject
+                        {
+                            ["tool"] = "scio_document_session:close",
+                            ["ok"] = closeResp.Ok,
+                            ["elapsed_ms"] = closeSw.ElapsedMilliseconds,
+                            ["summary"] = closeResp.Summary ?? closeResp.Error?.Message ?? string.Empty,
+                            ["error_code"] = closeResp.Error?.Code
+                        });
+                    }
                 }
 
                 results.Add(new JObject
                 {
                     ["model"] = model,
+                    ["opened_in_background"] = openedByBatch,
                     ["ok"] = !modelFailed,
                     ["operations"] = opResults
                 });
@@ -226,6 +341,9 @@ namespace Scio.Server
                 ["batch_id"] = batchId,
                 ["generated_utc"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                 ["standard_profile"] = string.IsNullOrWhiteSpace(standardProfile) ? JValue.CreateNull() : new JValue(standardProfile),
+                ["auto_open"] = autoOpen,
+                ["auto_close"] = autoClose,
+                ["revit_launched"] = revitLaunched,
                 ["models_total"] = models.Count,
                 ["steps_total"] = succeeded + failed,
                 ["succeeded"] = succeeded,
@@ -257,6 +375,9 @@ namespace Scio.Server
             {
                 ["operation"] = "run",
                 ["batch_id"] = batchId,
+                ["auto_open"] = autoOpen,
+                ["auto_close"] = autoClose,
+                ["revit_launched"] = revitLaunched,
                 ["models_total"] = models.Count,
                 ["succeeded"] = succeeded,
                 ["failed"] = failed,
@@ -264,6 +385,69 @@ namespace Scio.Server
                 ["report_json"] = jsonPath,
                 ["report_md"] = mdPath
             };
+        }
+
+        internal static bool LooksLikeRevitFilePath(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            return value.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase) ||
+                   value.EndsWith(".rfa", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static string? FindInstalledRevitExe(int? preferredYear = null)
+        {
+            var years = preferredYear.HasValue
+                ? new[] { preferredYear.Value, 2027, 2026, 2025, 2024, 2023 }
+                : new[] { 2026, 2025, 2024, 2027, 2023 };
+
+            foreach (int yr in years.Distinct())
+            {
+                string candidate = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    "Autodesk",
+                    $"Revit {yr}",
+                    "Revit.exe");
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+            return null;
+        }
+
+        internal static async Task<bool> EnsureRevitBackgroundSessionAsync(
+            ServerToolRegistry registry,
+            int? preferredYear,
+            int timeoutSec,
+            CancellationToken ct)
+        {
+            if (registry.MockMode) return false;
+
+            // Check if a live Revit bridge is already responding
+            var health = await registry.DispatchAsync(new ToolRequest { Tool = "scio_health", Arguments = new JObject() }, ct).ConfigureAwait(false);
+            if (health.Ok) return false;
+
+            string? revitExe = FindInstalledRevitExe(preferredYear);
+            if (string.IsNullOrWhiteSpace(revitExe))
+                throw new ToolRefusalException("No live Revit session found and no installed Revit.exe (2023-2027) was detected.");
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = revitExe,
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Minimized
+            };
+            Process.Start(psi);
+
+            var deadline = DateTime.UtcNow.AddSeconds(timeoutSec);
+            while (DateTime.UtcNow < deadline)
+            {
+                ct.ThrowIfCancellationRequested();
+                await Task.Delay(2000, ct).ConfigureAwait(false);
+                await registry.HydrateRemoteCatalogAsync(ct, force: true).ConfigureAwait(false);
+                var probe = await registry.DispatchAsync(new ToolRequest { Tool = "scio_health", Arguments = new JObject() }, ct).ConfigureAwait(false);
+                if (probe.Ok) return true;
+            }
+
+            throw new ToolRefusalException($"Launched '{revitExe}' minimized, but Sutra Revit bridge did not become ready within {timeoutSec}s.");
         }
     }
 }

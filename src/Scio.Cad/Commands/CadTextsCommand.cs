@@ -21,10 +21,6 @@ namespace Scio.Cad.Commands
     {
         public static JObject Execute(JObject args)
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null)
-                throw new InvalidOperationException("No active AutoCAD / Civil 3D drawing is open.");
-
             string spaceMode = ((string)args["space"] ?? "model").Trim().ToLowerInvariant();
             string layerFilter = ((string)args["layer_filter"] ?? string.Empty).Trim();
             string textFilter = ((string)args["text_filter"] ?? string.Empty).Trim();
@@ -35,37 +31,50 @@ namespace Scio.Cad.Commands
             string unitsOverrideRaw = (string)args["units_override"];
             int limit = Math.Max(1, Math.Min(5000, (int?)args["limit"] ?? 500));
 
-            Database db = doc.Database;
-            double scaleToMm = CadCoordKit.ResolveScaleToMm(db.Insunits, unitsOverrideRaw, out string unitsOverride);
-
-            bool hasBboxMm = false;
-            double minXMm = 0, minYMm = 0, maxXMm = 0, maxYMm = 0;
-            if (args["bbox_mm"] is JArray bbMm && bbMm.Count >= 4)
-            {
-                minXMm = Math.Min((double)bbMm[0], (double)bbMm[2]);
-                maxXMm = Math.Max((double)bbMm[0], (double)bbMm[2]);
-                minYMm = Math.Min((double)bbMm[1], (double)bbMm[3]);
-                maxYMm = Math.Max((double)bbMm[1], (double)bbMm[3]);
-                hasBboxMm = true;
-            }
-            else if (args["bbox"] is JArray bb && bb.Count >= 4)
-            {
-                minXMm = Math.Min((double)bb[0], (double)bb[2]) * scaleToMm;
-                maxXMm = Math.Max((double)bb[0], (double)bb[2]) * scaleToMm;
-                minYMm = Math.Min((double)bb[1], (double)bb[3]) * scaleToMm;
-                maxYMm = Math.Max((double)bb[1], (double)bb[3]) * scaleToMm;
-                hasBboxMm = true;
-            }
-
-            CadCoordKit.ResolveOriginMm(args, hasBboxMm, minXMm, minYMm, out double originXMm, out double originYMm, out _);
-
             var results = new JArray();
             var byLayer = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             int totalMatched = 0;
+            CadCoordKit.ScaleSanity sanity = new CadCoordKit.ScaleSanity();
+            int coordDecimals = 1;
+            double scaleToMm = 1.0;
+            string unitsOverride = null;
+            double originXMm = 0.0, originYMm = 0.0;
+            string drawingName = "";
+            string sourceUnits = "";
+            bool isSideDb = false;
 
-            using (doc.LockDocument())
-            using (Transaction tr = db.TransactionManager.StartTransaction())
+            using (var scope = CadSideDbScope.Open(args))
             {
+                Database db = scope.Database;
+                Transaction tr = scope.Transaction;
+                isSideDb = scope.IsSideDatabase;
+                drawingName = scope.DrawingName;
+                sourceUnits = db.Insunits.ToString();
+                scaleToMm = CadCoordKit.ResolveScaleToMm(db.Insunits, unitsOverrideRaw, out unitsOverride);
+
+                bool hasBboxMm = false;
+                double minXMm = 0, minYMm = 0, maxXMm = 0, maxYMm = 0;
+                if (args["bbox_mm"] is JArray bbMm && bbMm.Count >= 4)
+                {
+                    minXMm = Math.Min((double)bbMm[0], (double)bbMm[2]);
+                    maxXMm = Math.Max((double)bbMm[0], (double)bbMm[2]);
+                    minYMm = Math.Min((double)bbMm[1], (double)bbMm[3]);
+                    maxYMm = Math.Max((double)bbMm[1], (double)bbMm[3]);
+                    hasBboxMm = true;
+                }
+                else if (args["bbox"] is JArray bb && bb.Count >= 4)
+                {
+                    minXMm = Math.Min((double)bb[0], (double)bb[2]) * scaleToMm;
+                    maxXMm = Math.Max((double)bb[0], (double)bb[2]) * scaleToMm;
+                    minYMm = Math.Min((double)bb[1], (double)bb[3]) * scaleToMm;
+                    maxYMm = Math.Max((double)bb[1], (double)bb[3]) * scaleToMm;
+                    hasBboxMm = true;
+                }
+
+                CadCoordKit.ResolveOriginMm(args, hasBboxMm, minXMm, minYMm, out originXMm, out originYMm, out _);
+
+                sanity = CadCoordKit.DetectScaleSanity(tr, db, unitsOverride);
+                coordDecimals = sanity.RecommendedDecimals;
                 var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
                 var spacesToScan = new List<KeyValuePair<string, ObjectId>>();
 
@@ -79,6 +88,58 @@ namespace Scio.Cad.Commands
                         var btr = (BlockTableRecord)tr.GetObject(bid, OpenMode.ForRead);
                         if (btr.IsLayout && bid != bt[BlockTableRecord.ModelSpace])
                             spacesToScan.Add(new KeyValuePair<string, ObjectId>(btr.Name, bid));
+                    }
+                }
+
+                void TryCollect(Entity ent, string text, string layer, string kind, string space, Point3d pt, double height, double rotRad, string block, string tag)
+                {
+                    if (string.IsNullOrWhiteSpace(text)) return;
+                    if (!string.IsNullOrEmpty(layerFilter) && layer.IndexOf(layerFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                        return;
+                    if (!string.IsNullOrEmpty(textFilter) && text.IndexOf(textFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                        return;
+
+                    double xMm = pt.X * scaleToMm;
+                    double yMm = pt.Y * scaleToMm;
+                    if (hasBboxMm && (xMm < minXMm || xMm > maxXMm || yMm < minYMm || yMm > maxYMm))
+                        return;
+
+                    totalMatched++;
+                    byLayer[layer] = byLayer.TryGetValue(layer, out int c) ? c + 1 : 1;
+
+                    if (results.Count < limit)
+                    {
+                        double xOut = CadCoordKit.RoundCoord(xMm - originXMm, coordDecimals);
+                        double yOut = CadCoordKit.RoundCoord(yMm - originYMm, coordDecimals);
+                        double hOut = CadCoordKit.RoundCoord(height * scaleToMm, coordDecimals);
+                        JArray extMm = includeExtents
+                            ? CadCoordKit.TryGetExtentsMm(ent, Matrix3d.Identity, scaleToMm, originXMm, originYMm, xMm, yMm)
+                            : null;
+
+                        if (compact)
+                        {
+                            var row = new JArray(xOut, yOut, hOut, text, layer);
+                            if (includeExtents) row.Add(extMm);
+                            results.Add(row);
+                        }
+                        else
+                        {
+                            var row = new JObject
+                            {
+                                ["kind"] = kind,
+                                ["text"] = text,
+                                ["layer"] = layer,
+                                ["x_mm"] = xOut,
+                                ["y_mm"] = yOut,
+                                ["height_mm"] = hOut,
+                                ["rot_deg"] = Math.Round(rotRad * 180.0 / Math.PI, 1)
+                            };
+                            if (includeExtents) row["extents_mm"] = extMm;
+                            if (spaceMode == "all") row["space"] = space;
+                            if (!string.IsNullOrEmpty(block)) row["block"] = block;
+                            if (!string.IsNullOrEmpty(tag)) row["tag"] = tag;
+                            results.Add(row);
+                        }
                     }
                 }
 
@@ -117,59 +178,7 @@ namespace Scio.Cad.Commands
                     }
                 }
 
-                tr.Commit();
-            }
-
-            void TryCollect(Entity ent, string text, string layer, string kind, string space, Point3d pt, double height, double rotRad, string block, string tag)
-            {
-                if (string.IsNullOrWhiteSpace(text)) return;
-                if (!string.IsNullOrEmpty(layerFilter) && layer.IndexOf(layerFilter, StringComparison.OrdinalIgnoreCase) < 0)
-                    return;
-                if (!string.IsNullOrEmpty(textFilter) && text.IndexOf(textFilter, StringComparison.OrdinalIgnoreCase) < 0)
-                    return;
-
-                double xMm = pt.X * scaleToMm;
-                double yMm = pt.Y * scaleToMm;
-                if (hasBboxMm && (xMm < minXMm || xMm > maxXMm || yMm < minYMm || yMm > maxYMm))
-                    return;
-
-                totalMatched++;
-                byLayer[layer] = byLayer.TryGetValue(layer, out int c) ? c + 1 : 1;
-
-                if (results.Count < limit)
-                {
-                    double xOut = CadCoordKit.RoundMm(xMm - originXMm);
-                    double yOut = CadCoordKit.RoundMm(yMm - originYMm);
-                    double hOut = CadCoordKit.RoundMm(height * scaleToMm);
-                    JArray extMm = includeExtents
-                        ? CadCoordKit.TryGetExtentsMm(ent, Matrix3d.Identity, scaleToMm, originXMm, originYMm, xMm, yMm)
-                        : null;
-
-                    if (compact)
-                    {
-                        var row = new JArray(xOut, yOut, hOut, text, layer);
-                        if (includeExtents) row.Add(extMm);
-                        results.Add(row);
-                    }
-                    else
-                    {
-                        var row = new JObject
-                        {
-                            ["kind"] = kind,
-                            ["text"] = text,
-                            ["layer"] = layer,
-                            ["x_mm"] = xOut,
-                            ["y_mm"] = yOut,
-                            ["height_mm"] = hOut,
-                            ["rot_deg"] = Math.Round(rotRad * 180.0 / Math.PI, 1)
-                        };
-                        if (includeExtents) row["extents_mm"] = extMm;
-                        if (spaceMode == "all") row["space"] = space;
-                        if (!string.IsNullOrEmpty(block)) row["block"] = block;
-                        if (!string.IsNullOrEmpty(tag)) row["tag"] = tag;
-                        results.Add(row);
-                    }
-                }
+                scope.Complete();
             }
 
             var byLayerObj = new JObject();
@@ -178,8 +187,9 @@ namespace Scio.Cad.Commands
 
             var resp = new JObject
             {
-                ["drawing"] = System.IO.Path.GetFileName(doc.Name ?? string.Empty),
-                ["source_units"] = db.Insunits.ToString(),
+                ["drawing"] = drawingName,
+                ["is_side_database"] = isSideDb,
+                ["source_units"] = sourceUnits,
                 ["scale_to_mm"] = scaleToMm,
                 ["origin_mm"] = new JArray(CadCoordKit.RoundMm(originXMm), CadCoordKit.RoundMm(originYMm)),
                 ["space"] = spaceMode,
@@ -195,6 +205,12 @@ namespace Scio.Cad.Commands
             };
             if (!string.IsNullOrEmpty(unitsOverride))
                 resp["units_override"] = unitsOverride;
+            if (!string.IsNullOrEmpty(sanity.Warning))
+            {
+                resp["units_warning"] = sanity.Warning;
+                resp["suspected_units"] = sanity.SuspectedUnits;
+                resp["coord_decimals"] = coordDecimals;
+            }
             return resp;
         }
 

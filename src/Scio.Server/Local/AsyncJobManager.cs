@@ -37,7 +37,8 @@ namespace Scio.Server
             if (string.Equals(tool, "scio_submit_job", StringComparison.Ordinal))
                 throw new ToolRefusalException("Recursive scio_submit_job is not permitted.");
 
-            var toolArgs = args?["arguments"] as JObject ?? new JObject();
+            var toolArgs = args?["arguments"] as JObject ?? args?["args"] as JObject ?? new JObject();
+            int? timeoutSec = args?.Value<int?>("timeout_sec") ?? toolArgs.Value<int?>("timeout_sec");
             string jobId = "job-" + Guid.NewGuid().ToString("N").Substring(0, 10);
             var entry = new JobEntry { JobId = jobId, Tool = tool, Status = "queued", CreatedUtc = DateTime.UtcNow };
             _jobs[jobId] = entry;
@@ -57,6 +58,8 @@ namespace Scio.Server
                         TargetDocument = toolArgs.Value<string>("target_document"),
                         DryRun = toolArgs.Value<bool?>("dry_run")
                     };
+                    if (timeoutSec.HasValue && timeoutSec.Value > 0)
+                        req.TimeoutMs = Math.Min(900, Math.Max(30, timeoutSec.Value)) * 1000;
                     var resp = await registry.DispatchAsync(req, CancellationToken.None).ConfigureAwait(false);
                     sw.Stop();
                     entry.ElapsedMs = sw.ElapsedMilliseconds;

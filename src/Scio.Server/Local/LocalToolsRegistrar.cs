@@ -45,7 +45,7 @@ namespace Scio.Server
                 {
                     Name = "scio_batch_queue",
                     Pack = "local",
-                    Description = "Fault-tolerant unattended multi-model batch orchestrator (operation: plan, run, status) for read-only audits/takeoffs across Revit models.",
+                    Description = "Fault-tolerant unattended multi-model batch orchestrator (operation: plan, run, status) with optional background auto_open/auto_close and minimized Revit launch.",
                     ReadOnly = false,
                     OpenWorld = true,
                     InputSchema = new JObject { ["type"] = "object", ["additionalProperties"] = true }
@@ -64,6 +64,216 @@ namespace Scio.Server
                     catch (Exception ex)
                     {
                         return ToolResponse.Failure(req.RequestId, "batch_queue_error", ex.Message);
+                    }
+                });
+
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_cad_headless_extract",
+                    Pack = "local",
+                    Description = "True headless DWG extractor via AutoCAD Core Console (accoreconsole.exe, zero UI): extract layers, lines/polylines, blocks+attributes, texts, and dimensions in mm from single DWGs or folders.",
+                    ReadOnly = true,
+                    OpenWorld = true,
+                    InputSchema = new JObject { ["type"] = "object", ["additionalProperties"] = true }
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await HeadlessCadTool.HandleAsync(req.Arguments, ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_cad_headless_extract completed.");
+                    }
+                    catch (ToolRefusalException ex)
+                    {
+                        return ToolResponse.Refusal(req.RequestId, "refused", ex.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        return ToolResponse.Failure(req.RequestId, "headless_cad_error", ex.Message);
+                    }
+                });
+
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_cad_match_to_model",
+                    Pack = "local",
+                    Description = "Cross-match a DWG floor plan (column rectangles, beam axes, or points) against Revit model elements by fitting a 2D rigid/similarity transformation from 3+ control_pairs. Reports transformation, RMS/max residual, matched elements with offsets, missing-in-Revit, extra-in-Revit, and writes full CSV to %USERPROFILE%\\.scio\\salidas\\.",
+                    ReadOnly = true,
+                    OpenWorld = true,
+                    InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""required"": [""control_pairs""],
+  ""properties"": {
+    ""control_pairs"": { ""type"": ""array"", ""minItems"": 2, ""items"": { ""type"": ""object"" } },
+    ""mode"": { ""type"": ""string"", ""enum"": [""columns"", ""beams"", ""points""], ""default"": ""columns"" },
+    ""cad_layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""column_layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""beam_layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""cad_entities_csv"": { ""type"": ""string"" },
+    ""cad_points"": { ""type"": ""array"", ""items"": {} },
+    ""cad_lines"": { ""type"": ""array"", ""items"": {} },
+    ""revit_category"": { ""type"": ""string"", ""default"": ""Structural Columns"" },
+    ""revit_level"": { ""type"": ""string"" },
+    ""revit_type"": { ""type"": ""string"" },
+    ""revit_points"": { ""type"": ""array"", ""items"": {} },
+    ""match_tolerance_mm"": { ""type"": ""number"", ""default"": 150 },
+    ""allow_scale"": { ""type"": ""boolean"", ""default"": false },
+    ""max_items"": { ""type"": ""integer"", ""minimum"": 0, ""maximum"": 500, ""default"": 50 },
+    ""document"": { ""type"": ""string"" },
+    ""units_override"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
+    ""session_pid"": { ""type"": ""integer"" },
+    ""target_document"": { ""type"": ""string"" }
+  },
+  ""additionalProperties"": true
+}")
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await CadMatchToModelTool.HandleAsync(registry, req.Arguments, ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_cad_match_to_model completed.");
+                    }
+                    catch (ToolRefusalException ex)
+                    {
+                        return ToolResponse.Refusal(req.RequestId, "refused", ex.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        return ToolResponse.Failure(req.RequestId, "cad_match_error", ex.Message);
+                    }
+                });
+
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_cad_beams_from_lines",
+                    Pack = "local",
+                    Description = "Pair parallel 2D CAD lines into structural beam spans (axis centerline, width_mm, length_mm, angle_deg, nearest text label). Reads from a live AutoCAD/Civil 3D session, headless .dwg, exported CSVs, or inline lines/texts, and writes full beam schedule CSV to %USERPROFILE%\\.scio\\salidas\\.",
+                    ReadOnly = true,
+                    OpenWorld = true,
+                    InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""dwg_path"": { ""type"": ""string"" },
+    ""entities_csv"": { ""type"": ""string"" },
+    ""texts_csv"": { ""type"": ""string"" },
+    ""lines"": { ""type"": ""array"", ""items"": {} },
+    ""texts"": { ""type"": ""array"", ""items"": {} },
+    ""layer_filter"": { ""type"": ""string"" },
+    ""text_layer"": { ""type"": ""string"" },
+    ""label_regex"": { ""type"": ""string"" },
+    ""min_width_mm"": { ""type"": ""number"", ""default"": 120 },
+    ""max_width_mm"": { ""type"": ""number"", ""default"": 1000 },
+    ""min_length_mm"": { ""type"": ""number"", ""default"": 300 },
+    ""min_overlap_mm"": { ""type"": ""number"", ""default"": 300 },
+    ""angle_tolerance_deg"": { ""type"": ""number"", ""default"": 3 },
+    ""label_search_radius_mm"": { ""type"": ""number"", ""default"": 1500 },
+    ""max_items"": { ""type"": ""integer"", ""minimum"": 10, ""maximum"": 2000, ""default"": 300 },
+    ""session_pid"": { ""type"": ""integer"" },
+    ""session_host"": { ""type"": ""string"", ""enum"": [""autocad"", ""civil3d""] }
+  },
+  ""additionalProperties"": true
+}")
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await CadBeamsFromLinesTool.HandleAsync(registry, req.Arguments, ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_cad_beams_from_lines completed.");
+                    }
+                    catch (ToolRefusalException ex)
+                    {
+                        return ToolResponse.Refusal(req.RequestId, "refused", ex.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        return ToolResponse.Failure(req.RequestId, "cad_beams_error", ex.Message);
+                    }
+                });
+
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_cad_diff",
+                    Pack = "local",
+                    Description = "Compare two CAD versions (two .dwg files via accoreconsole, two exported CSVs/JSON snapshots, or two live AutoCAD/Civil 3D sessions via baseline_pid/revised_pid) by normalized text content (Ø/%%C) and layer. Detects duplicate sheets and writes full diff CSV + JSON to %USERPROFILE%\\.scio\\salidas\\cad_diff\\.",
+                    ReadOnly = true,
+                    OpenWorld = true,
+                    InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""path_a"": { ""type"": ""string"" },
+    ""path_b"": { ""type"": ""string"" },
+    ""space"": { ""type"": ""string"", ""enum"": [""model"", ""paper"", ""all""], ""default"": ""model"" },
+    ""layers_ignore"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""move_tolerance_mm"": { ""type"": ""number"", ""default"": 5 },
+    ""units_override_a"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
+    ""units_override_b"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
+    ""detail_csv"": { ""type"": ""boolean"", ""default"": true },
+    ""baseline_dwg"": { ""type"": ""string"" },
+    ""revised_dwg"": { ""type"": ""string"" },
+    ""baseline_path"": { ""type"": ""string"" },
+    ""revised_path"": { ""type"": ""string"" },
+    ""baseline_csv"": { ""type"": ""string"" },
+    ""revised_csv"": { ""type"": ""string"" },
+    ""baseline_pid"": { ""type"": ""integer"" },
+    ""revised_pid"": { ""type"": ""integer"" },
+    ""layers"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""layer_match"": { ""type"": ""string"", ""enum"": [""contains"", ""exact""], ""default"": ""contains"" },
+    ""normalize_symbols"": { ""type"": ""boolean"", ""default"": true },
+    ""ignore_case"": { ""type"": ""boolean"", ""default"": true },
+    ""dedupe_within_file"": { ""type"": ""boolean"", ""default"": true },
+    ""duplicate_min_distance_mm"": { ""type"": ""number"", ""default"": 5000 },
+    ""max_items"": { ""type"": ""integer"", ""minimum"": 10, ""maximum"": 2000, ""default"": 200 }
+  },
+  ""additionalProperties"": true
+}")
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await CadDiffTool.HandleAsync(registry, req.Arguments, ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_cad_diff completed.");
+                    }
+                    catch (ToolRefusalException ex)
+                    {
+                        return ToolResponse.Refusal(req.RequestId, "refused", ex.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        return ToolResponse.Failure(req.RequestId, "cad_diff_error", ex.Message);
+                    }
+                });
+
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_cad_revit_diff",
+                    Pack = "local",
+                    Description = "End-to-end CAD-vs-Revit audit and governed background Revit update engine (operation: status, audit, plan_update, apply_update). Extracts DWGs headlessly, opens Revit models in background (activate:false), reports diffs, and updates deliverables with dry-run confirmation token.",
+                    ReadOnly = false,
+                    OpenWorld = true,
+                    InputSchema = new JObject { ["type"] = "object", ["additionalProperties"] = true }
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await CadRevitDiffTool.HandleAsync(registry, req.Arguments, ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_cad_revit_diff completed.");
+                    }
+                    catch (ToolRefusalException ex)
+                    {
+                        return ToolResponse.Refusal(req.RequestId, "refused", ex.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        return ToolResponse.Failure(req.RequestId, "cad_revit_diff_error", ex.Message);
                     }
                 });
 
@@ -134,7 +344,7 @@ namespace Scio.Server
                 registry,
                 name: "scio_submit_job",
                 pack: "core",
-                description: "Submit a long-running tool call asynchronously and receive a job_id to poll with scio_job_status.",
+                description: "Submit a long-running tool call asynchronously and receive a job_id to poll with scio_job_status. Pass 'tool', 'arguments' (object; alias 'args' also accepted), and optional 'timeout_sec' (30-900).",
                 readOnly: false,
                 openWorld: false,
                 executor: (args, ct) => registry.Jobs.Submit(registry, args));

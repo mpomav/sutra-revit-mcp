@@ -190,7 +190,7 @@ namespace Scio.Server
                         details: ArgumentValidator.BuildErrorDetails(validation));
                     sw.Stop();
                     TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
-                    TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                    RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds);
                     return response;
                 }
             }
@@ -200,7 +200,7 @@ namespace Scio.Server
                 response = await localHandler(request, ct).ConfigureAwait(false);
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
-                TelemetryTool.RecordToolCall(request.Tool, response.Ok, sw.ElapsedMilliseconds, SchemaMode);
+                RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds);
                 AuditLogTool.RecordFromDispatch(this, request, response, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
                 return response;
             }
@@ -216,7 +216,7 @@ namespace Scio.Server
                     $"Tool '{request.Tool}' is not enabled under the active packs or permission profile ({effectiveProfile}).");
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
-                TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds);
                 AuditLogTool.RecordFromDispatch(this, request, response, desc, sw.ElapsedMilliseconds);
                 return response;
             }
@@ -228,7 +228,7 @@ namespace Scio.Server
                 {
                     sw.Stop();
                     TraceRecorder.Record(request, lispRefusal, sw.ElapsedMilliseconds);
-                    TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                    RecordTelemetry(request.Tool, lispRefusal, sw.ElapsedMilliseconds);
                     AuditLogTool.RecordFromDispatch(this, request, lispRefusal, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
                     return lispRefusal;
                 }
@@ -237,6 +237,16 @@ namespace Scio.Server
                 if (timeoutSec < 1) timeoutSec = 1;
                 if (timeoutSec > 300) timeoutSec = 300;
                 request.TimeoutMs = Math.Max(request.TimeoutMs, timeoutSec * 1000 + 5000);
+            }
+
+            if (string.Equals(request.Tool, "scio_open_document", StringComparison.Ordinal))
+            {
+                int openTimeoutSec = request.Arguments?.Value<int?>("timeout_sec")
+                    ?? request.Arguments?.Value<int?>("timeout_s")
+                    ?? 300;
+                if (openTimeoutSec < 30) openTimeoutSec = 30;
+                if (openTimeoutSec > 900) openTimeoutSec = 900;
+                request.TimeoutMs = Math.Max(request.TimeoutMs, openTimeoutSec * 1000);
             }
 
             if (MockMode)
@@ -304,13 +314,15 @@ namespace Scio.Server
 
             if (routeToCad)
             {
-                var cadBeacon = ResolveCadTarget(out string? cadRefusal);
+                int? reqCadPid = request.Arguments?.Value<int?>("session_pid");
+                string? reqCadHost = request.Arguments?.Value<string>("session_host");
+                var cadBeacon = ResolveCadTarget(out string? cadRefusal, explicitHostFilter: reqCadHost, explicitPid: reqCadPid);
                 if (cadRefusal != null)
                 {
                     response = ToolResponse.Refusal(request.RequestId, "ambiguous_cad_session", cadRefusal);
                     sw.Stop();
                     TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
-                    TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                    RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds);
                     return response;
                 }
                 if (cadBeacon == null)
@@ -321,7 +333,7 @@ namespace Scio.Server
                         "No running AutoCAD / Civil 3D session with Sutra CAD loaded was found. Open AutoCAD or Civil 3D first.");
                     sw.Stop();
                     TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
-                    TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                    RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds);
                     return response;
                 }
 
@@ -333,7 +345,7 @@ namespace Scio.Server
                 TryAutoIngest(request.Tool, response);
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
-                TelemetryTool.RecordToolCall(request.Tool, response.Ok, sw.ElapsedMilliseconds, SchemaMode);
+                RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds);
                 AuditLogTool.RecordFromDispatch(this, request, response, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
                 return response;
             }
@@ -347,7 +359,7 @@ namespace Scio.Server
                     "No running Autodesk Revit session with SCIO Revit MCP v4 was found. Open Revit first.");
                 sw.Stop();
                 TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
-                TelemetryTool.RecordToolCall(request.Tool, false, sw.ElapsedMilliseconds, SchemaMode);
+                RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds);
                 return response;
             }
 
@@ -356,8 +368,28 @@ namespace Scio.Server
             sw.Stop();
             TraceRecorder.Record(request, response, sw.ElapsedMilliseconds);
             AuditLogTool.RecordFromDispatch(this, request, response, FindDescriptor(request.Tool), sw.ElapsedMilliseconds);
-            TelemetryTool.RecordToolCall(request.Tool, response.Ok, sw.ElapsedMilliseconds, SchemaMode);
+            RecordTelemetry(request.Tool, response, sw.ElapsedMilliseconds, ExtractRevitYearFromPipe(pipeName));
             return response;
+        }
+
+        private void RecordTelemetry(string toolName, ToolResponse response, long elapsedMs, string? revitYear = null)
+        {
+            if (MockMode) return;
+            string? year = revitYear ?? (PreferredRevitYear.HasValue ? PreferredRevitYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
+            TelemetryTool.RecordToolCall(
+                toolName,
+                response.Ok,
+                elapsedMs,
+                SchemaMode,
+                errorCode: response.Ok ? null : response.Error?.Code,
+                revitYear: year);
+        }
+
+        private static string? ExtractRevitYearFromPipe(string? pipeName)
+        {
+            if (string.IsNullOrWhiteSpace(pipeName)) return null;
+            var match = System.Text.RegularExpressions.Regex.Match(pipeName!, @"(?<!\d)(20[2-3]\d)(?!\d)");
+            return match.Success ? match.Groups[1].Value : null;
         }
 
         /// <summary>Optional test hook overriding Revit IPC dispatch.</summary>
@@ -502,7 +534,7 @@ namespace Scio.Server
             return null;
         }
 
-        public CadSessionBeacon? ResolveCadTarget(out string? refusal, string? explicitHostFilter = null)
+        public CadSessionBeacon? ResolveCadTarget(out string? refusal, string? explicitHostFilter = null, int? explicitPid = null)
         {
             refusal = null;
             var sessions = CadSessionRegistry.DiscoverLiveCadSessions();
@@ -512,17 +544,18 @@ namespace Scio.Server
                 ? explicitHostFilter
                 : (IsCadHostFilter(PinnedHost) ? PinnedHost : "cad");
 
-            if (PinnedCadPid.HasValue)
+            int? targetPid = explicitPid ?? PinnedCadPid;
+            if (targetPid.HasValue)
             {
-                var byPid = sessions.FirstOrDefault(s => s.Pid == PinnedCadPid.Value);
+                var byPid = sessions.FirstOrDefault(s => s.Pid == targetPid.Value);
                 if (byPid == null)
                 {
-                    refusal = $"Pinned CAD process ID {PinnedCadPid.Value} is no longer running. Call scio_target with clear=true or host='auto'.";
+                    refusal = $"CAD process ID {targetPid.Value} is not running. Call scio_target with clear=true or host='auto'.";
                     return null;
                 }
                 if (!byPid.MatchesHost(filter))
                 {
-                    refusal = $"Pinned CAD process ID {PinnedCadPid.Value} is {byPid.DisplayHost}, which does not match host filter '{filter}'.";
+                    refusal = $"CAD process ID {targetPid.Value} is {byPid.DisplayHost}, which does not match host filter '{filter}'.";
                     return null;
                 }
                 return byPid;

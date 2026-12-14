@@ -100,12 +100,62 @@ namespace Scio.Server
                 TargetHost = "navisworks",
                 Pack = "navisworks",
                 ReadOnly = false,
-                Description = "List Navisworks Selection Sets and Search Sets, or highlight/select a set in the active viewport.",
+                Description = "Manage Navisworks Selection Sets, Search Sets, and Folders: list, inspect, select (with optional add_to_selection), create_folder, create_from_tree (resolves tree_paths directly without full-federated search; prefers Search Set by default via set_type='search_set' or explicit 'selection_set'), create_from_selection, create_search_set, edit_conditions, merge (OR-combine search sets), rename (set or folder), and delete (set or empty folder). Always prefer Search Sets over explicit Selection Sets whenever dynamic model updates matter.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""properties"": {
-    ""operation"": { ""type"": ""string"", ""enum"": [""list"", ""select""], ""default"": ""list"" },
-    ""name"": { ""type"": ""string"", ""description"": ""Selection/Search Set name to filter or select."" },
+    ""operation"": {
+      ""type"": ""string"",
+      ""enum"": [""list"", ""inspect"", ""select"", ""create_folder"", ""create_from_tree"", ""create_from_selection"", ""create_search_set"", ""edit_conditions"", ""merge"", ""rename"", ""delete""],
+      ""default"": ""list""
+    },
+    ""name"": { ""type"": ""string"", ""description"": ""Selection/Search Set or folder leaf name (or full path)."" },
+    ""folder"": { ""type"": ""string"", ""description"": ""Slash-separated target folder path, e.g. '4D TAREAS/03.20 PAIS'. Creates missing parent folders automatically."" },
+    ""folder_path"": { ""type"": ""string"", ""description"": ""Alias for 'folder'."" },
+    ""new_name"": { ""type"": ""string"", ""description"": ""New DisplayName for operation='rename'."" },
+    ""target_name"": { ""type"": ""string"", ""description"": ""Output Search Set name for operation='merge'."" },
+    ""tree_paths"": {
+      ""type"": ""array"",
+      ""description"": ""For create_from_tree: list of node-name paths from model root, e.g. [['TOP-002','*','Vegetación']]. Node 0 matches model DisplayName/NWC filename; '*' matches all children at that level."",
+      ""items"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } }
+    },
+    ""set_type"": { ""type"": ""string"", ""enum"": [""search_set"", ""selection_set""], ""default"": ""search_set"", ""description"": ""For create_from_tree: defaults to 'search_set' (dynamic model-scoped Search Set, preferred over static explicit sets); pass 'selection_set' for explicit Selection Set."" },
+    ""on_exists"": { ""type"": ""string"", ""enum"": [""error"", ""replace"", ""append""], ""default"": ""error"", ""description"": ""Conflict behavior for create_from_tree and create_from_selection."" },
+    ""include_hidden"": { ""type"": ""boolean"", ""default"": true, ""description"": ""Include hidden nodes when resolving create_from_tree or create_from_selection."" },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": false, ""description"": ""Preview create_folder, create_from_tree, or create_from_selection without mutating the document."" },
+    ""max_items"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500000, ""default"": 50000, ""description"": ""Safety cap on resolved items (returns too_many_items if exceeded)."" },
+    ""timeout_ms"": { ""type"": ""integer"", ""minimum"": 500, ""maximum"": 60000, ""default"": 20000, ""description"": ""Hard wall-clock budget in ms on the Navisworks host (default 20000 ms)."" },
+    ""create_folders"": { ""type"": ""boolean"", ""default"": true, ""description"": ""Automatically create missing folders when creating or merging a Search Set."" },
+    ""add_to_selection"": { ""type"": ""boolean"", ""default"": false, ""description"": ""When true on operation='select', appends the set items to the current selection instead of replacing it."" },
+    ""edit_mode"": { ""type"": ""string"", ""enum"": [""replace"", ""append_or_group""], ""default"": ""replace"", ""description"": ""Used by edit_conditions."" },
+    ""conditions"": {
+      ""type"": ""array"",
+      ""description"": ""List of search conditions [{category, property, comparison, value, ignore_case, negate, or_group}]."",
+      ""items"": {
+        ""type"": ""object"",
+        ""properties"": {
+          ""category"": { ""type"": ""string"" },
+          ""property"": { ""type"": ""string"" },
+          ""comparison"": { ""type"": ""string"", ""enum"": [""equals"", ""not_equals"", ""contains"", ""wildcard"", ""defined"", ""undefined""], ""default"": ""contains"" },
+          ""value"": { ""type"": ""string"" },
+          ""ignore_case"": { ""type"": ""boolean"", ""default"": true },
+          ""negate"": { ""type"": ""boolean"", ""default"": false },
+          ""or_group"": { ""type"": ""boolean"", ""default"": false }
+        },
+        ""required"": [""category""]
+      }
+    },
+    ""condition_groups"": {
+      ""type"": ""array"",
+      ""description"": ""Explicit OR-of-AND groups of conditions: [[condA1, condA2], [condB1]]."",
+      ""items"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } }
+    },
+    ""source_sets"": {
+      ""type"": ""array"",
+      ""items"": { ""type"": ""string"" },
+      ""description"": ""Array of Search Set names/paths to OR-merge for operation='merge'.""
+    },
+    ""delete_sources"": { ""type"": ""boolean"", ""default"": false, ""description"": ""When true on operation='merge', deletes the source sets after creating the merged set."" },
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 1000, ""default"": 200 }
   },
   ""additionalProperties"": false
@@ -139,7 +189,7 @@ namespace Scio.Server
                 TargetHost = "navisworks",
                 Pack = "navisworks",
                 ReadOnly = false,
-                Description = "Search Navisworks model items by display name, category/property value, and optionally select matches in the active viewport. Read-only when select_matches is false (default).",
+                Description = "Search Navisworks model items by display name, category/property value, and optional model_filter (scoped to specific appended NWCs/models), with hard timeout_ms and max_scanned guards so large federated models never hang the bridge. Pass cancel=true to abort an active search immediately out-of-band. Read-only when select_matches is false (default).",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""properties"": {
@@ -147,6 +197,10 @@ namespace Scio.Server
     ""category"": { ""type"": ""string"" },
     ""property"": { ""type"": ""string"" },
     ""value_contains"": { ""type"": ""string"" },
+    ""model_filter"": { ""type"": ""string"", ""description"": ""Optional appended model name/file substring (e.g. 'ADM', 'IISS.nwc') to restrict search scope instead of scanning the entire federated model."" },
+    ""timeout_ms"": { ""type"": ""integer"", ""minimum"": 500, ""maximum"": 60000, ""default"": 10000, ""description"": ""Hard wall-clock search budget in milliseconds on the Navisworks side (default 10000 ms)."" },
+    ""max_scanned"": { ""type"": ""integer"", ""minimum"": 100, ""maximum"": 500000, ""default"": 50000, ""description"": ""Maximum model items inspected before returning partial results."" },
+    ""cancel"": { ""type"": ""boolean"", ""default"": false, ""description"": ""When true, immediately signals any running Navisworks search to cancel out-of-band without waiting on the UI thread."" },
     ""select_matches"": { ""type"": ""boolean"", ""default"": false },
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 500, ""default"": 100 }
   },
@@ -200,25 +254,25 @@ namespace Scio.Server
                 TargetHost = "navisworks",
                 Pack = "navisworks",
                 ReadOnly = false,
-                Description = "Manage Autodesk Navisworks TimeLiner (4D) schedule: summary, list tasks, export_csv to %USERPROFILE%\\.scio\\salidas\\, create/update/delete tasks, attach Selection/Search Sets or current selection to tasks, select task items in viewport, recalculate summary rollups/sort, and create custom task types/appearances.",
+                Description = "Manage Autodesk Navisworks TimeLiner (4D) schedule: summary, list tasks, export_csv to %USERPROFILE%\\.scio\\salidas\\, create/update/delete tasks, attach one or multiple Selection/Search Sets (with append mode) or current selection, select task items in viewport, recalculate summary rollups/sort, create/update task types (including Simulation Start Appearance, Early, Late), and auto_map tasks to sets with dry_run.",
                 InputSchema = JObject.Parse(@"{
   ""type"": ""object"",
   ""properties"": {
     ""operation"": {
       ""type"": ""string"",
-      ""enum"": [""summary"", ""list"", ""export_csv"", ""create_task"", ""update_task"", ""delete_task"", ""attach_selection"", ""select_task_items"", ""recalculate"", ""create_task_type""],
+      ""enum"": [""summary"", ""list"", ""export_csv"", ""create_task"", ""update_task"", ""delete_task"", ""attach_selection"", ""select_task_items"", ""recalculate"", ""create_task_type"", ""update_task_type"", ""auto_map""],
       ""default"": ""summary""
     },
     ""task_path"": { ""type"": ""string"", ""description"": ""Task index path (e.g. '0.2.1') or exact DisplayName to target for update/delete/attach/select."" },
     ""task_name"": { ""type"": ""string"", ""description"": ""Task DisplayName filter or target."" },
     ""sync_id"": { ""type"": ""string"", ""description"": ""Task SynchronizationId (external schedule ID) for matching or setting."" },
-    ""parent_path"": { ""type"": ""string"", ""description"": ""Parent task index path or name (for list subtree or create_task under a summary task)."" },
+    ""parent_path"": { ""type"": ""string"", ""description"": ""Parent task index path or name (for list/auto_map subtree or create_task under a summary task)."" },
     ""name_filter"": { ""type"": ""string"", ""description"": ""Substring filter for list/export_csv."" },
-    ""display_name"": { ""type"": ""string"", ""description"": ""Task name for create_task/update_task or task type name for create_task_type."" },
+    ""display_name"": { ""type"": ""string"", ""description"": ""Task name for create_task/update_task or task type name for create_task_type/update_task_type."" },
     ""display_id"": { ""type"": ""string"", ""description"": ""Task DisplayId / WBS code."" },
-    ""task_type"": { ""type"": ""string"", ""description"": ""SimulationTaskType name (e.g. 'Construct', 'Demolish', 'Temporary') for filter or assignment."" },
-    ""planned_start"": { ""type"": ""string"", ""description"": ""Planned start date (ISO YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)."" },
-    ""planned_end"": { ""type"": ""string"", ""description"": ""Planned end date (ISO YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)."" },
+    ""task_type"": { ""type"": ""string"", ""description"": ""SimulationTaskType name (e.g. 'Construct', 'Construcción', 'Demolish', 'Temporary') for filter, assignment, or update_task_type."" },
+    ""planned_start"": { ""type"": ""string"", ""description"": ""Planned start date (ISO YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS, wall-clock time without timezone shift)."" },
+    ""planned_end"": { ""type"": ""string"", ""description"": ""Planned end date (ISO YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS, wall-clock time without timezone shift)."" },
     ""actual_start"": { ""type"": ""string"", ""description"": ""Actual start date (ISO YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)."" },
     ""actual_end"": { ""type"": ""string"", ""description"": ""Actual end date (ISO YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS)."" },
     ""progress_percent"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 100 },
@@ -230,6 +284,8 @@ namespace Scio.Server
     ""user_fields"": { ""type"": ""object"", ""description"": ""Optional map of user1..user10 string values."" },
     ""attach_mode"": { ""type"": ""string"", ""enum"": [""selection_set"", ""current_selection"", ""search"", ""clear""], ""default"": ""selection_set"" },
     ""selection_set"": { ""type"": ""string"", ""description"": ""Selection Set or Search Set name/path to attach to the task."" },
+    ""selection_sets"": { ""type"": ""array"", ""items"": { ""type"": ""string"" }, ""description"": ""Multiple Selection/Search Set names or paths to attach to the same task."" },
+    ""append"": { ""type"": ""boolean"", ""default"": false, ""description"": ""When true on attach_selection, preserves existing attached sets/items and appends the new ones."" },
     ""use_current_selection"": { ""type"": ""boolean"", ""default"": false, ""description"": ""When true on create_task, attaches the current Navisworks viewport selection."" },
     ""search_name_contains"": { ""type"": ""string"" },
     ""search_category"": { ""type"": ""string"" },
@@ -237,11 +293,52 @@ namespace Scio.Server
     ""search_value"": { ""type"": ""string"" },
     ""sort_by"": { ""type"": ""string"", ""description"": ""Optional TaskField name for recalculate (e.g. PlannedStartDate, DisplayName, DisplayId)."" },
     ""ascending"": { ""type"": ""boolean"", ""default"": true },
-    ""start_appearance"": { ""type"": ""string"", ""description"": ""Appearance name for create_task_type StartStatus."" },
-    ""end_appearance"": { ""type"": ""string"", ""description"": ""Appearance name or 'default'/'hidden' for create_task_type EndStatus."" },
-    ""start_color_rgb"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 3, ""maxItems"": 3, ""description"": ""Optional [r,g,b] in 0..1 to create a new SimulationAppearance for create_task_type."" },
+    ""start_appearance"": { ""type"": ""string"", ""description"": ""Appearance name or 'none'/'hidden'/'default' for StartStatus."" },
+    ""end_appearance"": { ""type"": ""string"", ""description"": ""Appearance name or 'none'/'hidden'/'default' for EndStatus."" },
+    ""early_appearance"": { ""type"": ""string"", ""description"": ""Appearance name or 'none'/'hidden'/'default' for Early (Underrun) status."" },
+    ""late_appearance"": { ""type"": ""string"", ""description"": ""Appearance name or 'none'/'hidden'/'default' for Late (Overrun) status."" },
+    ""simulation_start_appearance"": { ""type"": ""string"", ""description"": ""Appearance name or 'none'/'hidden'/'default' for Simulation Start Appearance (e.g. 'hidden' to hide elements before their task starts)."" },
+    ""start_color_rgb"": { ""type"": ""array"", ""items"": { ""type"": ""number"" }, ""minItems"": 3, ""maxItems"": 3, ""description"": ""Optional [r,g,b] in 0..1 to create/update a SimulationAppearance."" },
     ""start_transparency"": { ""type"": ""number"", ""minimum"": 0, ""maximum"": 1, ""default"": 0.5 },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true, ""description"": ""Preview auto_map matches without mutating tasks when true."" },
+    ""set_folder"": { ""type"": ""string"", ""description"": ""Optional Selection Set folder filter for auto_map (e.g. '4D TAREAS')."" },
+    ""match_mode"": { ""type"": ""string"", ""enum"": [""user_field"", ""name"", ""rules""], ""default"": ""user_field"", ""description"": ""Matching strategy for auto_map."" },
+    ""user_field_index"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 10, ""default"": 1, ""description"": ""User field index (1..10) used when match_mode='user_field'."" },
+    ""include_variants"": { ""type"": ""boolean"", ""default"": true, ""description"": ""Also attach bracketed suffix variants like '[2]', '[3]' in auto_map."" },
+    ""overwrite_existing"": { ""type"": ""boolean"", ""default"": false, ""description"": ""Overwrite tasks that already have an attached selection in auto_map."" },
+    ""assign_task_type"": { ""type"": ""string"", ""description"": ""Optional SimulationTaskType to assign to matched tasks in auto_map."" },
+    ""overwrite_task_type"": { ""type"": ""boolean"", ""default"": false },
+    ""mapping_rules"": { ""type"": ""array"", ""items"": { ""type"": ""object"" }, ""description"": ""Explicit rules [{parent_contains, task_contains, set_folder_contains, set_contains, task_type}] for match_mode='rules'."" },
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 5000, ""default"": 200 }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_timeliner_datasource",
+                RemoteCommand = "navis_timeliner_datasource",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Inspect and configure Navisworks TimeLiner Data Sources (e.g. MS Project .mpp / CSV): list data sources and Field Selector mappings, edit_path (fix broken .mpp paths), field_map (assign User 1..10, Task Type, Sync ID, dates, costs), synchronize, and rebuild (with dry_run).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""operation"": {
+      ""type"": ""string"",
+      ""enum"": [""list"", ""edit_path"", ""field_map"", ""synchronize"", ""rebuild""],
+      ""default"": ""list""
+    },
+    ""name"": { ""type"": ""string"", ""description"": ""Data source DisplayName (optional if only one data source exists)."" },
+    ""index"": { ""type"": ""integer"", ""minimum"": 0, ""description"": ""Zero-based data source index."" },
+    ""include_available_fields"": { ""type"": ""boolean"", ""default"": true, ""description"": ""Include available provider fields in list output."" },
+    ""project_path"": { ""type"": ""string"", ""description"": ""New file path/ProjectIdentifier for operation='edit_path'."" },
+    ""validate_exists"": { ""type"": ""boolean"", ""default"": false, ""description"": ""Fail edit_path if project_path does not exist on disk."" },
+    ""fields"": { ""type"": ""object"", ""description"": ""Field Selector map for operation='field_map', e.g. {'user1':'Text1','task_type':'Text2','sync_id':'Unique ID'}."" },
+    ""dry_run"": { ""type"": ""boolean"", ""description"": ""When true on synchronize/rebuild, imports and validates tasks without modifying TimeLiner (defaults true on rebuild, false on synchronize)."" },
+    ""import_task_type"": { ""type"": ""boolean"", ""default"": true, ""description"": ""Import Task Type field during synchronize/rebuild."" }
   },
   ""additionalProperties"": false
 }")

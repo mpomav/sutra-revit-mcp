@@ -237,6 +237,27 @@ namespace Scio.Navisworks
                     return;
                 }
 
+                // Out-of-band search cancellation: runs immediately on the pipe worker thread
+                // without waiting for a potentially busy Navisworks UI Dispatcher.
+                if (string.Equals(command.Trim(), "navis_search", StringComparison.OrdinalIgnoreCase) &&
+                    parameters.Value<bool?>("cancel") == true)
+                {
+                    NavisCommands.RequestCancelSearch();
+                    WriteReply(pipe, new JObject
+                    {
+                        ["id"] = id,
+                        ["success"] = true,
+                        ["data"] = new JObject
+                        {
+                            ["cancelled"] = true,
+                            ["out_of_band"] = true,
+                            ["message"] = "Cancellation signal dispatched immediately to active Navisworks search."
+                        },
+                        ["error"] = null
+                    });
+                    return;
+                }
+
                 JObject data;
                 try
                 {

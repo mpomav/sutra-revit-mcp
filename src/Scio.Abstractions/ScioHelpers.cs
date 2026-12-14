@@ -21,6 +21,63 @@ namespace Scio.Abstractions
             Directory.CreateDirectory(path);
             return path;
         }
+
+        /// <summary>
+        /// Resolves an optional output file path: defaults into <see cref="SalidasDir"/> when empty
+        /// or relative, while preserving explicit absolute paths.
+        /// </summary>
+        public static string ResolveSalidasFile(string? requestedPath, string defaultFileName)
+        {
+            string trimmed = (requestedPath ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+                return Path.Combine(SalidasDir(), defaultFileName);
+
+            if (!Path.IsPathRooted(trimmed))
+                return Path.Combine(SalidasDir(), trimmed);
+
+            string? dir = Path.GetDirectoryName(trimmed);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            return trimmed;
+        }
+    }
+
+    /// <summary>
+    /// Bilingual (EN/ES) parser for Revit Yes/No (boolean integer) parameter values.
+    /// </summary>
+    public static class YesNoValueParser
+    {
+        public static bool TryParse(string? raw, out int value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(raw))
+                return false;
+
+            string folded = TextFold.Fold(raw!.Trim());
+            switch (folded)
+            {
+                case "1":
+                case "true":
+                case "yes":
+                case "y":
+                case "si":
+                case "s":
+                case "on":
+                case "verdadero":
+                    value = 1;
+                    return true;
+                case "0":
+                case "false":
+                case "no":
+                case "n":
+                case "off":
+                case "falso":
+                    value = 0;
+                    return true;
+                default:
+                    return false;
+            }
+        }
     }
 
     /// <summary>

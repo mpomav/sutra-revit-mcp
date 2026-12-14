@@ -36,6 +36,8 @@ namespace Scio.Server
             new[] { "tabla", "tablas", "planificacion", "schedule", "schedules", "cuadro" },
             new[] { "vinculo", "vinculos", "link", "links", "federado", "federated", "rvt", "coordenadas", "coordinates" },
             new[] { "cad", "dwg", "dxf", "pdf", "ifc", "gbxml", "nwc", "fbx", "cobie", "dwfx", "dgn", "exportar", "export", "importar", "import" },
+            new[] { "solido", "solidos", "solid", "solids", "solid3d", "extrude", "extruir", "extrusion", "revolve", "booleana", "boolean", "corte", "section" },
+            new[] { "material", "materiales", "materials", "textura", "texturas", "texture", "acabado", "render" },
             new[] { "acero", "fierro", "armadura", "refuerzo", "rebar", "reinforcement", "despiece" },
             new[] { "mep", "tuberia", "tuberias", "ducto", "ductos", "bandeja", "electrico", "sanitaria", "hvac", "pipe", "pipes", "duct", "ducts", "conduit", "electrical", "circuit", "pendiente", "slope", "hanger" },
             new[] { "topografia", "toposolido", "terreno", "excavacion", "topo", "toposolid", "grade", "site" },
@@ -174,7 +176,7 @@ namespace Scio.Server
             IEnumerable<ToolDescriptor> candidates,
             string query,
             string effectFilter = null,
-            int limit = 15)
+            int limit = 35)
         {
             var filtered = (candidates ?? Array.Empty<ToolDescriptor>())
                 .Where(t => MatchesEffectFilter(t, effectFilter));
@@ -184,14 +186,17 @@ namespace Scio.Server
                 return filtered.Take(Math.Max(1, limit)).ToList();
             }
 
+            string qTrim = query.Trim();
             return filtered
                 .Select(t => new
                 {
                     Tool = t,
                     Score = ScoreText(
                         query,
-                        (t.Description ?? "") + " " + (t.Pack ?? ""),
+                        (t.Description ?? "") + " " + (t.Pack ?? "") + " " + (t.TargetHost ?? ""),
                         t.Name)
+                        + (string.Equals(t.Pack, qTrim, StringComparison.OrdinalIgnoreCase) ? 12 : 0)
+                        + (string.Equals(t.TargetHost, qTrim, StringComparison.OrdinalIgnoreCase) ? 10 : 0)
                 })
                 .Where(x => x.Score > 0)
                 .OrderByDescending(x => x.Score)

@@ -29,6 +29,9 @@ namespace Scio.Cad.Core
             normalized.Remove("dry_run");
             normalized.Remove("confirmation_token");
             normalized.Remove("idempotency_key");
+            normalized.Remove("return_handles");
+            normalized.Remove("trace_mode");
+            normalized.Remove("verbosity");
 
             string canonical = command + "|" + (documentKey ?? "") + "|" + normalized.ToString(Formatting.None);
             using (var sha = SHA256.Create())

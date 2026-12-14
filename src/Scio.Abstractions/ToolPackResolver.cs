@@ -37,13 +37,18 @@ namespace Scio.Abstractions
                 ["scio_rebar_cover"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
                 ["scio_cad_point_cloud"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect" },
                 ["scio_cad_draft"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_blocks" },
+                ["scio_cad_organize_layers"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "audit" },
+                ["scio_cad_blocks"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_library" },
+                ["scio_cad_solid3d"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect_solids" },
+                ["scio_cad_materials"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
                 ["scio_cad_criteria"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_packs", "query", "get_assembly", "validate_values", "get_export_prompt" },
                 ["scio_selection_exchange"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "read", "get" },
                 ["scio_navis_clashes"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "results", "export_csv", "capture_image" },
                 ["scio_navis_viewpoints"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
-                ["scio_navis_selection_sets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_navis_selection_sets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
                 ["scio_navis_timeliner"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "list", "export_csv" },
-                ["scio_navis_timeliner_simulate"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect_date" }
+                ["scio_navis_timeliner_simulate"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect_date" },
+                ["scio_navis_timeliner_datasource"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" }
             };
 
         /// <summary>
@@ -53,11 +58,16 @@ namespace Scio.Abstractions
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "scio_document_session",
+                "scio_cad_organize_layers",
+                "scio_cad_blocks",
+                "scio_cad_solid3d",
+                "scio_cad_materials",
                 "scio_navis_clashes",
                 "scio_navis_viewpoints",
                 "scio_navis_selection_sets",
                 "scio_navis_timeliner",
-                "scio_navis_timeliner_simulate"
+                "scio_navis_timeliner_simulate",
+                "scio_navis_timeliner_datasource"
             };
 
         /// <summary>
@@ -72,6 +82,39 @@ namespace Scio.Abstractions
             {
                 // scio_navis_search only mutates the viewport selection when select_matches is explicitly true.
                 return callArgs?.Value<bool?>("select_matches") != true;
+            }
+
+            // Explicit dry_run=true calls on tools with guaranteed side-effect-free previews are read-only.
+            bool? dryRunArg = callArgs?.Value<bool?>("dry_run");
+            string actionRaw = (callArgs?.Value<string>("action") ?? callArgs?.Value<string>("operation") ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.Equals(toolName, "scio_navis_selection_sets", StringComparison.OrdinalIgnoreCase) &&
+                dryRunArg == true &&
+                (actionRaw == "create_folder" || actionRaw == "create_from_tree" || actionRaw == "create_from_selection"))
+            {
+                return true;
+            }
+            if (string.Equals(toolName, "scio_navis_timeliner", StringComparison.OrdinalIgnoreCase) &&
+                actionRaw == "auto_map" &&
+                dryRunArg != false)
+            {
+                return true;
+            }
+            if (string.Equals(toolName, "scio_navis_timeliner_datasource", StringComparison.OrdinalIgnoreCase) &&
+                ((actionRaw == "rebuild" && dryRunArg != false) || (actionRaw == "synchronize" && dryRunArg == true)))
+            {
+                return true;
+            }
+            if (string.Equals(toolName, "scio_cad_blocks", StringComparison.OrdinalIgnoreCase) &&
+                actionRaw == "schedule" &&
+                callArgs?.Value<bool?>("insert_table") != true)
+            {
+                return true;
+            }
+            if ((string.Equals(toolName, "scio_msp_write_fields", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(toolName, "scio_msp_add_tasks", StringComparison.OrdinalIgnoreCase)) &&
+                dryRunArg != false)
+            {
+                return true;
             }
 
             if (!MixedToolReadOnlyActions.TryGetValue(toolName!, out var allowed))
@@ -125,6 +168,7 @@ namespace Scio.Abstractions
                 ["cad"] = new[] { "read" },
                 ["cad_ifc"] = new[] { "read" },
                 ["navisworks"] = new[] { "read" },
+                ["msproject"] = new[] { "local" },
                 ["legacy_recipes"] = new[] { "read" }
             };
 
