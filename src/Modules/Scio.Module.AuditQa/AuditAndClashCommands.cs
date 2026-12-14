@@ -395,7 +395,7 @@ namespace Scio.Module.AuditQa
         }
     }
 
-    [ScioTool("scio_manage_links", "audit", "List all Revit/CAD links with load status, or reload/unload a RevitLinkType.", ReadOnly = false)]
+    [ScioTool("scio_manage_links", "audit", "List all Revit/CAD links with load status and open documents (T30), or reload/unload a RevitLinkType by id or name.", ReadOnly = false)]
     public sealed class ManageLinksCommand : IRevitCommand
     {
         [ScioParam("action", "Operation: list (default), reload, or unload.", EnumValues = new[] { "list", "reload", "unload" })]
@@ -404,22 +404,48 @@ namespace Scio.Module.AuditQa
         [ScioParam("link_type_id", "RevitLinkType ElementId for reload or unload.")]
         public long? LinkTypeId { get; set; }
 
+        [ScioParam("name", "Optional link name substring (case-insensitive) for reload or unload when link_type_id is not provided (T30).")]
+        public string Name { get; set; } = string.Empty;
+
+        [ScioParam("include_open_docs", "When true (default in list), includes all open documents in the Revit session (T30).")]
+        public bool IncludeOpenDocs { get; set; } = true;
+
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(ManageLinksCommand));
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
             string action = (request.Arguments.Value<string>("action") ?? "list").Trim().ToLowerInvariant();
+            bool includeOpenDocs = request.Arguments.Value<bool?>("include_open_docs") ?? true;
 
             if (action == "list")
             {
+                var instCounts = new FilteredElementCollector(doc)
+                    .OfClass(typeof(RevitLinkInstance))
+                    .Cast<RevitLinkInstance>()
+                    .GroupBy(i => IdCompat.ToInt64(i.GetTypeId()))
+                    .ToDictionary(g => g.Key, g => g.Count());
+
                 var rvtLinks = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>()
-                    .Select(lt => new JObject
+                    .Select(lt =>
                     {
-                        ["id"] = IdCompat.ToInt64(lt.Id),
-                        ["name"] = lt.Name,
-                        ["kind"] = "rvt",
-                        ["status"] = lt.GetLinkedFileStatus().ToString()
+                        long id = IdCompat.ToInt64(lt.Id);
+                        string path = string.Empty;
+                        try
+                        {
+                            var efr = lt.GetExternalFileReference();
+                            if (efr != null) path = ModelPathUtils.ConvertModelPathToUserVisiblePath(efr.GetAbsolutePath()) ?? string.Empty;
+                        }
+                        catch { }
+                        return new JObject
+                        {
+                            ["id"] = id,
+                            ["name"] = lt.Name,
+                            ["kind"] = "rvt",
+                            ["status"] = lt.GetLinkedFileStatus().ToString(),
+                            ["instance_count"] = instCounts.TryGetValue(id, out int cnt) ? cnt : 0,
+                            ["path"] = path
+                        };
                     });
                 var cadLinks = new FilteredElementCollector(doc).OfClass(typeof(CADLinkType)).Cast<CADLinkType>()
                     .Select(ct => new JObject
@@ -429,20 +455,65 @@ namespace Scio.Module.AuditQa
                         ["kind"] = "cad"
                     });
                 var arr = new JArray(rvtLinks.Concat(cadLinks));
-                return ToolResponse.Success(request.RequestId, new JObject { ["count"] = arr.Count, ["links"] = arr }, $"Found {arr.Count} link(s).");
+                var data = new JObject { ["count"] = arr.Count, ["links"] = arr };
+
+                if (includeOpenDocs && context.UiApplication?.Application?.Documents != null)
+                {
+                    var openDocs = new JArray();
+                    foreach (Document od in context.UiApplication.Application.Documents)
+                    {
+                        openDocs.Add(new JObject
+                        {
+                            ["title"] = od.Title ?? string.Empty,
+                            ["path"] = od.PathName ?? string.Empty,
+                            ["is_linked"] = od.IsLinked,
+                            ["is_family"] = od.IsFamilyDocument,
+                            ["is_read_only"] = od.IsReadOnly,
+                            ["is_active"] = ReferenceEquals(od, doc)
+                        });
+                    }
+                    data["open_documents"] = openDocs;
+                }
+
+                return ToolResponse.Success(request.RequestId, data, $"Found {arr.Count} link(s).");
             }
 
-            var target = RevitElementKit.ResolveElement(doc, request.Arguments["link_type_id"]) as RevitLinkType;
-            if (target == null) return ToolResponse.Refusal(request.RequestId, "link_not_found", "Valid 'link_type_id' required.");
+            RevitLinkType? target = RevitElementKit.ResolveElement(doc, request.Arguments["link_type_id"]) as RevitLinkType;
+            if (target == null)
+            {
+                string nameFilter = (request.Arguments.Value<string>("name") ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(nameFilter))
+                {
+                    target = new FilteredElementCollector(doc)
+                        .OfClass(typeof(RevitLinkType))
+                        .Cast<RevitLinkType>()
+                        .FirstOrDefault(lt => (lt.Name ?? string.Empty).IndexOf(nameFilter, StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+            }
+            if (target == null)
+                return ToolResponse.Refusal(request.RequestId, "link_not_found", "Provide a valid 'link_type_id' or matching 'name'.");
 
             if (action == "unload")
             {
                 target.Unload(null);
-                return ToolResponse.Success(request.RequestId, new JObject { ["id"] = IdCompat.ToInt64(target.Id), ["status"] = target.GetLinkedFileStatus().ToString() }, $"Unloaded link '{target.Name}'.");
+                return ToolResponse.Success(request.RequestId, new JObject
+                {
+                    ["id"] = IdCompat.ToInt64(target.Id),
+                    ["name"] = target.Name,
+                    ["status"] = target.GetLinkedFileStatus().ToString()
+                }, $"Unloaded link '{target.Name}'.");
             }
 
-            var res = target.Reload();
-            return ToolResponse.Success(request.RequestId, new JObject { ["id"] = IdCompat.ToInt64(target.Id), ["load_result"] = res.LoadResult.ToString() }, $"Reloaded link '{target.Name}'.");
+            var statusBefore = target.GetLinkedFileStatus();
+            var res = statusBefore == LinkedFileStatus.Unloaded ? target.Load() : target.Reload();
+            return ToolResponse.Success(request.RequestId, new JObject
+            {
+                ["id"] = IdCompat.ToInt64(target.Id),
+                ["name"] = target.Name,
+                ["status_before"] = statusBefore.ToString(),
+                ["load_result"] = res.LoadResult.ToString(),
+                ["status_after"] = target.GetLinkedFileStatus().ToString()
+            }, $"Reloaded link '{target.Name}' ({res.LoadResult}).");
         }
     }
 

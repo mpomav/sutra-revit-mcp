@@ -9,10 +9,13 @@ namespace Scio.Module.Modeling
 
         public IEnumerable<IRevitCommand> CreateCommands()
         {
-            // Geometry & Architecture Elements (7)
+            // Geometry & Architecture Elements (14)
             yield return new CreateElementsCommand();
             yield return new TransformElementsCommand();
             yield return new ShiftFrameCommand();
+            yield return new GroupEditCommand();
+            yield return new BeamsFromWallsCommand();
+            yield return new FloorFromFrameCommand();
             yield return new ManageCurtainCommand();
             yield return new SlabShapeCommand();
             yield return new FramingCommand();

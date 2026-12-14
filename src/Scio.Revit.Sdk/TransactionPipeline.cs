@@ -54,6 +54,19 @@ namespace Scio.Revit.Sdk
             return capture.CapturedWarnings;
         }
 
+        /// <summary>
+        /// Attaches Sutra's failure capture preprocessor and returns both warnings and errors lists (T21+).
+        /// </summary>
+        public static (List<string> Warnings, List<string> Errors) AttachFailureCapture(Transaction tx)
+        {
+            var capture = new ScioWarningCapturePreprocessor();
+            FailureHandlingOptions fho = tx.GetFailureHandlingOptions();
+            fho.SetFailuresPreprocessor(capture);
+            fho.SetClearAfterRollback(true);
+            tx.SetFailureHandlingOptions(fho);
+            return (capture.CapturedWarnings, capture.CapturedErrors);
+        }
+
         public static ToolResponse RunVerified(
             Document doc,
             string requestId,

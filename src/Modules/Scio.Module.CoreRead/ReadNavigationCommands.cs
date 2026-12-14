@@ -45,6 +45,12 @@ namespace Scio.Module.CoreRead
         [ScioParam("include_location", "If true, include LocationCurve (start_mm, end_mm, length_mm, angle_deg) or LocationPoint (point_mm, rotation_deg).")]
         public bool IncludeLocation { get; set; }
 
+        [ScioParam("include_rotation", "If true, include orientation/rotation (facing, hand, rotation_deg, wall_width_mm) and pinned/group_id (T14+).")]
+        public bool IncludeRotation { get; set; }
+
+        [ScioParam("include_sketch", "If true, include sketch contour loops in mm for floors/slabs/roofs/walls (T14+).")]
+        public bool IncludeSketch { get; set; }
+
         [ScioParam("fields", "Optional list of fields/parameter names to project (e.g. ['id','family','type','level','Mark','Comments']).")]
         public List<string>? Fields { get; set; }
 
@@ -75,6 +81,8 @@ namespace Scio.Module.CoreRead
             bool includeParams = request.Arguments.Value<bool?>("include_params") ?? false;
             bool includeBbox = request.Arguments.Value<bool?>("include_bbox") ?? false;
             bool includeLocation = request.Arguments.Value<bool?>("include_location") ?? false;
+            bool includeRotation = request.Arguments.Value<bool?>("include_rotation") ?? false;
+            bool includeSketch = request.Arguments.Value<bool?>("include_sketch") ?? false;
             string format = (request.Arguments.Value<string>("format") ?? "objects").Trim().ToLowerInvariant();
             string groupBy = (request.Arguments.Value<string>("group_by") ?? string.Empty).Trim();
             var fields = (request.Arguments["fields"] as JArray)?
@@ -86,6 +94,8 @@ namespace Scio.Module.CoreRead
                 fields = new List<string> { "id", "category", "family", "type", "level" };
                 if (includeBbox) fields.Add("bbox_mm");
                 if (includeLocation) fields.Add("location");
+                if (includeRotation) fields.Add("orientation");
+                if (includeSketch) fields.Add("sketch_mm");
             }
             int limit = Math.Max(1, Math.Min(2000, request.Arguments.Value<int?>("limit") ?? 200));
             int offset = Math.Max(0, request.Arguments.Value<int?>("offset") ?? 0);
@@ -180,7 +190,21 @@ namespace Scio.Module.CoreRead
                 }
                 else
                 {
-                    items.Add(RevitElementKit.SummarizeElement(el, includeParams, includeBbox, includeLocation));
+                    var itemObj = RevitElementKit.SummarizeElement(el, includeParams, includeBbox, includeLocation);
+                    if (includeRotation)
+                    {
+                        var orient = ElementInfoCommand.ExtractOrientation(el);
+                        if (orient != null) itemObj["orientation"] = orient;
+                        itemObj["pinned"] = el.Pinned;
+                        if (el.GroupId != null && el.GroupId != ElementId.InvalidElementId)
+                            itemObj["group_id"] = IdCompat.ToInt64(el.GroupId);
+                    }
+                    if (includeSketch)
+                    {
+                        var sk = ElementInfoCommand.ExtractSketchLoopsMm(doc, el);
+                        if (sk != null) itemObj["sketch_mm"] = sk;
+                    }
+                    items.Add(itemObj);
                 }
             }
 
@@ -260,6 +284,18 @@ namespace Scio.Module.CoreRead
                     return RevitElementKit.SerializeLocationMm(el)?["end_mm"] ?? JValue.CreateNull();
                 case "point_mm":
                     return RevitElementKit.SerializeLocationMm(el)?["point_mm"] ?? JValue.CreateNull();
+                case "rotation_deg":
+                    return (el.Location is LocationPoint lp) ? (JToken)Math.Round(lp.Rotation * 180.0 / Math.PI, 2) : JValue.CreateNull();
+                case "orientation":
+                    return (JToken?)ElementInfoCommand.ExtractOrientation(el) ?? JValue.CreateNull();
+                case "wall_width_mm":
+                    return (el is Wall ww) ? (JToken)Math.Round(UnitKit.FeetToMm(ww.Width), 1) : JValue.CreateNull();
+                case "pinned":
+                    return el.Pinned;
+                case "group_id":
+                    return (el.GroupId != null && el.GroupId != ElementId.InvalidElementId) ? (JToken)IdCompat.ToInt64(el.GroupId) : JValue.CreateNull();
+                case "sketch_mm":
+                    return (JToken?)ElementInfoCommand.ExtractSketchLoopsMm(doc, el) ?? JValue.CreateNull();
                 default:
                     return RevitElementKit.ReadParameterDisplay(RevitElementKit.FindParameter(el, field, includeType: true));
             }

@@ -19,8 +19,9 @@ namespace Scio.Module.CoreRead
             yield return new UndoCommand();
             yield return new VerifyChangesCommand();
 
-            // Read, Navigation & Comparison (8)
+            // Read, Navigation & Comparison (9)
             yield return new ListElementsCommand();
+            yield return new ElementInfoCommand();
             yield return new LinkQueryCommand();
             yield return new QueryModelCommand();
             yield return new ModelScanCommand();

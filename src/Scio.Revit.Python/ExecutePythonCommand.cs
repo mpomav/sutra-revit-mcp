@@ -107,6 +107,9 @@ def scio_tx(name='Sutra Python Tx'):
             var doc = context.RequireActiveDocument(input.TargetDocument ?? request.TargetDocument);
 
             var trackedTransactions = new List<Transaction>();
+            var revitWarnings = new List<string>();
+            var revitErrors = new List<string>();
+            var txCaptures = new List<(List<string> Warnings, List<string> Errors)>();
             ScriptScope? scope = null;
 
             try
@@ -125,6 +128,7 @@ def scio_tx(name='Sutra Python Tx'):
                 scope.SetVariable("__scio_tx_factory__", new Func<string, Transaction>(txName =>
                 {
                     var t = new Transaction(doc, string.IsNullOrWhiteSpace(txName) ? "Sutra Python Tx" : txName);
+                    txCaptures.Add(TransactionPipeline.AttachFailureCapture(t));
                     trackedTransactions.Add(t);
                     return t;
                 }));
@@ -229,8 +233,18 @@ def scio_tx(name='Sutra Python Tx'):
                             ["output"] = structuredOutput
                         };
 
+                        foreach (var cap in txCaptures)
+                        {
+                            revitWarnings.AddRange(cap.Warnings);
+                            revitErrors.AddRange(cap.Errors);
+                        }
+
                         if (leakedTxClosed > 0)
                             data["leaked_transactions_rolled_back"] = leakedTxClosed;
+                        if (revitWarnings.Count > 0)
+                            data["revit_warnings"] = new JArray(revitWarnings);
+                        if (revitErrors.Count > 0)
+                            data["revit_errors"] = new JArray(revitErrors);
 
                         if (dryRun)
                         {
@@ -272,18 +286,28 @@ def scio_tx(name='Sutra Python Tx'):
                 }
                 catch { }
 
+                foreach (var cap in txCaptures)
+                {
+                    revitWarnings.AddRange(cap.Warnings);
+                    revitErrors.AddRange(cap.Errors);
+                }
+
+                var errDetails = new JObject
+                {
+                    ["exception_type"] = ex.GetType().FullName,
+                    ["python_traceback"] = formatted,
+                    ["doc_is_modifiable"] = doc.IsModifiable,
+                    ["leaked_transactions_rolled_back"] = cleaned,
+                    ["inner_error"] = ex.InnerException?.Message
+                };
+                if (revitWarnings.Count > 0) errDetails["revit_warnings"] = new JArray(revitWarnings);
+                if (revitErrors.Count > 0) errDetails["revit_errors"] = new JArray(revitErrors);
+
                 return ToolResponse.Failure(
                     request.RequestId,
                     "python_execution_error",
                     $"{ex.GetType().Name}: {ex.Message}",
-                    details: new JObject
-                    {
-                        ["exception_type"] = ex.GetType().FullName,
-                        ["python_traceback"] = formatted,
-                        ["doc_is_modifiable"] = doc.IsModifiable,
-                        ["leaked_transactions_rolled_back"] = cleaned,
-                        ["inner_error"] = ex.InnerException?.Message
-                    });
+                    details: errDetails);
             }
         }
 
