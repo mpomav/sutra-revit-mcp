@@ -80,13 +80,14 @@ namespace Scio.Revit.Python
             {
                 _engine ??= CreateEngine();
                 var scope = _engine.CreateScope();
+                scope.SetVariable("__revit__", context.UiApplication);
                 scope.SetVariable("uiapp", context.UiApplication);
                 scope.SetVariable("uidoc", context.ActiveUiDocument);
                 scope.SetVariable("doc", doc);
                 scope.SetVariable("__args__", input.Args?.ToString(Formatting.None) ?? "{}");
                 scope.SetVariable("__dry_run__", dryRun);
                 scope.SetVariable("__script_path__", resolvedPath ?? string.Empty);
-                scope.SetVariable("__output__", null);
+                scope.SetVariable("__output__", (object?)null);
 
                 using (var stdout = new MemoryStream())
                 using (var stderr = new MemoryStream())
@@ -176,7 +177,16 @@ namespace Scio.Revit.Python
             }
             catch (Exception ex)
             {
-                return ToolResponse.Failure(request.RequestId, "python_execution_error", ex.Message);
+                return ToolResponse.Failure(
+                    request.RequestId,
+                    "python_execution_error",
+                    ex.Message,
+                    details: new JObject
+                    {
+                        ["exception_type"] = ex.GetType().FullName,
+                        ["stack_trace"] = ex.StackTrace ?? string.Empty,
+                        ["inner_error"] = ex.InnerException?.Message
+                    });
             }
         }
 
