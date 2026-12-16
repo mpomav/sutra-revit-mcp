@@ -23,6 +23,9 @@ namespace Scio.Module.CoreRead
             yield return new ListElementsCommand();
             yield return new ElementInfoCommand();
             yield return new LinkQueryCommand();
+            yield return new LinkSearchCommand();
+            yield return new ModelCensusCommand();
+            yield return new ModelCompareCommand();
             yield return new QueryModelCommand();
             yield return new ModelScanCommand();
             yield return new ModelDiffCommand();

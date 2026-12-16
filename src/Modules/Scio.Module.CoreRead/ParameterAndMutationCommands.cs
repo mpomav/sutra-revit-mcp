@@ -308,11 +308,20 @@ namespace Scio.Module.CoreRead
         }
     }
 
-    [ScioTool("scio_delete_verified", "core", "Delete elements by ID with dry-run cascade preview (default true) and post-commit deletion verification.", ReadOnly = false, Destructive = true)]
+    [ScioTool("scio_delete_verified", "core", "Delete elements by ID or by category + Comments filter (P21) with dry-run cascade preview (default true) and post-commit deletion verification.", ReadOnly = false, Destructive = true)]
     public sealed class DeleteVerifiedCommand : IRevitCommand
     {
-        [ScioParam("element_ids", "Element IDs to delete.", Required = true)]
+        [ScioParam("element_ids", "Element IDs to delete (optional when using 'comments' filter).")]
         public List<long> ElementIds { get; set; } = new List<long>();
+
+        [ScioParam("category", "Optional category name (e.g. 'Structural Rebar') when deleting by 'comments' filter (P21).")]
+        public string CategoryName { get; set; } = string.Empty;
+
+        [ScioParam("comments", "Optional Comments filter to select elements to delete without listing IDs (P21).")]
+        public string CommentsFilter { get; set; } = string.Empty;
+
+        [ScioParam("comments_exact", "When true (default), matches Comments exactly (case-insensitive); set false for substring match (P21).")]
+        public bool CommentsExact { get; set; } = true;
 
         [ScioParam("dry_run", "If true (default), previews all dependent elements that would be deleted and rolls back.")]
         public bool DryRun { get; set; } = true;
@@ -323,6 +332,31 @@ namespace Scio.Module.CoreRead
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
             var elements = RevitElementKit.ResolveElements(doc, request.Arguments["element_ids"] as JArray);
+
+            string commFilter = (request.Arguments.Value<string>("comments") ?? string.Empty).Trim();
+            if (elements.Count == 0 && !string.IsNullOrEmpty(commFilter))
+            {
+                bool commExact = request.Arguments.Value<bool?>("comments_exact") ?? true;
+                string catArg = (request.Arguments.Value<string>("category") ?? string.Empty).Trim();
+                BuiltInCategory? bic = !string.IsNullOrEmpty(catArg) ? RevitElementKit.ResolveBuiltInCategory(catArg) : null;
+                FilteredElementCollector col = bic.HasValue
+                    ? new FilteredElementCollector(doc).OfCategory(bic.Value).WhereElementIsNotElementType()
+                    : new FilteredElementCollector(doc).WhereElementIsNotElementType();
+
+                foreach (Element el in col)
+                {
+                    if (!bic.HasValue && !string.IsNullOrEmpty(catArg) &&
+                        (el.Category?.Name ?? string.Empty).IndexOf(catArg, StringComparison.OrdinalIgnoreCase) < 0)
+                        continue;
+                    string c = (el.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString() ?? string.Empty).Trim();
+                    if (string.IsNullOrEmpty(c)) continue;
+                    bool matched = commExact
+                        ? string.Equals(c, commFilter, StringComparison.OrdinalIgnoreCase)
+                        : c.IndexOf(commFilter, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (matched) elements.Add(el);
+                }
+            }
+
             if (elements.Count == 0)
                 return ToolResponse.Refusal(request.RequestId, "no_elements", "No matching elements found to delete.");
 
@@ -370,7 +404,7 @@ namespace Scio.Module.CoreRead
         [ScioParam("plan_id", "Optional plan ID stored in LocalPlanStore.")]
         public string PlanId { get; set; } = string.Empty;
 
-        [ScioParam("steps", "Optional inline array of plan steps ({ op: 'set_param'|'delete', ... }).")]
+        [ScioParam("steps", "Optional inline array of plan steps: { op:'set_param', element_id, parameter_name (or 'parameter'/'param'), value, unit?, include_type? } or { op:'delete', element_id } (T64).")]
         public JArray? Steps { get; set; }
 
         [ScioParam("dry_run", "If true (default), previews all plan steps and rolls back.")]
@@ -411,7 +445,7 @@ namespace Scio.Module.CoreRead
                         if (op == "set_param")
                         {
                             var el = RevitElementKit.ResolveElement(d, step["element_id"]);
-                            string pName = step.Value<string>("parameter") ?? string.Empty;
+                            string pName = step.Value<string>("parameter_name") ?? step.Value<string>("parameter") ?? step.Value<string>("param") ?? string.Empty;
                             var p = el == null ? null : RevitElementKit.FindParameter(el, pName, step.Value<bool?>("include_type") ?? false);
                             if (p != null && RevitElementKit.TrySetParameter(p, step["value"], out _, step.Value<string>("unit")))
                             {

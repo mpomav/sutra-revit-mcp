@@ -1,193 +1,292 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 886" width="960" height="886" role="img" aria-label="Tasa de éxito por herramienta" xmlns:c2pa="http://c2pa.org/manifest">
-<defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#14161A"/><stop offset="100%" stop-color="#1D2128"/></linearGradient>
-<linearGradient id="gO" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#E06400"/><stop offset="100%" stop-color="#FF8A2B"/></linearGradient>
-<linearGradient id="gG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1F9D68"/><stop offset="100%" stop-color="#34C785"/></linearGradient>
-<linearGradient id="gR" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#D9483B"/><stop offset="100%" stop-color="#F06A5E"/></linearGradient>
-<linearGradient id="gB" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#2D7DD2"/><stop offset="100%" stop-color="#5AA3F0"/></linearGradient>
-<linearGradient id="gGv" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#1F9D68"/><stop offset="100%" stop-color="#34C785"/></linearGradient>
-<linearGradient id="gRv" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#D9483B"/><stop offset="100%" stop-color="#F06A5E"/></linearGradient>
-</defs>
-<rect x="0" y="0" width="960" height="886" rx="14" fill="url(#bg)" stroke="#2D333E" stroke-width="1.5"/>
-<text x="32.0" y="40.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#F4F6F8" text-anchor="start">Confiabilidad por herramienta</text>
-<text x="32.0" y="62.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#9AA4B2" text-anchor="start">Tasa de éxito de cada herramienta con 20 llamadas o más · 24 Nov – 12 Dic 2026</text>
-<line x1="300.0" y1="84" x2="300.0" y2="830" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="300.0" y="844.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10" font-weight="400" fill="#7D8796" text-anchor="middle">0%</text>
-<line x1="420.0" y1="84" x2="420.0" y2="830" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="420.0" y="844.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10" font-weight="400" fill="#7D8796" text-anchor="middle">25%</text>
-<line x1="540.0" y1="84" x2="540.0" y2="830" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="540.0" y="844.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10" font-weight="400" fill="#7D8796" text-anchor="middle">50%</text>
-<line x1="660.0" y1="84" x2="660.0" y2="830" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="660.0" y="844.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10" font-weight="400" fill="#7D8796" text-anchor="middle">75%</text>
-<line x1="732.0" y1="84" x2="732.0" y2="830" stroke="#7A4A2A" stroke-dasharray="3,4"/>
-<line x1="780.0" y1="84" x2="780.0" y2="830" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="780.0" y="844.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10" font-weight="400" fill="#7D8796" text-anchor="middle">100%</text>
-<text x="290.0" y="104.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_cad_to_walls</text>
-<rect x="300.0" y="93.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="93.0" width="303.2" height="14.0" rx="3.5" fill="url(#gR)"/>
-<text x="790.0" y="104.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#F06A5E" text-anchor="start">63.2%</text>
-<text x="928.0" y="104.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">57 llamadas</text>
-<text x="290.0" y="126.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_execute_python</text>
-<rect x="300.0" y="115.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="115.0" width="401.1" height="14.0" rx="3.5" fill="url(#gR)"/>
-<text x="790.0" y="126.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#F06A5E" text-anchor="start">83.6%</text>
-<text x="928.0" y="126.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">73 llamadas</text>
-<text x="290.0" y="148.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_code_mode</text>
-<rect x="300.0" y="137.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="137.0" width="404.5" height="14.0" rx="3.5" fill="url(#gR)"/>
-<text x="790.0" y="148.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#F06A5E" text-anchor="start">84.3%</text>
-<text x="928.0" y="148.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">1 697 llamadas</text>
-<text x="290.0" y="170.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_catalog_lookup</text>
-<rect x="300.0" y="159.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="159.0" width="433.2" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="170.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">90.2%</text>
-<text x="928.0" y="170.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">41 llamadas</text>
-<text x="290.0" y="192.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_view_crop</text>
-<rect x="300.0" y="181.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="181.0" width="433.5" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="192.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">90.3%</text>
-<text x="928.0" y="192.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">31 llamadas</text>
-<text x="290.0" y="214.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_coordination_issues</text>
-<rect x="300.0" y="203.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="203.0" width="446.9" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="214.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">93.1%</text>
-<text x="928.0" y="214.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">29 llamadas</text>
-<text x="290.0" y="236.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_manage_links</text>
-<rect x="300.0" y="225.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="225.0" width="449.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="236.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">93.5%</text>
-<text x="928.0" y="236.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">31 llamadas</text>
-<text x="290.0" y="258.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_cad_context</text>
-<rect x="300.0" y="247.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="247.0" width="455.4" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="258.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">94.9%</text>
-<text x="928.0" y="258.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">39 llamadas</text>
-<text x="290.0" y="280.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_measure_geometry</text>
-<rect x="300.0" y="269.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="269.0" width="456.4" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="280.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">95.1%</text>
-<text x="928.0" y="280.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">61 llamadas</text>
-<text x="290.0" y="302.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_list_elements</text>
-<rect x="300.0" y="291.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="291.0" width="459.6" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="302.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">95.7%</text>
-<text x="928.0" y="302.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">776 llamadas</text>
-<text x="290.0" y="324.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_cad_texts</text>
-<rect x="300.0" y="313.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="313.0" width="460.5" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="324.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">95.9%</text>
-<text x="928.0" y="324.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">74 llamadas</text>
-<text x="290.0" y="346.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_delete_verified</text>
-<rect x="300.0" y="335.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="335.0" width="462.9" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="346.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">96.4%</text>
-<text x="928.0" y="346.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">28 llamadas</text>
-<text x="290.0" y="368.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_create_family</text>
-<rect x="300.0" y="357.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="357.0" width="465.2" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="368.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">96.9%</text>
-<text x="928.0" y="368.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">65 llamadas</text>
-<text x="290.0" y="390.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_model_scan</text>
-<rect x="300.0" y="379.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="379.0" width="469.8" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="390.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">97.9%</text>
-<text x="928.0" y="390.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">47 llamadas</text>
-<text x="290.0" y="412.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_describe_tool</text>
-<rect x="300.0" y="401.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="401.0" width="469.9" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="412.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">97.9%</text>
-<text x="928.0" y="412.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">142 llamadas</text>
-<text x="290.0" y="434.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_manage_parameters</text>
-<rect x="300.0" y="423.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="423.0" width="470.3" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="434.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.0%</text>
-<text x="928.0" y="434.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">99 llamadas</text>
-<text x="290.0" y="456.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_query_model</text>
-<rect x="300.0" y="445.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="445.0" width="470.5" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="456.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.0%</text>
-<text x="928.0" y="456.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">151 llamadas</text>
-<text x="290.0" y="478.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_write_params_verified</text>
-<rect x="300.0" y="467.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="467.0" width="470.6" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="478.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.0%</text>
-<text x="928.0" y="478.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">153 llamadas</text>
-<text x="290.0" y="500.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_view_visibility</text>
-<rect x="300.0" y="489.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="489.0" width="470.9" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="500.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.1%</text>
-<text x="928.0" y="500.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">53 llamadas</text>
-<text x="290.0" y="522.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_target</text>
-<rect x="300.0" y="511.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="511.0" width="471.7" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="522.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.3%</text>
-<text x="928.0" y="522.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">115 llamadas</text>
-<text x="290.0" y="544.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_health</text>
-<rect x="300.0" y="533.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="533.0" width="473.2" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="544.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.6%</text>
-<text x="928.0" y="544.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">71 llamadas</text>
-<text x="290.0" y="566.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_create_elements</text>
-<rect x="300.0" y="555.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="555.0" width="474.5" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="566.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.9%</text>
-<text x="928.0" y="566.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">88 llamadas</text>
-<text x="290.0" y="588.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_capture_view</text>
-<rect x="300.0" y="577.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="577.0" width="474.7" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="588.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">98.9%</text>
-<text x="928.0" y="588.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">91 llamadas</text>
-<text x="290.0" y="610.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_export_excel_csv</text>
-<rect x="300.0" y="599.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="599.0" width="475.8" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="610.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">99.1%</text>
-<text x="928.0" y="610.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">114 llamadas</text>
-<text x="290.0" y="632.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_transform_elements</text>
-<rect x="300.0" y="621.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="621.0" width="478.4" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="632.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">99.7%</text>
-<text x="928.0" y="632.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">292 llamadas</text>
-<text x="290.0" y="654.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">get_document_info</text>
-<rect x="300.0" y="643.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="643.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="654.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="654.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">33 llamadas</text>
-<text x="290.0" y="676.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_cad_entities</text>
-<rect x="300.0" y="665.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="665.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="676.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="676.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">31 llamadas</text>
-<text x="290.0" y="698.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_cad_inspect</text>
-<rect x="300.0" y="687.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="687.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="698.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="698.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">216 llamadas</text>
-<text x="290.0" y="720.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_manage_schedules</text>
-<rect x="300.0" y="709.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="709.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="720.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="720.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">112 llamadas</text>
-<text x="290.0" y="742.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_list_tools</text>
-<rect x="300.0" y="731.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="731.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="742.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="742.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">109 llamadas</text>
-<text x="290.0" y="764.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_rebar_inspect</text>
-<rect x="300.0" y="753.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="753.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="764.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="764.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">3 959 llamadas</text>
-<text x="290.0" y="786.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_georeference</text>
-<rect x="300.0" y="775.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="775.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="786.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="786.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">49 llamadas</text>
-<text x="290.0" y="808.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="end">scio_query_structure</text>
-<rect x="300.0" y="797.0" width="480.0" height="14.0" rx="3.5" fill="#232832"/>
-<rect x="300.0" y="797.0" width="480.0" height="14.0" rx="3.5" fill="url(#gG)"/>
-<text x="790.0" y="808.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785" text-anchor="start">100.0%</text>
-<text x="928.0" y="808.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">23 llamadas</text>
-<text x="728.0" y="82.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10" font-weight="600" fill="#FF9A44" text-anchor="end">umbral 90%</text>
-<text x="32.0" y="868.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#6F7A88" text-anchor="start">Telemetría anónima opt-in · 821 líneas crudas → 605 lotes únicos → 549 lotes de uso real (sin duplicados ni pruebas)</text>
-<text x="928.0" y="868.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#6F7A88" text-anchor="end">github.com/mpomav/sutra-revit-mcp</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo5YmZiNWRlMS0yZjk2LTRhYWYtYTA5MC01YTQ2MzAyODNlZWIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaPNmyfmoOPNUGxHNC4nm7H8AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozNTljNTIzZS1lY2E2LTQ0NjMtYWU2My1hNTQwOTc3YTBmNmNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNokx9q179HgRek4GGzz4Cw0wAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggRlxYulmeG95GvG+30yF8YFv6zMdQNjh2pU+Lqlp5O/ykZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIVqspjL67pK1i/51BHYItAAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIPZECKDnA6McMZJiSMXsIxShaYNsALum2RGqg8bPte3qZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GWFwZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjliZmI1ZGUxLTJmOTYtNGFhZi1hMDkwLTVhNDYzMDI4M2VlYi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjE3M2Q1ZDY4LWU3ZTYtNDUxOS04MGI1LTgyMzgwYjVkOTZhYXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBGXFi6WZ4b3ka8b7fTIXxgW/rMx1A2OHalT4uqWnk7/KJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgggq1D3CFf+8rW8GKERF0Ao/fkCRvyErZ4YYN+G/LPWE6iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggupbdPm3NZvVpOcv1B52xW1UvmdNcKxLg1LCx7kp47FB0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQLpgsZ2XeGfr773bt6TqcrtW+KT6heZbv6w2QEMdoKaCysVOOvhmgOLGy2SbPVER0Vd+sHgI9li/ewSSgZ1/9PA=</c2pa:manifest></metadata></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1368" width="960" height="1368" role="img" aria-label="Tasa de éxito por herramienta">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14161A"/>
+      <stop offset="100%" stop-color="#1D2128"/>
+    </linearGradient>
+    <linearGradient id="barOrange" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E06400"/>
+      <stop offset="100%" stop-color="#FF8A2B"/>
+    </linearGradient>
+    <linearGradient id="barGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1F9D68"/>
+      <stop offset="100%" stop-color="#34C785"/>
+    </linearGradient>
+    <linearGradient id="barBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2D7DD2"/>
+      <stop offset="100%" stop-color="#5AA3F0"/>
+    </linearGradient>
+    <linearGradient id="barRed" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D9483B"/>
+      <stop offset="100%" stop-color="#F06A5E"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="960" height="1368" rx="14" fill="url(#bg)" stroke="#2D333E" stroke-width="1.5"/>
+  <text x="32" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#F4F6F8">Confiabilidad por herramienta</text>
+  <text x="32" y="62" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#9AA4B2">Tasa de éxito de cada herramienta con 20 llamadas o más (51 herramientas) · 24 Nov – 15 Dic 2026</text>
+  <line x1="248" y1="86" x2="248" y2="1310" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="248" y="1326" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="middle">0%</text>
+  <line x1="380" y1="86" x2="380" y2="1310" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="380" y="1326" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="middle">25%</text>
+  <line x1="513" y1="86" x2="513" y2="1310" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="513" y="1326" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="middle">50%</text>
+  <line x1="646" y1="86" x2="646" y2="1310" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="646" y="1326" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="middle">75%</text>
+  <line x1="778" y1="86" x2="778" y2="1310" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="778" y="1326" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="middle">100%</text>
+  <text x="32" y="101" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_link_query</text>
+  <rect x="248" y="91" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="91" width="202" height="12" rx="3.5" fill="url(#barRed)"/>
+  <text x="790" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#F06A5E">38.2%</text>
+  <text x="928" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">110 llamadas</text>
+  <text x="32" y="125" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_file_info</text>
+  <rect x="248" y="115" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="115" width="238" height="12" rx="3.5" fill="url(#barRed)"/>
+  <text x="790" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#F06A5E">44.8%</text>
+  <text x="928" y="125" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">29 llamadas</text>
+  <text x="32" y="149" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_to_walls</text>
+  <rect x="248" y="139" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="139" width="335" height="12" rx="3.5" fill="url(#barRed)"/>
+  <text x="790" y="149" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#F06A5E">63.2%</text>
+  <text x="928" y="149" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">57 llamadas</text>
+  <text x="32" y="173" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_open_document</text>
+  <rect x="248" y="163" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="163" width="375" height="12" rx="3.5" fill="url(#barRed)"/>
+  <text x="790" y="173" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#F06A5E">70.7%</text>
+  <text x="928" y="173" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">58 llamadas</text>
+  <text x="32" y="197" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_draft</text>
+  <rect x="248" y="187" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="187" width="447" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="197" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">84.3%</text>
+  <text x="928" y="197" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">70 llamadas</text>
+  <text x="32" y="221" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_code_mode</text>
+  <rect x="248" y="211" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="211" width="452" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="221" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">85.2%</text>
+  <text x="928" y="221" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">2 852 llamadas</text>
+  <text x="32" y="245" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_execute_python</text>
+  <rect x="248" y="235" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="235" width="452" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="245" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">85.3%</text>
+  <text x="928" y="245" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">333 llamadas</text>
+  <text x="32" y="269" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_catalog_lookup</text>
+  <rect x="248" y="259" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="259" width="461" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="269" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">87.1%</text>
+  <text x="928" y="269" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">85 llamadas</text>
+  <text x="32" y="293" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_document_session</text>
+  <rect x="248" y="283" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="283" width="475" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="293" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">89.7%</text>
+  <text x="928" y="293" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">68 llamadas</text>
+  <text x="32" y="317" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_view_crop</text>
+  <rect x="248" y="307" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="307" width="479" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="317" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">90.3%</text>
+  <text x="928" y="317" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">31 llamadas</text>
+  <text x="32" y="341" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_context</text>
+  <rect x="248" y="331" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="331" width="482" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="341" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">90.9%</text>
+  <text x="928" y="341" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">22 llamadas</text>
+  <text x="32" y="365" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_manage_links</text>
+  <rect x="248" y="355" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="355" width="483" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="365" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">91.1%</text>
+  <text x="928" y="365" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">56 llamadas</text>
+  <text x="32" y="389" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">get_document_info</text>
+  <rect x="248" y="379" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="379" width="493" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="389" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">93.0%</text>
+  <text x="928" y="389" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">86 llamadas</text>
+  <text x="32" y="413" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_coordination_issues</text>
+  <rect x="248" y="403" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="403" width="493" height="12" rx="3.5" fill="url(#barOrange)"/>
+  <text x="790" y="413" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FF9A44">93.1%</text>
+  <text x="928" y="413" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">29 llamadas</text>
+  <text x="32" y="437" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_measure_geometry</text>
+  <rect x="248" y="427" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="427" width="504" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="437" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">95.1%</text>
+  <text x="928" y="437" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">61 llamadas</text>
+  <text x="32" y="461" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_censo</text>
+  <rect x="248" y="451" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="451" width="507" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="461" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">95.7%</text>
+  <text x="928" y="461" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">23 llamadas</text>
+  <text x="32" y="485" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_export_texts</text>
+  <rect x="248" y="475" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="475" width="509" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="485" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">96.1%</text>
+  <text x="928" y="485" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">254 llamadas</text>
+  <text x="32" y="509" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_create_family</text>
+  <rect x="248" y="499" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="499" width="512" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="509" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">96.5%</text>
+  <text x="928" y="509" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">258 llamadas</text>
+  <text x="32" y="533" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_save_document</text>
+  <rect x="248" y="523" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="523" width="513" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="533" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">96.7%</text>
+  <text x="928" y="533" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">61 llamadas</text>
+  <text x="32" y="557" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_list_elements</text>
+  <rect x="248" y="547" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="547" width="513" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="557" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">96.8%</text>
+  <text x="928" y="557" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">1 072 llamadas</text>
+  <text x="32" y="581" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_texts</text>
+  <rect x="248" y="571" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="571" width="513" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="581" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">96.9%</text>
+  <text x="928" y="581" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">96 llamadas</text>
+  <text x="32" y="605" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_context</text>
+  <rect x="248" y="595" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="595" width="515" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="605" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">97.2%</text>
+  <text x="928" y="605" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">106 llamadas</text>
+  <text x="32" y="629" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_manage_parameters</text>
+  <rect x="248" y="619" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="619" width="515" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="629" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">97.2%</text>
+  <text x="928" y="629" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">144 llamadas</text>
+  <text x="32" y="653" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_describe_tool</text>
+  <rect x="248" y="643" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="643" width="516" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="653" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">97.4%</text>
+  <text x="928" y="653" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">234 llamadas</text>
+  <text x="32" y="677" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_health</text>
+  <rect x="248" y="667" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="667" width="517" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="677" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">97.5%</text>
+  <text x="928" y="677" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">79 llamadas</text>
+  <text x="32" y="701" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_solid3d</text>
+  <rect x="248" y="691" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="691" width="517" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="701" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">97.6%</text>
+  <text x="928" y="701" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">84 llamadas</text>
+  <text x="32" y="725" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_write_params_verified</text>
+  <rect x="248" y="715" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="715" width="518" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="725" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">97.7%</text>
+  <text x="928" y="725" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">176 llamadas</text>
+  <text x="32" y="749" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_model_scan</text>
+  <rect x="248" y="739" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="739" width="519" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="749" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">97.9%</text>
+  <text x="928" y="749" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">48 llamadas</text>
+  <text x="32" y="773" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_manage_system_types</text>
+  <rect x="248" y="763" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="763" width="520" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="773" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">98.0%</text>
+  <text x="928" y="773" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">51 llamadas</text>
+  <text x="32" y="797" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_delete_verified</text>
+  <rect x="248" y="787" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="787" width="521" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="797" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">98.2%</text>
+  <text x="928" y="797" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">57 llamadas</text>
+  <text x="32" y="821" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_query_model</text>
+  <rect x="248" y="811" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="811" width="521" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="821" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">98.3%</text>
+  <text x="928" y="821" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">177 llamadas</text>
+  <text x="32" y="845" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_entities</text>
+  <rect x="248" y="835" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="835" width="522" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="845" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">98.5%</text>
+  <text x="928" y="845" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">136 llamadas</text>
+  <text x="32" y="869" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_view_visibility</text>
+  <rect x="248" y="859" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="859" width="524" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="869" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">98.9%</text>
+  <text x="928" y="869" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">89 llamadas</text>
+  <text x="32" y="893" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_mep_create_pipe</text>
+  <rect x="248" y="883" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="883" width="524" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="893" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">98.9%</text>
+  <text x="928" y="893" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">847 llamadas</text>
+  <text x="32" y="917" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_target</text>
+  <rect x="248" y="907" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="907" width="524" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="917" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">98.9%</text>
+  <text x="928" y="917" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">190 llamadas</text>
+  <text x="32" y="941" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_capture_view</text>
+  <rect x="248" y="931" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="931" width="525" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="941" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">99.1%</text>
+  <text x="928" y="941" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">110 llamadas</text>
+  <text x="32" y="965" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_create_elements</text>
+  <rect x="248" y="955" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="955" width="525" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="965" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">99.1%</text>
+  <text x="928" y="965" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">111 llamadas</text>
+  <text x="32" y="989" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_export_excel_csv</text>
+  <rect x="248" y="979" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="979" width="526" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="989" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">99.2%</text>
+  <text x="928" y="989" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">130 llamadas</text>
+  <text x="32" y="1013" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_transform_elements</text>
+  <rect x="248" y="1003" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1003" width="526" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1013" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">99.3%</text>
+  <text x="928" y="1013" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">545 llamadas</text>
+  <text x="32" y="1037" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_rebar_inspect</text>
+  <rect x="248" y="1027" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1027" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1037" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1037" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">3 976 llamadas</text>
+  <text x="32" y="1061" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_inspect</text>
+  <rect x="248" y="1051" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1051" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1061" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1061" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">296 llamadas</text>
+  <text x="32" y="1085" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_manage_schedules</text>
+  <rect x="248" y="1075" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1075" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1085" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1085" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">190 llamadas</text>
+  <text x="32" y="1109" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_list_tools</text>
+  <rect x="248" y="1099" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1099" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1109" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1109" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">143 llamadas</text>
+  <text x="32" y="1133" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_job_status</text>
+  <rect x="248" y="1123" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1123" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1133" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1133" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">132 llamadas</text>
+  <text x="32" y="1157" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_rebar_column</text>
+  <rect x="248" y="1147" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1147" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1157" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1157" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">85 llamadas</text>
+  <text x="32" y="1181" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_submit_job</text>
+  <rect x="248" y="1171" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1171" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1181" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1181" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">52 llamadas</text>
+  <text x="32" y="1205" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_georeference</text>
+  <rect x="248" y="1195" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1195" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1205" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1205" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">51 llamadas</text>
+  <text x="32" y="1229" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_query_structure</text>
+  <rect x="248" y="1219" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1219" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1229" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1229" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">43 llamadas</text>
+  <text x="32" y="1253" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_framing</text>
+  <rect x="248" y="1243" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1243" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1253" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1253" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">38 llamadas</text>
+  <text x="32" y="1277" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_manage_materials</text>
+  <rect x="248" y="1267" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1267" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1277" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1277" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">33 llamadas</text>
+  <text x="32" y="1301" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_audit_access</text>
+  <rect x="248" y="1291" width="530" height="12" rx="3.5" fill="#232832"/>
+  <rect x="248" y="1291" width="530" height="12" rx="3.5" fill="url(#barGreen)"/>
+  <text x="790" y="1301" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#34C785">100.0%</text>
+  <text x="928" y="1301" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">23 llamadas</text>
+</svg>

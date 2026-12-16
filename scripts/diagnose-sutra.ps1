@@ -182,6 +182,42 @@ else {
     [void]$issues.Add("scio-revit-mcp.exe not found at $ServerExe")
 }
 
+# 4b. AI Client MCP Configurations (Sutra registration & coexistence)
+$clientConfigs = @()
+$clientTargets = @(
+    @{ name = "Claude Desktop"; path = "$env:APPDATA\Claude\claude_desktop_config.json"; root = "mcpServers" },
+    @{ name = "Claude Code";    path = "$env:USERPROFILE\.claude.json"; root = "mcpServers" },
+    @{ name = "Antigravity";    path = "$env:USERPROFILE\.gemini\antigravity\mcp_config.json"; root = "mcpServers" },
+    @{ name = "Gemini CLI";     path = "$env:USERPROFILE\.gemini\settings.json"; root = "mcpServers" },
+    @{ name = "Cursor";         path = "$env:USERPROFILE\.cursor\mcp.json"; root = "mcpServers" },
+    @{ name = "Windsurf";       path = "$env:USERPROFILE\.codeium\windsurf\mcp_config.json"; root = "mcpServers" },
+    @{ name = "VS Code";        path = "$env:APPDATA\Code\User\mcp.json"; root = "servers" }
+)
+foreach ($pkg in (Get-ChildItem "$env:LOCALAPPDATA\Packages" -Directory -Filter "Claude_*" -ErrorAction SilentlyContinue)) {
+    $clientTargets += @{ name = "Claude Desktop (MSIX)"; path = (Join-Path $pkg.FullName "LocalCache\Roaming\Claude\claude_desktop_config.json"); root = "mcpServers" }
+}
+foreach ($ct in $clientTargets) {
+    if (-not (Test-Path -LiteralPath $ct.path)) { continue }
+    $entry = [ordered]@{ client = $ct.name; path = $ct.path; sutra_registered = $false; legacy_key = $false; other_mcps = @(); error = $null }
+    try {
+        $parsed = [System.IO.File]::ReadAllText($ct.path, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $srvs = $parsed.PSObject.Properties[$ct.root].Value
+        if ($null -ne $srvs) {
+            $names = @($srvs.PSObject.Properties | ForEach-Object { $_.Name })
+            $entry.sutra_registered = ($names -contains "sutra")
+            $entry.legacy_key = ($names -contains "scio-revit")
+            $entry.other_mcps = @($names | Where-Object { $_ -notin @("sutra", "scio-revit") })
+            if ($entry.legacy_key -and -not $entry.sutra_registered) {
+                [void]$warnings.Add("$($ct.name) uses legacy key 'scio-revit'. Re-run Sutra setup or configure-mcp-clients.ps1 to migrate to 'sutra'.")
+            }
+        }
+    } catch {
+        $entry.error = $_.Exception.Message
+        [void]$warnings.Add("$($ct.name) config could not be parsed: $($_.Exception.Message)")
+    }
+    $clientConfigs += $entry
+}
+
 # 5. Summary object
 $report = [ordered]@{
     timestamp_utc = (Get-Date).ToUniversalTime().ToString("o")
@@ -194,6 +230,7 @@ $report = [ordered]@{
         execution_policies    = $execPolicies
     }
     server        = $serverProbe
+    clients       = $clientConfigs
     revit         = $revitReport
     cad_bundle    = [ordered]@{ exists = (Test-Path $cadBundle); manifest_valid = $cadXml.valid; motw_count = $cadMotw.Count }
     navis_bundle  = [ordered]@{ exists = (Test-Path $navisBundle); manifest_valid = $navisXml.valid; motw_count = $navisMotw.Count }

@@ -31,8 +31,11 @@ namespace Scio.Server
             CommentHandling = CommentHandling.Ignore,
             LineInfoHandling = LineInfoHandling.Ignore
         };
+        public const string ServerKey = "sutra";
+        public const string LegacyServerKey = "scio-revit";
+
         private static readonly Regex CodexSectionHeaderRx =
-            new Regex(@"^\s*\[mcp_servers\.(?:""scio-revit""|scio-revit)(?:\.env)?\]\s*$", RegexOptions.Compiled);
+            new Regex(@"^\s*\[mcp_servers\.(?:""(?:sutra|scio-revit)""|sutra|scio-revit)(?:\.env)?\]\s*$", RegexOptions.Compiled);
 
         public static bool TryRunFromCliArgs(string[]? args, out int exitCode)
         {
@@ -236,9 +239,14 @@ namespace Scio.Server
             }
 
             var envObj = new JObject();
-            if (servers["scio-revit"] is JObject oldEntry && oldEntry["env"] is JObject oldEnv)
+            if (servers[LegacyServerKey] is JObject legacyEntry && legacyEntry["env"] is JObject legacyEnv)
             {
-                foreach (var prop in oldEnv.Properties())
+                foreach (var prop in legacyEnv.Properties())
+                    envObj[prop.Name] = prop.Value.DeepClone();
+            }
+            if (servers[ServerKey] is JObject existingEntry && existingEntry["env"] is JObject existingEnv)
+            {
+                foreach (var prop in existingEnv.Properties())
                     envObj[prop.Name] = prop.Value.DeepClone();
             }
 
@@ -252,7 +260,8 @@ namespace Scio.Server
             entry["args"] = new JArray();
             entry["env"] = envObj;
 
-            servers["scio-revit"] = entry;
+            servers[ServerKey] = entry;
+            servers.Remove(LegacyServerKey);
             WriteAtomicUtf8(configPath, root.ToString(Formatting.Indented) + "\n");
         }
 
@@ -260,10 +269,10 @@ namespace Scio.Server
         {
             string escapedExe = serverExe.Replace("\\", "\\\\");
             string block =
-                "[mcp_servers.\"scio-revit\"]\n" +
+                "[mcp_servers.sutra]\n" +
                 $"command = \"{escapedExe}\"\n" +
                 "args = []\n\n" +
-                "[mcp_servers.\"scio-revit\".env]\n" +
+                "[mcp_servers.sutra.env]\n" +
                 $"SCIO_SCHEMA_MODE = \"{schemaMode}\"\n";
 
             if (!File.Exists(configPath))

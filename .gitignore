@@ -12,3 +12,7 @@ artifacts/
 TestResults/
 BenchmarkDotNet.Artifacts/
 packages.lock.json
+sources/
+docs/plans/
+
+

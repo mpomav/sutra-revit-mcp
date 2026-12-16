@@ -13,6 +13,9 @@ using Scio.Revit.Core;
 
 namespace Scio.Cad.Commands
 {
+    /*
+     *    "El XREF cambia de nombre cada entrega; la geometria no miente." — Marco
+     */
     /// <summary>
     /// Native in-process DWG-vs-DWG diff using isolated side databases (no UI open, no active doc change).
     /// Compares two DWG files by handle (common/removed/added/modified/moved) and by normalized text content,
@@ -58,7 +61,14 @@ namespace Scio.Cad.Commands
                 throw new ArgumentException("Provide both 'path_a' and 'path_b' DWG file paths.");
 
             string spaceMode = ((string)args["space"] ?? "model").Trim().ToLowerInvariant();
-            double moveTolMm = Math.Max(0.1, (double?)args["move_tolerance_mm"] ?? 5.0);
+            double? posTolM = (double?)args["position_tolerance_m"];
+            double? posTolMm = (double?)args["position_tolerance_mm"];
+            double moveTolMm = posTolM.HasValue
+                ? Math.Max(0.1, posTolM.Value * 1000.0)
+                : (posTolMm.HasValue
+                    ? Math.Max(0.1, posTolMm.Value)
+                    : Math.Max(0.1, (double?)args["move_tolerance_mm"] ?? 5.0));
+            bool normalizeXrefPrefix = (bool?)args["normalize_xref_prefix"] ?? false;
             string unitsOverrideA = (string)(args["units_override_a"] ?? args["units_override"]);
             string unitsOverrideB = (string)(args["units_override_b"] ?? args["units_override"]);
             bool writeCsv = (bool?)args["detail_csv"] ?? true;
@@ -75,10 +85,10 @@ namespace Scio.Cad.Commands
                 }
             }
 
-            var snapA = ExtractDrawing(pathA, spaceMode, unitsOverrideA, ignoreRegexes, out string unitsA, out List<TextEntry> textsA);
-            var snapB = ExtractDrawing(pathB, spaceMode, unitsOverrideB, ignoreRegexes, out string unitsB, out List<TextEntry> textsB);
+            var snapA = ExtractDrawing(pathA, spaceMode, unitsOverrideA, ignoreRegexes, normalizeXrefPrefix, out string unitsA, out List<TextEntry> textsA);
+            var snapB = ExtractDrawing(pathB, spaceMode, unitsOverrideB, ignoreRegexes, normalizeXrefPrefix, out string unitsB, out List<TextEntry> textsB);
 
-            int common = 0, removed = 0, added = 0, modified = 0, moved = 0;
+            int common = 0, removed = 0, added = 0, modified = 0, moved = 0, matchedByGeometry = 0;
             var byLayer = new Dictionary<string, LayerStats>(StringComparer.OrdinalIgnoreCase);
             var movedSamples = new List<(double Dist, string Handle, string Type, string Layer, double Ax, double Ay, double Bx, double By)>();
             var csvRows = new List<string>();
@@ -93,16 +103,15 @@ namespace Scio.Cad.Commands
                 return st;
             }
 
+            var unmatchedA = new List<EntitySnap>();
+            var unmatchedB = new List<EntitySnap>();
+
             foreach (var kv in snapA)
             {
                 EntitySnap a = kv.Value;
                 if (!snapB.TryGetValue(kv.Key, out EntitySnap b))
                 {
-                    removed++;
-                    GetLayer(a.Layer).Removed++;
-                    if (writeCsv)
-                        csvRows.Add(string.Join(",", "removed", Csv(a.Handle), Csv(a.Type), Csv(a.Layer), "", "0",
-                            a.LengthMm.ToString("0.#", CultureInfo.InvariantCulture), "", Csv(a.TextNorm), ""));
+                    unmatchedA.Add(a);
                     continue;
                 }
 
@@ -144,14 +153,91 @@ namespace Scio.Cad.Commands
             foreach (var kv in snapB)
             {
                 if (!snapA.ContainsKey(kv.Key))
+                    unmatchedB.Add(kv.Value);
+            }
+
+            // T39: When normalize_xref_prefix is enabled, rebound/renamed XREFs get fresh handles.
+            // Pair remaining unmatched entities by (type, normalized layer, normalized block) + centroid proximity
+            // within moveTolMm so unchanged geometry does not inflate removed+added counts.
+            if (normalizeXrefPrefix && unmatchedA.Count > 0 && unmatchedB.Count > 0)
+            {
+                var bucketB = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < unmatchedB.Count; i++)
                 {
-                    EntitySnap b = kv.Value;
-                    added++;
-                    GetLayer(b.Layer).Added++;
-                    if (writeCsv)
-                        csvRows.Add(string.Join(",", "added", Csv(b.Handle), Csv(b.Type), "", Csv(b.Layer), "0", "",
-                            b.LengthMm.ToString("0.#", CultureInfo.InvariantCulture), "", Csv(b.TextNorm)));
+                    EntitySnap eb = unmatchedB[i];
+                    string gKey = eb.Type + "\u001f" + eb.Layer + "\u001f" + eb.Block;
+                    if (!bucketB.TryGetValue(gKey, out var list))
+                        bucketB[gKey] = list = new List<int>();
+                    list.Add(i);
                 }
+
+                var pairedB = new bool[unmatchedB.Count];
+                var stillUnmatchedA = new List<EntitySnap>();
+                double lenTol = Math.Max(1.0, moveTolMm);
+
+                foreach (EntitySnap ea in unmatchedA)
+                {
+                    string gKey = ea.Type + "\u001f" + ea.Layer + "\u001f" + ea.Block;
+                    int bestIdx = -1;
+                    double bestDist = double.MaxValue;
+                    if (bucketB.TryGetValue(gKey, out var candidates))
+                    {
+                        for (int ci = 0; ci < candidates.Count; ci++)
+                        {
+                            int bi = candidates[ci];
+                            if (pairedB[bi]) continue;
+                            EntitySnap eb = unmatchedB[bi];
+                            double ddx = eb.CxMm - ea.CxMm;
+                            double ddy = eb.CyMm - ea.CyMm;
+                            double dd = Math.Sqrt(ddx * ddx + ddy * ddy);
+                            if (dd > moveTolMm) continue;
+                            if (Math.Abs(eb.LengthMm - ea.LengthMm) > lenTol) continue;
+                            if (!string.Equals(ea.TextNorm, eb.TextNorm, StringComparison.Ordinal)) continue;
+                            if (dd < bestDist)
+                            {
+                                bestDist = dd;
+                                bestIdx = bi;
+                            }
+                        }
+                    }
+
+                    if (bestIdx >= 0)
+                    {
+                        pairedB[bestIdx] = true;
+                        matchedByGeometry++;
+                        common++;
+                    }
+                    else
+                    {
+                        stillUnmatchedA.Add(ea);
+                    }
+                }
+
+                unmatchedA = stillUnmatchedA;
+                var stillUnmatchedB = new List<EntitySnap>();
+                for (int i = 0; i < unmatchedB.Count; i++)
+                {
+                    if (!pairedB[i]) stillUnmatchedB.Add(unmatchedB[i]);
+                }
+                unmatchedB = stillUnmatchedB;
+            }
+
+            foreach (EntitySnap a in unmatchedA)
+            {
+                removed++;
+                GetLayer(a.Layer).Removed++;
+                if (writeCsv)
+                    csvRows.Add(string.Join(",", "removed", Csv(a.Handle), Csv(a.Type), Csv(a.Layer), "", "0",
+                        a.LengthMm.ToString("0.#", CultureInfo.InvariantCulture), "", Csv(a.TextNorm), ""));
+            }
+
+            foreach (EntitySnap b in unmatchedB)
+            {
+                added++;
+                GetLayer(b.Layer).Added++;
+                if (writeCsv)
+                    csvRows.Add(string.Join(",", "added", Csv(b.Handle), Csv(b.Type), "", Csv(b.Layer), "0", "",
+                        b.LengthMm.ToString("0.#", CultureInfo.InvariantCulture), "", Csv(b.TextNorm)));
             }
 
             // Content-based text diff (handle-independent multiset)
@@ -251,8 +337,11 @@ namespace Scio.Cad.Commands
                     ["removed"] = removed,
                     ["added"] = added,
                     ["modified"] = modified,
-                    ["moved"] = moved
+                    ["moved"] = moved,
+                    ["matched_by_geometry"] = matchedByGeometry
                 },
+                ["normalize_xref_prefix"] = normalizeXrefPrefix,
+                ["move_tolerance_mm"] = moveTolMm,
                 ["by_layer"] = byLayerArr,
                 ["texts_only_a"] = textsOnlyAArr,
                 ["texts_only_b"] = textsOnlyBArr,
@@ -267,11 +356,21 @@ namespace Scio.Cad.Commands
             return resp;
         }
 
+        private static readonly Regex XrefPrefixRegex = new Regex(@"^(?:[^$|]+\$\d+\$|[^|]+\|)+", RegexOptions.Compiled);
+
+        private static string StripXrefPrefix(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return string.Empty;
+            string stripped = XrefPrefixRegex.Replace(name, string.Empty);
+            return string.IsNullOrEmpty(stripped) ? name : stripped;
+        }
+
         private static Dictionary<string, EntitySnap> ExtractDrawing(
             string path,
             string spaceMode,
             string unitsOverrideRaw,
             List<Regex> ignoreLayers,
+            bool normalizeXrefPrefix,
             out string sourceUnits,
             out List<TextEntry> texts)
         {
@@ -307,8 +406,9 @@ namespace Scio.Cad.Commands
                         Entity ent = tr.GetObject(eid, OpenMode.ForRead) as Entity;
                         if (ent == null || ent.IsErased) continue;
 
-                        string layer = ent.Layer ?? "0";
-                        if (IsIgnored(layer, ignoreLayers)) continue;
+                        string rawLayer = ent.Layer ?? "0";
+                        string layer = normalizeXrefPrefix ? StripXrefPrefix(rawLayer) : rawLayer;
+                        if (IsIgnored(rawLayer, ignoreLayers) || (normalizeXrefPrefix && IsIgnored(layer, ignoreLayers))) continue;
 
                         string handle = ent.Handle.ToString();
                         string typeName = ent.GetRXClass().DxfName;
@@ -360,6 +460,8 @@ namespace Scio.Cad.Commands
                                 blockName = def.Name ?? br.Name ?? string.Empty;
                             }
                             catch { blockName = br.Name ?? string.Empty; }
+                            if (normalizeXrefPrefix && !string.IsNullOrEmpty(blockName))
+                                blockName = StripXrefPrefix(blockName);
 
                             if (br.AttributeCollection != null && br.AttributeCollection.Count > 0)
                             {
@@ -369,7 +471,10 @@ namespace Scio.Cad.Commands
                                     if (ar == null || ar.IsErased || ar.Invisible) continue;
                                     string attNorm = CleanNorm(ar.TextString);
                                     if (!string.IsNullOrEmpty(attNorm))
-                                        texts.Add(new TextEntry { Text = attNorm, Layer = string.IsNullOrEmpty(ar.Layer) ? layer : ar.Layer, XMm = ar.Position.X * scaleToMm, YMm = ar.Position.Y * scaleToMm });
+                                    {
+                                        string attLayer = string.IsNullOrEmpty(ar.Layer) ? layer : (normalizeXrefPrefix ? StripXrefPrefix(ar.Layer) : ar.Layer);
+                                        texts.Add(new TextEntry { Text = attNorm, Layer = attLayer, XMm = ar.Position.X * scaleToMm, YMm = ar.Position.Y * scaleToMm });
+                                    }
                                 }
                             }
                         }

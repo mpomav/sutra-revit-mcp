@@ -51,6 +51,27 @@ namespace Scio.Revit.Ui
                 VerticalAlignment = VerticalAlignment.Center
             };
             RenderOptions.SetBitmapScalingMode(emblem, BitmapScalingMode.HighQuality);
+            // Easter egg: 5 clicks on the Sutra emblem reveals a hidden field-engineering motto (zero overhead otherwise).
+            int emblemClicks = 0;
+            emblem.Cursor = Cursors.Hand;
+            emblem.MouseLeftButtonDown += (s, e) =>
+            {
+                emblemClicks++;
+                if (emblemClicks == 5)
+                {
+                    emblemClicks = 0;
+                    MessageBox.Show(
+                        win,
+                        "SUTRA — Hecho en obra real por Marco Poma / SCIO DC\n\n" +
+                        "   /\\      Cono de Abrams & Muro de Contencion\n" +
+                        "  /  \\     \"Cada script que se repite dos veces\n" +
+                        " /____\\     se convierte en herramienta.\"\n\n" +
+                        "Cero transacciones abiertas. Cero barras duplicadas.",
+                        "Sutra Secret",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+            };
             Grid.SetColumn(emblem, 0);
             headerGrid.Children.Add(emblem);
 

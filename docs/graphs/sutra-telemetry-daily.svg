@@ -1,104 +1,101 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" role="img" aria-label="Llamadas por día, éxitos y fallos" xmlns:c2pa="http://c2pa.org/manifest">
-<defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#14161A"/><stop offset="100%" stop-color="#1D2128"/></linearGradient>
-<linearGradient id="gO" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#E06400"/><stop offset="100%" stop-color="#FF8A2B"/></linearGradient>
-<linearGradient id="gG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1F9D68"/><stop offset="100%" stop-color="#34C785"/></linearGradient>
-<linearGradient id="gR" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#D9483B"/><stop offset="100%" stop-color="#F06A5E"/></linearGradient>
-<linearGradient id="gB" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#2D7DD2"/><stop offset="100%" stop-color="#5AA3F0"/></linearGradient>
-<linearGradient id="gGv" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#1F9D68"/><stop offset="100%" stop-color="#34C785"/></linearGradient>
-<linearGradient id="gRv" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#D9483B"/><stop offset="100%" stop-color="#F06A5E"/></linearGradient>
-</defs>
-<rect x="0" y="0" width="960" height="380" rx="14" fill="url(#bg)" stroke="#2D333E" stroke-width="1.5"/>
-<text x="32.0" y="40.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#F4F6F8" text-anchor="start">Llamadas por día</text>
-<text x="32.0" y="62.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#9AA4B2" text-anchor="start">24 Nov – 12 Dic 2026 · éxitos y fallos apilados por día UTC</text>
-<line x1="80" y1="310.0" x2="928" y2="310.0" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="72.0" y="314.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">0</text>
-<line x1="80" y1="267.2" x2="928" y2="267.2" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="72.0" y="271.2" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">1 000</text>
-<line x1="80" y1="224.4" x2="928" y2="224.4" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="72.0" y="228.4" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">2 000</text>
-<line x1="80" y1="181.6" x2="928" y2="181.6" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="72.0" y="185.6" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">3 000</text>
-<line x1="80" y1="138.8" x2="928" y2="138.8" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="72.0" y="142.8" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">4 000</text>
-<line x1="80" y1="96.0" x2="928" y2="96.0" stroke="#242933" stroke-dasharray="3,4"/>
-<text x="72.0" y="100.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">5 000</text>
-<rect x="86.7" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gGv)"/>
-<rect x="86.7" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="102.3" y="305.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">1</text>
-<text x="102.3" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">24/11</text>
-<rect x="131.3" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gGv)"/>
-<rect x="131.3" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="146.9" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">25/11</text>
-<rect x="176.0" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gGv)"/>
-<rect x="176.0" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="191.6" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">26/11</text>
-<rect x="220.6" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gGv)"/>
-<rect x="220.6" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="236.2" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">27/11</text>
-<rect x="265.2" y="285.8" width="31.2" height="24.2" rx="2" fill="url(#gGv)"/>
-<rect x="265.2" y="284.1" width="31.2" height="1.7" rx="2" fill="url(#gRv)"/>
-<text x="280.8" y="279.1" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">605</text>
-<text x="280.8" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">28/11</text>
-<rect x="309.9" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gGv)"/>
-<rect x="309.9" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="325.5" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">29/11</text>
-<rect x="354.5" y="308.5" width="31.2" height="1.5" rx="2" fill="url(#gGv)"/>
-<rect x="354.5" y="308.5" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="370.1" y="303.5" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">36</text>
-<text x="370.1" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">30/11</text>
-<rect x="399.1" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gGv)"/>
-<rect x="399.1" y="310.0" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="414.7" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">01/12</text>
-<rect x="443.7" y="298.5" width="31.2" height="11.5" rx="2" fill="url(#gGv)"/>
-<rect x="443.7" y="297.7" width="31.2" height="0.8" rx="2" fill="url(#gRv)"/>
-<text x="459.4" y="292.7" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">287</text>
-<text x="459.4" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">02/12</text>
-<rect x="488.4" y="292.8" width="31.2" height="17.2" rx="2" fill="url(#gGv)"/>
-<rect x="488.4" y="292.5" width="31.2" height="0.4" rx="2" fill="url(#gRv)"/>
-<text x="504.0" y="287.5" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">410</text>
-<text x="504.0" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">03/12</text>
-<rect x="533.0" y="306.0" width="31.2" height="4.0" rx="2" fill="url(#gGv)"/>
-<rect x="533.0" y="305.5" width="31.2" height="0.5" rx="2" fill="url(#gRv)"/>
-<text x="548.6" y="300.5" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">105</text>
-<text x="548.6" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">04/12</text>
-<rect x="577.6" y="296.2" width="31.2" height="13.8" rx="2" fill="url(#gGv)"/>
-<rect x="577.6" y="294.6" width="31.2" height="1.5" rx="2" fill="url(#gRv)"/>
-<text x="593.3" y="289.6" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">359</text>
-<text x="593.3" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">05/12</text>
-<rect x="622.3" y="305.4" width="31.2" height="4.6" rx="2" fill="url(#gGv)"/>
-<rect x="622.3" y="305.2" width="31.2" height="0.2" rx="2" fill="url(#gRv)"/>
-<text x="637.9" y="300.2" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">112</text>
-<text x="637.9" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">06/12</text>
-<rect x="666.9" y="295.5" width="31.2" height="14.5" rx="2" fill="url(#gGv)"/>
-<rect x="666.9" y="294.5" width="31.2" height="1.0" rx="2" fill="url(#gRv)"/>
-<text x="682.5" y="289.5" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">363</text>
-<text x="682.5" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">07/12</text>
-<rect x="711.5" y="270.2" width="31.2" height="39.8" rx="2" fill="url(#gGv)"/>
-<rect x="711.5" y="266.2" width="31.2" height="4.0" rx="2" fill="url(#gRv)"/>
-<text x="727.2" y="261.2" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">1 023</text>
-<text x="727.2" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">08/12</text>
-<rect x="756.2" y="301.7" width="31.2" height="8.3" rx="2" fill="url(#gGv)"/>
-<rect x="756.2" y="301.1" width="31.2" height="0.6" rx="2" fill="url(#gRv)"/>
-<text x="771.8" y="296.1" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">208</text>
-<text x="771.8" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">09/12</text>
-<rect x="800.8" y="279.5" width="31.2" height="30.5" rx="2" fill="url(#gGv)"/>
-<rect x="800.8" y="275.8" width="31.2" height="3.7" rx="2" fill="url(#gRv)"/>
-<text x="816.4" y="270.8" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">799</text>
-<text x="816.4" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">10/12</text>
-<rect x="845.4" y="100.6" width="31.2" height="209.4" rx="2" fill="url(#gGv)"/>
-<rect x="845.4" y="96.5" width="31.2" height="4.1" rx="2" fill="url(#gRv)"/>
-<text x="861.1" y="91.5" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">4 989</text>
-<text x="861.1" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">11/12</text>
-<rect x="890.1" y="309.9" width="31.2" height="0.1" rx="2" fill="url(#gGv)"/>
-<rect x="890.1" y="309.9" width="31.2" height="0.0" rx="2" fill="url(#gRv)"/>
-<text x="905.7" y="304.9" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#9AA4B2" text-anchor="middle">3</text>
-<text x="905.7" y="326.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#7D8796" text-anchor="middle">12/12</text>
-<rect x="820.0" y="31.0" width="10.0" height="10.0" rx="2" fill="url(#gG)"/>
-<text x="836.0" y="40.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">OK</text>
-<rect x="870.0" y="31.0" width="10.0" height="10.0" rx="2" fill="url(#gR)"/>
-<text x="886.0" y="40.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">Fallo</text>
-<text x="928.0" y="81.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#FF9A44" text-anchor="end">Pico 11/12: 79% es scio_rebar_inspect</text>
-<text x="32.0" y="362.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#6F7A88" text-anchor="start">Telemetría anónima opt-in · 821 líneas crudas → 605 lotes únicos → 549 lotes de uso real (sin duplicados ni pruebas)</text>
-<text x="928.0" y="362.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#6F7A88" text-anchor="end">github.com/mpomav/sutra-revit-mcp</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo1MzYyODMzZC0yNjE4LTQ0NTYtYTdmMC1kZGRhMWUwOTk1NWQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaCqV8A0Ukd71TSyodMptubAAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpkNDljMjI5NC02NDFhLTQ5NmQtYmJmZC03MDZiM2U5NmFhMWVscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoM6pllrziCIUQbbPugzwArQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgge+E1U5J2qvxC6XF5Eyd9CLl15FOAKSirv9LsLRwaTZWkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaID0Z2Tj4FxpQM1HOoPEQusAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIF9z50PZoJNQjwuHsPTr5JhxvNLgS6dCdxQ2dNfMO1gyZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GTEfZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjUzNjI4MzNkLTI2MTgtNDQ1Ni1hN2YwLWRkZGExZTA5OTU1ZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjI4YWU1NTBjLTc3NWEtNDliNy1iM2JhLWEyMjc1YmMwYmIyNHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCB74TVTknaq/ELpcXkTJ30IuXXkU4ApKKu/0uwtHBpNlaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggLU2IR1bthqTZ8Dsr+uhklcMb89KN8X8SviuxBDt7AyaiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggUCl3yD6dPRtv7S5KC70O23PgGWlws26MExZgFtWz2Dx0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQCvMAKcJvKdK3FXv6cM7T3gv+h7LGZg2wTqr7KiH6/Msav0k7c6aqS0rvOfiNCBCl6bYsHghkFHEIEYQr8gd7jU=</c2pa:manifest></metadata></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 380" width="960" height="380" role="img" aria-label="Llamadas por día, éxitos y fallos">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14161A"/>
+      <stop offset="100%" stop-color="#1D2128"/>
+    </linearGradient>
+    <linearGradient id="barOrange" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E06400"/>
+      <stop offset="100%" stop-color="#FF8A2B"/>
+    </linearGradient>
+    <linearGradient id="barGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1F9D68"/>
+      <stop offset="100%" stop-color="#34C785"/>
+    </linearGradient>
+    <linearGradient id="barBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2D7DD2"/>
+      <stop offset="100%" stop-color="#5AA3F0"/>
+    </linearGradient>
+    <linearGradient id="barRed" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D9483B"/>
+      <stop offset="100%" stop-color="#F06A5E"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="960" height="380" rx="14" fill="url(#bg)" stroke="#2D333E" stroke-width="1.5"/>
+  <text x="32" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#F4F6F8">Llamadas por día</text>
+  <text x="32" y="62" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#9AA4B2">24 Nov – 15 Dic 2026 · éxitos y fallos apilados por día UTC</text>
+  <rect x="765" y="29" width="10" height="10" rx="2" fill="#34C785"/>
+  <text x="780" y="38" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#DCE2EA">OK</text>
+  <rect x="820" y="29" width="10" height="10" rx="2" fill="#F06A5E"/>
+  <text x="835" y="38" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#DCE2EA">Fallos</text>
+  <line x1="72" y1="326.0" x2="924" y2="326.0" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="62" y="330.0" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">0</text>
+  <line x1="72" y1="278.8" x2="924" y2="278.8" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="62" y="282.8" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">1 000</text>
+  <line x1="72" y1="231.6" x2="924" y2="231.6" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="62" y="235.6" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">2 000</text>
+  <line x1="72" y1="184.4" x2="924" y2="184.4" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="62" y="188.4" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">3 000</text>
+  <line x1="72" y1="137.2" x2="924" y2="137.2" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="62" y="141.2" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">4 000</text>
+  <line x1="72" y1="90.0" x2="924" y2="90.0" stroke="#262C36" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="62" y="94.0" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">5 000</text>
+  <rect x="79.4" y="326.0" width="24.0" height="1.5" rx="2" fill="#34C785"/>
+  <text x="91.4" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">24/11</text>
+  <text x="168.8" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">26/11</text>
+  <rect x="234.3" y="299.3" width="24.0" height="26.7" rx="2" fill="#34C785"/>
+  <rect x="234.3" y="297.4" width="24.0" height="1.8" rx="2" fill="#F06A5E"/>
+  <text x="246.3" y="291.4" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">605</text>
+  <text x="246.3" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">28/11</text>
+  <rect x="311.7" y="324.3" width="24.0" height="1.7" rx="2" fill="#34C785"/>
+  <rect x="311.7" y="324.3" width="24.0" height="1.5" rx="2" fill="#F06A5E"/>
+  <text x="323.7" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">30/11</text>
+  <rect x="389.2" y="313.1" width="24.0" height="12.9" rx="2" fill="#34C785"/>
+  <rect x="389.2" y="311.9" width="24.0" height="1.5" rx="2" fill="#F06A5E"/>
+  <text x="401.2" y="305.9" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">299</text>
+  <text x="401.2" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">02/12</text>
+  <rect x="427.9" y="307.1" width="24.0" height="18.9" rx="2" fill="#34C785"/>
+  <rect x="427.9" y="306.6" width="24.0" height="1.5" rx="2" fill="#F06A5E"/>
+  <text x="439.9" y="300.6" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">410</text>
+  <rect x="466.6" y="321.6" width="24.0" height="4.4" rx="2" fill="#34C785"/>
+  <rect x="466.6" y="321.0" width="24.0" height="1.5" rx="2" fill="#F06A5E"/>
+  <text x="478.6" y="315.0" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">105</text>
+  <text x="478.6" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">04/12</text>
+  <rect x="505.4" y="310.8" width="24.0" height="15.2" rx="2" fill="#34C785"/>
+  <rect x="505.4" y="309.1" width="24.0" height="1.7" rx="2" fill="#F06A5E"/>
+  <text x="517.4" y="303.1" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">359</text>
+  <rect x="544.1" y="320.9" width="24.0" height="5.1" rx="2" fill="#34C785"/>
+  <rect x="544.1" y="320.7" width="24.0" height="1.5" rx="2" fill="#F06A5E"/>
+  <text x="556.1" y="314.7" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">112</text>
+  <text x="556.1" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">06/12</text>
+  <rect x="582.8" y="310.0" width="24.0" height="16.0" rx="2" fill="#34C785"/>
+  <rect x="582.8" y="308.9" width="24.0" height="1.5" rx="2" fill="#F06A5E"/>
+  <text x="594.8" y="302.9" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">363</text>
+  <rect x="621.5" y="281.6" width="24.0" height="44.4" rx="2" fill="#34C785"/>
+  <rect x="621.5" y="276.5" width="24.0" height="5.1" rx="2" fill="#F06A5E"/>
+  <text x="633.5" y="270.5" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">1 048</text>
+  <text x="633.5" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">08/12</text>
+  <rect x="660.3" y="316.8" width="24.0" height="9.2" rx="2" fill="#34C785"/>
+  <rect x="660.3" y="316.2" width="24.0" height="1.5" rx="2" fill="#F06A5E"/>
+  <text x="672.3" y="310.2" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">208</text>
+  <rect x="699.0" y="292.3" width="24.0" height="33.7" rx="2" fill="#34C785"/>
+  <rect x="699.0" y="288.3" width="24.0" height="4.1" rx="2" fill="#F06A5E"/>
+  <text x="711.0" y="282.3" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">799</text>
+  <text x="711.0" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">10/12</text>
+  <rect x="737.7" y="95.1" width="24.0" height="230.9" rx="2" fill="#34C785"/>
+  <rect x="737.7" y="90.5" width="24.0" height="4.5" rx="2" fill="#F06A5E"/>
+  <text x="749.7" y="84.5" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">4 989</text>
+  <rect x="776.4" y="325.9" width="24.0" height="1.5" rx="2" fill="#34C785"/>
+  <text x="788.5" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">12/12</text>
+  <rect x="815.2" y="309.2" width="24.0" height="16.8" rx="2" fill="#34C785"/>
+  <rect x="815.2" y="306.8" width="24.0" height="2.4" rx="2" fill="#F06A5E"/>
+  <text x="827.2" y="300.8" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">406</text>
+  <rect x="853.9" y="206.7" width="24.0" height="119.3" rx="2" fill="#34C785"/>
+  <rect x="853.9" y="202.5" width="24.0" height="4.2" rx="2" fill="#F06A5E"/>
+  <text x="865.9" y="196.5" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">2 616</text>
+  <text x="865.9" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">14/12</text>
+  <rect x="892.6" y="235.7" width="24.0" height="90.3" rx="2" fill="#34C785"/>
+  <rect x="892.6" y="225.1" width="24.0" height="10.6" rx="2" fill="#F06A5E"/>
+  <text x="904.6" y="219.1" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="600" fill="#DCE2EA" text-anchor="middle">2 137</text>
+  <text x="904.6" y="344" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#7D8796" text-anchor="middle">15/12</text>
+</svg>

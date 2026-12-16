@@ -109,6 +109,8 @@ namespace Scio.Core.Tests
                 CancellationToken.None);
             Assert.NotNull(initResp);
             Assert.Equal("scio-revit-mcp", initResp!["result"]!["serverInfo"]!["name"]!.ToString());
+            Assert.Contains("Sutra", initResp["result"]!["serverInfo"]!["title"]!.ToString(), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Sutra", initResp["result"]!["instructions"]!.ToString(), StringComparison.OrdinalIgnoreCase);
 
             var listResp = await host.HandleJsonRpcLineAsync(
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}",
@@ -116,6 +118,7 @@ namespace Scio.Core.Tests
             var tools = listResp!["result"]!["tools"] as JArray;
             Assert.NotNull(tools);
             Assert.Equal(4, tools!.Count); // scio_target + 3 facade tools
+            Assert.All(tools!, t => Assert.Contains("Sutra", t["description"]!.ToString(), StringComparison.OrdinalIgnoreCase));
 
             var descResp = await host.HandleJsonRpcLineAsync(
                 "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"scio_describe_tool\",\"arguments\":{\"tool\":\"scio_sample_query\"}}}",

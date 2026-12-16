@@ -43,7 +43,7 @@ namespace Scio.Abstractions
                 ["scio_cad_materials"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
                 ["scio_cad_criteria"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list_packs", "query", "get_assembly", "validate_values", "get_export_prompt" },
                 ["scio_selection_exchange"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "read", "get" },
-                ["scio_navis_clashes"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "results", "export_csv", "capture_image" },
+                ["scio_navis_clashes"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "results", "groups", "export_csv", "capture_image" },
                 ["scio_navis_viewpoints"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
                 ["scio_navis_selection_sets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
                 ["scio_navis_timeliner"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "list", "export_csv" },

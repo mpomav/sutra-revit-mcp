@@ -40,13 +40,13 @@ namespace Scio.Server
   ""properties"": {
     ""operation"": {
       ""type"": ""string"",
-      ""enum"": [""summary"", ""results"", ""export_csv"", ""capture_image"", ""create_test"", ""delete_test"", ""run_test"", ""clear_results"", ""update_result"", ""focus_result""],
+      ""enum"": [""summary"", ""results"", ""groups"", ""group_by_rule"", ""edit_group"", ""ungroup"", ""update_results_batch"", ""export_csv"", ""capture_image"", ""create_test"", ""delete_test"", ""run_test"", ""clear_results"", ""update_result"", ""focus_result""],
       ""default"": ""summary""
     },
     ""test_name"": { ""type"": ""string"", ""description"": ""Clash test name (filter or target for create/delete/run/clear/update/focus)."" },
     ""clash_name"": { ""type"": ""string"", ""description"": ""Clash result DisplayName (filter or target for update_result, focus_result, capture_image)."" },
     ""status_filter"": { ""type"": ""string"", ""enum"": [""all"", ""new"", ""active"", ""reviewed"", ""approved"", ""resolved""], ""default"": ""all"" },
-    ""test_type"": { ""type"": ""string"", ""enum"": [""Hard"", ""HardConservative"", ""Clearance"", ""Duplicate""], ""default"": ""Hard"", ""description"": ""Used by create_test."" },
+    ""test_type"": { ""type"": ""string"", ""enum"": [""Hard"", ""HardConservative"", ""Clearance"", ""Duplicate"", ""hard"", ""hardconservative"", ""clearance"", ""duplicate""], ""default"": ""Hard"", ""description"": ""Used by create_test (case-insensitive)."" },
     ""tolerance"": { ""type"": ""number"", ""minimum"": 0, ""default"": 0.001, ""description"": ""Clash tolerance in document units for create_test."" },
     ""selection_a"": { ""type"": ""string"", ""description"": ""Selection/Search Set name, appended model name, 'current_selection', or 'all' for Selection A."" },
     ""selection_b"": { ""type"": ""string"", ""description"": ""Selection/Search Set name, appended model name, 'current_selection', or 'all' for Selection B."" },
@@ -66,6 +66,21 @@ namespace Scio.Server
     ""comment"": { ""type"": ""string"", ""description"": ""Comment text to append on update_result."" },
     ""author"": { ""type"": ""string"", ""description"": ""Optional author name for status transitions and comments."" },
     ""select_items"": { ""type"": ""boolean"", ""default"": true, ""description"": ""When true on focus_result, also selects the two clashing items in the viewport."" },
+    ""action"": { ""type"": ""string"", ""description"": ""Alias for operation (T94)."" },
+    ""all_tests"": { ""type"": ""boolean"", ""default"": false, ""description"": ""groups: include all clash tests when true."" },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true, ""description"": ""update_results_batch / group_by_rule / edit_group / ungroup: preview without mutating NWF (T97)."" },
+    ""offset"": { ""type"": ""integer"", ""minimum"": 0, ""default"": 0, ""description"": ""results: pagination offset (use next_offset) (T95/T97)."" },
+    ""group_name"": { ""type"": ""string"", ""description"": ""edit_group / ungroup: exact group name. Optional filter in results and update_results_batch (T95/T97)."" },
+    ""rule"": { ""type"": ""string"", ""enum"": [""pair"", ""item1_type"", ""item2_type"", ""model_pair"", ""level""], ""default"": ""pair"", ""description"": ""group_by_rule: grouping criterion (T95/T97)."" },
+    ""only_status"": { ""type"": ""string"", ""description"": ""group_by_rule: comma-separated statuses to group (e.g. 'new,reviewed') (T95/T97)."" },
+    ""min_count"": { ""type"": ""integer"", ""minimum"": 1, ""default"": 5, ""description"": ""group_by_rule: minimum group size (T95/T97)."" },
+    ""prefix"": { ""type"": ""string"", ""description"": ""group_by_rule: group name prefix (T95/T97)."" },
+    ""apply_to_children"": { ""type"": ""boolean"", ""default"": true, ""description"": ""edit_group: apply status/assignee/description to child results in the group (T95/T97)."" },
+    ""new_assignee"": { ""type"": ""string"", ""description"": ""update_results_batch / edit_group: new assignee name (T87/T97)."" },
+    ""assignee_pattern"": { ""type"": ""string"", ""description"": ""update_results_batch: regex filter on current assignee (T87)."" },
+    ""assignee_contains"": { ""type"": ""string"", ""description"": ""update_results_batch: substring filter on current assignee (T97)."" },
+    ""pair_contains"": { ""type"": ""string"", ""description"": ""update_results_batch: substring filter on 'item1 x item2' (T97)."" },
+    ""test_names"": { ""type"": ""array"", ""items"": { ""type"": ""string"" }, ""description"": ""update_results_batch / groups: multiple clash test names in one call (T97)."" },
     ""image_width"": { ""type"": ""integer"", ""minimum"": 160, ""maximum"": 3840, ""default"": 800 },
     ""image_height"": { ""type"": ""integer"", ""minimum"": 120, ""maximum"": 2160, ""default"": 600 },
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 5000, ""default"": 200 }
@@ -367,6 +382,194 @@ namespace Scio.Server
     ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 2000, ""default"": 200 }
   },
   ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_synchro_export",
+                RemoteCommand = "navis_synchro_export",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Orchestrate Navisworks Manage -> SYNCHRO 4D Pro (.spx) export without hanging the machine: inspect_plugin (check installed syn_plugin records), plan_chunks (split by appended models or Selection/Search Sets), isolate_chunk (hide everything except one chunk so SYNCHRO exports only visible items), reset_visibility, and trigger_export (asynchronously invoke SYNCHRO Export AddInPlugin via Navisworks API).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""operation"": {
+      ""type"": ""string"",
+      ""enum"": [""inspect_plugin"", ""plan_chunks"", ""isolate_chunk"", ""reset_visibility"", ""trigger_export""],
+      ""default"": ""inspect_plugin""
+    },
+    ""chunk_by"": { ""type"": ""string"", ""enum"": [""models"", ""selection_sets""], ""default"": ""models"", ""description"": ""Chunking strategy for plan_chunks and isolate_chunk."" },
+    ""target_name"": { ""type"": ""string"", ""description"": ""Appended model name or Selection/Search Set name/path to isolate for isolate_chunk."" },
+    ""set_folder"": { ""type"": ""string"", ""description"": ""Optional Selection/Search Set folder filter."" },
+    ""output_dir"": { ""type"": ""string"", ""description"": ""Optional output directory used by plan_chunks to compute suggested .spx paths."" },
+    ""plugin_id"": { ""type"": ""string"", ""description"": ""Optional explicit Navisworks PluginRecord Id for trigger_export (auto-detects syn_plugin.CSynchroPlugin.SYN4 by default)."" },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": false, ""description"": ""Preview isolate_chunk or trigger_export without mutating visibility or launching SYNCHRO."" },
+    ""limit"": { ""type"": ""integer"", ""minimum"": 1, ""maximum"": 1000, ""default"": 200 }
+  },
+  ""additionalProperties"": false
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_federate",
+                RemoteCommand = "navis_federate",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Append/merge models, refresh linked NWCs, save NWF, and publish NWD (with optional password, expiry_days, embed_textures) in a live Navisworks Manage session (T69).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""operation"": { ""type"": ""string"", ""enum"": [""append"", ""merge"", ""refresh"", ""save_nwf"", ""publish_nwd"", ""all""], ""default"": ""all"" },
+    ""append_files"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""merge_files"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""nwf_path"": { ""type"": ""string"" },
+    ""nwd_path"": { ""type"": ""string"" },
+    ""title"": { ""type"": ""string"" },
+    ""author"": { ""type"": ""string"" },
+    ""password"": { ""type"": ""string"" },
+    ""expiry_days"": { ""type"": ""integer"" },
+    ""embed_textures"": { ""type"": ""boolean"", ""default"": true },
+    ""allow_resave"": { ""type"": ""boolean"", ""default"": true }
+  },
+  ""additionalProperties"": true
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_model_audit",
+                RemoteCommand = "navis_model_audit",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = true,
+                Description = "Audit all appended Navisworks models: source path, file existence, source date vs NWC cache freshness, bounding boxes, and optional duplicate-filename scan across search_root (T70).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""search_root"": { ""type"": ""string"", ""description"": ""Optional delivery root folder to scan for duplicate model filenames across subfolders."" },
+    ""source_roots"": { ""type"": ""array"", ""items"": { ""type"": ""string"" }, ""description"": ""Optional delivery folders to match .rvt source files by stem when source_file_name points to another PC (T80)."" }
+  },
+  ""additionalProperties"": true
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_sets",
+                RemoteCommand = "navis_sets",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Idempotently create/update Navisworks Search Sets from JSON rules (by model, property category/name/value, specialty, WBS) (T71).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""by_model"": { ""type"": ""boolean"", ""default"": false },
+    ""rules"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } }
+  },
+  ""additionalProperties"": true
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_appearance",
+                RemoteCommand = "navis_appearance",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Apply permanent color and transparency overrides by set, model, or property rule (e.g. highlight 'COTA PROVISIONAL' in #FF0000), or reset all overrides (T72).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""reset"": { ""type"": ""boolean"", ""default"": false },
+    ""rules"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } }
+  },
+  ""additionalProperties"": true
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_qa",
+                RemoteCommand = "navis_qa",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = true,
+                Description = "Federated model QA: detects empty models, out-of-bounds items, missing required properties, and cross-model geometric duplicates (T73).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""project_bbox_m"": { ""type"": ""array"", ""items"": { ""type"": ""number"" } },
+    ""required_properties"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } },
+    ""duplicate_tol_m"": { ""type"": ""number"", ""default"": 0.01 },
+    ""max_items"": { ""type"": ""integer"", ""default"": 20000 }
+  },
+  ""additionalProperties"": true
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_viewpoints_batch",
+                RemoteCommand = "navis_viewpoints_batch",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Batch-create Saved Viewpoints by model or custom bounding boxes and optionally export PNG images to ~/.scio/salidas/navis_views/ (T74).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""by_model"": { ""type"": ""boolean"", ""default"": true },
+    ""boxes"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } },
+    ""export_png"": { ""type"": ""boolean"", ""default"": true },
+    ""output_dir"": { ""type"": ""string"" },
+    ""width"": { ""type"": ""integer"", ""default"": 1280 },
+    ""height"": { ""type"": ""integer"", ""default"": 720 }
+  },
+  ""additionalProperties"": true
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_clash_matrix",
+                RemoteCommand = "navis_clash_matrix",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Batch-create and run Navisworks Clash Detective tests from a discipline x discipline matrix with tolerance_mm and clash_type (T75).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""matrix"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } },
+    ""run"": { ""type"": ""boolean"", ""default"": true }
+  },
+  ""additionalProperties"": true
+}")
+            });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_clash_triage",
+                RemoteCommand = "navis_clash_triage",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = true,
+                Description = "Triage Clash Detective results: filter false positives (same-model), assign owners by discipline, summarize new/active/resolved, and export CSV (T76).",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""test_name"": { ""type"": ""string"" },
+    ""ignore_same_model"": { ""type"": ""boolean"", ""default"": true },
+    ""assignees_by_discipline"": { ""type"": ""object"" }
+  },
+  ""additionalProperties"": true
 }")
             });
         }

@@ -395,22 +395,93 @@ namespace Scio.Module.AuditQa
         }
     }
 
-    [ScioTool("scio_manage_links", "audit", "List all Revit/CAD links with load status and open documents (T30), or reload/unload a RevitLinkType by id or name.", ReadOnly = false)]
+    [ScioTool("scio_manage_links", "audit", "List all Revit/CAD links with load status and open documents (T30), reload/unload a RevitLinkType, reload_from a new path, or batch repath_all links across folders (T30-amp).", ReadOnly = false)]
     public sealed class ManageLinksCommand : IRevitCommand
     {
-        [ScioParam("action", "Operation: list (default), reload, or unload.", EnumValues = new[] { "list", "reload", "unload" })]
+        [ScioParam("action", "Operation: list (default), reload, unload, reload_from (repath one link to 'path'), or repath_all (batch repath links using from_prefix/to_prefix).", EnumValues = new[] { "list", "reload", "unload", "reload_from", "repath_all" })]
         public string Action { get; set; } = "list";
 
-        [ScioParam("link_type_id", "RevitLinkType ElementId for reload or unload.")]
+        [ScioParam("link_type_id", "RevitLinkType ElementId for reload, unload, or reload_from (e.g. link_type_id:12345; alias: link_id).")]
         public long? LinkTypeId { get; set; }
 
-        [ScioParam("name", "Optional link name substring (case-insensitive) for reload or unload when link_type_id is not provided (T30).")]
+        [ScioParam("name", "Optional link name substring (case-insensitive) for reload, unload, or reload_from when link_type_id is not provided (e.g. name:'ARQ-007').")]
         public string Name { get; set; } = string.Empty;
+
+        [ScioParam("path", "Target .rvt file path for action:'reload_from' (e.g. action:'reload_from', name:'TOP-001', path:'C:\\...\\TOP-002.rvt'; alias: new_path).")]
+        public string PathArg { get; set; } = string.Empty;
+
+        [ScioParam("from_prefix", "Source path prefix/substring to replace for action:'repath_all' (T30-amp). Optional when to_prefix is a target folder to match by filename.")]
+        public string FromPrefix { get; set; } = string.Empty;
+
+        [ScioParam("to_prefix", "Destination path prefix or folder for action:'repath_all' (T30-amp).")]
+        public string ToPrefix { get; set; } = string.Empty;
+
+        [ScioParam("repath_all", "Optional object { from_prefix, to_prefix } shorthand for action:'repath_all' (T30-amp).")]
+        public JObject? RepathAllSpec { get; set; }
+
+        [ScioParam("dry_run", "When true on repath_all, previews candidate paths without reloading links (default false).")]
+        public bool DryRun { get; set; } = false;
 
         [ScioParam("include_open_docs", "When true (default in list), includes all open documents in the Revit session (T30).")]
         public bool IncludeOpenDocs { get; set; } = true;
 
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(ManageLinksCommand));
+
+        private static string GetLinkPath(RevitLinkType lt)
+        {
+            try
+            {
+                var efr = lt.GetExternalFileReference();
+                if (efr != null) return ModelPathUtils.ConvertModelPathToUserVisiblePath(efr.GetAbsolutePath()) ?? string.Empty;
+            }
+            catch { }
+            return string.Empty;
+        }
+
+        private static string? ResolveRepathCandidate(string currentPath, string linkName, string fromPrefix, string toPrefix)
+        {
+            // 1. Direct prefix/substring replacement when from_prefix matches
+            if (!string.IsNullOrEmpty(fromPrefix) && !string.IsNullOrEmpty(currentPath))
+            {
+                int idx = currentPath.IndexOf(fromPrefix, StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    string replaced = currentPath.Substring(0, idx) + toPrefix + currentPath.Substring(idx + fromPrefix.Length);
+                    if (File.Exists(replaced)) return Path.GetFullPath(replaced);
+                }
+            }
+
+            // 2. Filename lookup inside to_prefix directory (direct, then recursive)
+            if (!string.IsNullOrEmpty(toPrefix) && Directory.Exists(toPrefix))
+            {
+                string fileName = !string.IsNullOrEmpty(currentPath) ? Path.GetFileName(currentPath) : linkName;
+                if (!string.IsNullOrEmpty(fileName))
+                {
+                    if (!fileName.EndsWith(".rvt", StringComparison.OrdinalIgnoreCase))
+                        fileName += ".rvt";
+
+                    string direct = Path.Combine(toPrefix, fileName);
+                    if (File.Exists(direct)) return Path.GetFullPath(direct);
+
+                    try
+                    {
+                        var found = Directory.EnumerateFiles(toPrefix, fileName, SearchOption.AllDirectories).FirstOrDefault();
+                        if (!string.IsNullOrEmpty(found)) return Path.GetFullPath(found);
+                    }
+                    catch { }
+                }
+            }
+
+            // 3. Return the replaced path even if missing so dry_run can show what was attempted
+            if (!string.IsNullOrEmpty(fromPrefix) && !string.IsNullOrEmpty(currentPath))
+            {
+                int idx = currentPath.IndexOf(fromPrefix, StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                    return currentPath.Substring(0, idx) + toPrefix + currentPath.Substring(idx + fromPrefix.Length);
+            }
+
+            return null;
+        }
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
@@ -430,13 +501,6 @@ namespace Scio.Module.AuditQa
                     .Select(lt =>
                     {
                         long id = IdCompat.ToInt64(lt.Id);
-                        string path = string.Empty;
-                        try
-                        {
-                            var efr = lt.GetExternalFileReference();
-                            if (efr != null) path = ModelPathUtils.ConvertModelPathToUserVisiblePath(efr.GetAbsolutePath()) ?? string.Empty;
-                        }
-                        catch { }
                         return new JObject
                         {
                             ["id"] = id,
@@ -444,7 +508,7 @@ namespace Scio.Module.AuditQa
                             ["kind"] = "rvt",
                             ["status"] = lt.GetLinkedFileStatus().ToString(),
                             ["instance_count"] = instCounts.TryGetValue(id, out int cnt) ? cnt : 0,
-                            ["path"] = path
+                            ["path"] = GetLinkPath(lt)
                         };
                     });
                 var cadLinks = new FilteredElementCollector(doc).OfClass(typeof(CADLinkType)).Cast<CADLinkType>()
@@ -478,7 +542,98 @@ namespace Scio.Module.AuditQa
                 return ToolResponse.Success(request.RequestId, data, $"Found {arr.Count} link(s).");
             }
 
-            RevitLinkType? target = RevitElementKit.ResolveElement(doc, request.Arguments["link_type_id"]) as RevitLinkType;
+            if (action == "repath_all" || request.Arguments["repath_all"] is JObject)
+            {
+                var spec = request.Arguments["repath_all"] as JObject;
+                string fromPrefix = (spec?.Value<string>("from_prefix") ?? request.Arguments.Value<string>("from_prefix") ?? string.Empty).Trim();
+                string toPrefix = (spec?.Value<string>("to_prefix") ?? request.Arguments.Value<string>("to_prefix") ?? string.Empty).Trim();
+                bool dryRun = request.DryRun ?? request.Arguments.Value<bool?>("dry_run") ?? false;
+
+                if (string.IsNullOrEmpty(toPrefix))
+                    return ToolResponse.Refusal(request.RequestId, "missing_to_prefix", "Provide 'to_prefix' (or repath_all: { from_prefix, to_prefix }).");
+
+                var allRvtLinks = new FilteredElementCollector(doc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>().ToList();
+                var results = new JArray();
+                int reloadedCount = 0, notFoundCount = 0, skippedCount = 0;
+
+                foreach (var lt in allRvtLinks)
+                {
+                    string pathBefore = GetLinkPath(lt);
+                    string linkStatusBefore = lt.GetLinkedFileStatus().ToString();
+                    string? candidate = ResolveRepathCandidate(pathBefore, lt.Name ?? string.Empty, fromPrefix, toPrefix);
+
+                    var item = new JObject
+                    {
+                        ["id"] = IdCompat.ToInt64(lt.Id),
+                        ["name"] = lt.Name ?? string.Empty,
+                        ["status_before"] = linkStatusBefore,
+                        ["path_before"] = pathBefore,
+                        ["candidate_path"] = candidate ?? string.Empty
+                    };
+
+                    if (string.IsNullOrEmpty(candidate))
+                    {
+                        item["outcome"] = "skipped_no_match";
+                        skippedCount++;
+                        results.Add(item);
+                        continue;
+                    }
+
+                    bool exists = File.Exists(candidate);
+                    item["exists"] = exists;
+                    if (!exists)
+                    {
+                        item["outcome"] = "file_not_found";
+                        notFoundCount++;
+                        results.Add(item);
+                        continue;
+                    }
+
+                    if (dryRun)
+                    {
+                        item["outcome"] = "would_reload_from";
+                        reloadedCount++;
+                        results.Add(item);
+                        continue;
+                    }
+
+                    try
+                    {
+                        var mp = ModelPathUtils.ConvertUserVisiblePathToModelPath(candidate);
+                        var repathRes = lt.LoadFrom(mp, new WorksetConfiguration());
+                        string linkStatusAfter = lt.GetLinkedFileStatus().ToString();
+                        item["load_result"] = repathRes.LoadResult.ToString();
+                        item["status_after"] = linkStatusAfter;
+                        item["path_after"] = GetLinkPath(lt);
+                        item["outcome"] = linkStatusAfter.Equals("Loaded", StringComparison.OrdinalIgnoreCase) ? "reloaded" : "failed";
+                        if (linkStatusAfter.Equals("Loaded", StringComparison.OrdinalIgnoreCase)) reloadedCount++;
+                        else notFoundCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        item["outcome"] = "error";
+                        item["error"] = ex.Message;
+                        item["status_after"] = lt.GetLinkedFileStatus().ToString();
+                        notFoundCount++;
+                    }
+
+                    results.Add(item);
+                }
+
+                return ToolResponse.Success(request.RequestId, new JObject
+                {
+                    ["dry_run"] = dryRun,
+                    ["total_links"] = allRvtLinks.Count,
+                    ["reloaded_count"] = reloadedCount,
+                    ["not_found_count"] = notFoundCount,
+                    ["skipped_count"] = skippedCount,
+                    ["results"] = results
+                }, dryRun
+                    ? $"Previewed repath_all for {allRvtLinks.Count} link(s): {reloadedCount} matched, {notFoundCount} not found, {skippedCount} skipped."
+                    : $"Repathed {reloadedCount}/{allRvtLinks.Count} link(s) ({notFoundCount} not found/failed, {skippedCount} skipped).");
+            }
+
+            RevitLinkType? target = RevitElementKit.ResolveElement(doc, request.Arguments["link_type_id"] ?? request.Arguments["link_id"]) as RevitLinkType;
             if (target == null)
             {
                 string nameFilter = (request.Arguments.Value<string>("name") ?? string.Empty).Trim();
@@ -504,16 +659,45 @@ namespace Scio.Module.AuditQa
                 }, $"Unloaded link '{target.Name}'.");
             }
 
+            if (action == "reload_from")
+            {
+                string newPath = (request.Arguments.Value<string>("path") ?? request.Arguments.Value<string>("new_path") ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(newPath))
+                    return ToolResponse.Refusal(request.RequestId, "missing_path", "Provide 'path' to the target .rvt file for action:'reload_from'.");
+                if (!File.Exists(newPath))
+                    return ToolResponse.Refusal(request.RequestId, "file_not_found", $"Target link file does not exist: '{newPath}'.");
+
+                string fullPath = Path.GetFullPath(newPath);
+                string pathBefore = GetLinkPath(target);
+                var statusBeforeFrom = target.GetLinkedFileStatus();
+                var mp = ModelPathUtils.ConvertUserVisiblePathToModelPath(fullPath);
+                var loadRes = target.LoadFrom(mp, new WorksetConfiguration());
+                var statusAfterFrom = target.GetLinkedFileStatus();
+
+                return ToolResponse.Success(request.RequestId, new JObject
+                {
+                    ["id"] = IdCompat.ToInt64(target.Id),
+                    ["name"] = target.Name,
+                    ["status_before"] = statusBeforeFrom.ToString(),
+                    ["load_result"] = loadRes.LoadResult.ToString(),
+                    ["status_after"] = statusAfterFrom.ToString(),
+                    ["path_before"] = pathBefore,
+                    ["path_after"] = GetLinkPath(target)
+                }, $"Reloaded link '{target.Name}' from '{fullPath}' ({loadRes.LoadResult}, status={statusAfterFrom}).");
+            }
+
             var statusBefore = target.GetLinkedFileStatus();
             var res = statusBefore == LinkedFileStatus.Unloaded ? target.Load() : target.Reload();
+            var statusAfter = target.GetLinkedFileStatus();
             return ToolResponse.Success(request.RequestId, new JObject
             {
                 ["id"] = IdCompat.ToInt64(target.Id),
                 ["name"] = target.Name,
                 ["status_before"] = statusBefore.ToString(),
                 ["load_result"] = res.LoadResult.ToString(),
-                ["status_after"] = target.GetLinkedFileStatus().ToString()
-            }, $"Reloaded link '{target.Name}' ({res.LoadResult}).");
+                ["status_after"] = statusAfter.ToString(),
+                ["path"] = GetLinkPath(target)
+            }, $"Reloaded link '{target.Name}' ({res.LoadResult}, status={statusAfter}).");
         }
     }
 

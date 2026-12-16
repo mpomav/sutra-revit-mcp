@@ -113,22 +113,37 @@ namespace Scio.Module.CoreRead
             bool loadLinks = request.Arguments.Value<bool?>("load_links") ?? true;
             bool unloadLinkFirst = request.Arguments.Value<bool?>("unload_link_first") ?? false;
 
-            // T09 ampliación: detect if target file is currently loaded as a RevitLink in any open document
+            // T09-amp: detect if target file is currently loaded as a RevitLink in any open document.
+            // Snapshot open host documents and matching link IDs BEFORE unloading so Unload() never
+            // invalidates the Application.Documents / FilteredElementCollector enumerators.
             string fullTarget = Path.GetFullPath(filePath);
             string targetFileName = Path.GetFileName(fullTarget);
             var unloadedLinks = new JArray();
-            foreach (Document openDoc in context.UiApplication.Application.Documents)
+            var toUnload = new List<(Document hostDoc, ElementId linkTypeId, string hostTitle, string linkName)>();
+
+            var openHostDocs = new List<Document>();
+            foreach (Document od in context.UiApplication.Application.Documents)
             {
-                if (openDoc == null || openDoc.IsFamilyDocument || openDoc.IsLinked) continue;
-                foreach (RevitLinkType rlt in new FilteredElementCollector(openDoc).OfClass(typeof(RevitLinkType)).Cast<RevitLinkType>())
+                if (od != null && od.IsValidObject && !od.IsFamilyDocument && !od.IsLinked)
+                    openHostDocs.Add(od);
+            }
+
+            foreach (Document openDoc in openHostDocs)
+            {
+                var linkTypes = new FilteredElementCollector(openDoc)
+                    .OfClass(typeof(RevitLinkType))
+                    .Cast<RevitLinkType>()
+                    .ToList();
+
+                foreach (RevitLinkType rlt in linkTypes)
                 {
-                    if (rlt.GetLinkedFileStatus() != LinkedFileStatus.Loaded) continue;
+                    if (!rlt.IsValidObject || rlt.GetLinkedFileStatus() != LinkedFileStatus.Loaded) continue;
                     string linkPath = string.Empty;
                     try
                     {
                         var extRef = rlt.GetExternalFileReference();
                         if (extRef != null)
-                            linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(extRef.GetAbsolutePath());
+                            linkPath = ModelPathUtils.ConvertModelPathToUserVisiblePath(extRef.GetAbsolutePath()) ?? string.Empty;
                     }
                     catch { }
                     bool matches = (!string.IsNullOrEmpty(linkPath) && string.Equals(Path.GetFullPath(linkPath), fullTarget, StringComparison.OrdinalIgnoreCase)) ||
@@ -143,8 +158,19 @@ namespace Scio.Module.CoreRead
                             $"'{targetFileName}' is currently loaded as a Revit link in '{openDoc.Title}'. Pass unload_link_first:true to unload it first, or use scio_link_query to read it without opening.");
                     }
 
+                    toUnload.Add((openDoc, rlt.Id, openDoc.Title ?? string.Empty, rlt.Name ?? string.Empty));
+                }
+            }
+
+            foreach (var entry in toUnload)
+            {
+                if (!entry.hostDoc.IsValidObject) continue;
+                if (entry.hostDoc.GetElement(entry.linkTypeId) is RevitLinkType rlt &&
+                    rlt.IsValidObject &&
+                    rlt.GetLinkedFileStatus() == LinkedFileStatus.Loaded)
+                {
                     rlt.Unload(null);
-                    unloadedLinks.Add($"{openDoc.Title} -> {rlt.Name}");
+                    unloadedLinks.Add($"{entry.hostTitle} -> {entry.linkName}");
                 }
             }
 
@@ -184,6 +210,7 @@ namespace Scio.Module.CoreRead
                 ["is_workshared"] = opened.IsWorkshared,
                 ["is_family_document"] = opened.IsFamilyDocument
             };
+            if (unloadedLinks.Count > 0) data["unloaded_links"] = unloadedLinks;
             return ToolResponse.Success(request.RequestId, data, $"Opened '{opened.Title}'.");
         }
     }
@@ -282,7 +309,7 @@ namespace Scio.Module.CoreRead
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
-            string action = (request.Arguments.Value<string>("action") ?? "list").Trim().ToLowerInvariant();
+            string action = (request.Arguments.Value<string>("action") ?? request.Arguments.Value<string>("operation") ?? "list").Trim().ToLowerInvariant();
             var docs = context.UiApplication.Application.Documents;
             var activeDoc = context.ActiveDocument;
 

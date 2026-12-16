@@ -11,6 +11,7 @@ namespace Scio.Module.Modeling
         {
             // Geometry & Architecture Elements (14)
             yield return new CreateElementsCommand();
+            yield return new PlaceOnSurfaceCommand();
             yield return new TransformElementsCommand();
             yield return new ShiftFrameCommand();
             yield return new GroupEditCommand();
@@ -25,8 +26,9 @@ namespace Scio.Module.Modeling
             yield return new SplitByLevelCommand();
             yield return new WallFinishCommand();
 
-            // Families & Catalog (4)
+            // Families & Catalog (5)
             yield return new CreateFamilyCommand();
+            yield return new FamilyCreateCommand();
             yield return new FamilyApplyCommand();
             yield return new SetKeynoteCommand();
             yield return new CatalogLookupCommand();

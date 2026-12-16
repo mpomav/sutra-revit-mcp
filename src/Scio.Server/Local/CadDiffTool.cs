@@ -79,6 +79,7 @@ namespace Scio.Server
             }
 
             bool normalizeSymbols = args.Value<bool?>("normalize_symbols") ?? true;
+            bool normalizeXrefPrefix = args.Value<bool?>("normalize_xref_prefix") ?? false;
             bool ignoreCase = args.Value<bool?>("ignore_case") ?? true;
             bool dedupeWithinFile = args.Value<bool?>("dedupe_within_file") ?? true;
             double dupMinDistMm = Math.Max(100.0, args.Value<double?>("duplicate_min_distance_mm") ?? 5000.0);
@@ -101,8 +102,28 @@ namespace Scio.Server
             var baseLoaded = await LoadSourceAsync(registry, args, "baseline", "a", normalizeSymbols, ct).ConfigureAwait(false);
             var revLoaded = await LoadSourceAsync(registry, args, "revised", "b", normalizeSymbols, ct).ConfigureAwait(false);
 
+            if (normalizeXrefPrefix)
+            {
+                foreach (var r in baseLoaded.Records)
+                {
+                    r.Layer = CadXrefNormalizer.StripXrefPrefix(r.Layer);
+                    r.BlockName = CadXrefNormalizer.StripXrefPrefix(r.BlockName);
+                }
+                foreach (var r in revLoaded.Records)
+                {
+                    r.Layer = CadXrefNormalizer.StripXrefPrefix(r.Layer);
+                    r.BlockName = CadXrefNormalizer.StripXrefPrefix(r.BlockName);
+                }
+            }
+
             string diffMode = (args.Value<string>("mode") ?? "auto").Trim().ToLowerInvariant();
-            double moveTol = Math.Max(0.001, args.Value<double?>("move_tolerance") ?? 1.0);
+            double? posTolM = args.Value<double?>("position_tolerance_m");
+            double? posTolMm = args.Value<double?>("position_tolerance_mm");
+            double moveTol = posTolM.HasValue
+                ? Math.Max(0.001, posTolM.Value * 1000.0)
+                : (posTolMm.HasValue
+                    ? Math.Max(0.001, posTolMm.Value)
+                    : Math.Max(0.001, args.Value<double?>("move_tolerance_mm") ?? args.Value<double?>("move_tolerance") ?? 1.0));
             var baseFiltered = FilterRecords(baseLoaded.Records, layerInclude, layerExclude, layerMatch, ignorePatterns);
             var revFiltered = FilterRecords(revLoaded.Records, layerInclude, layerExclude, layerMatch, ignorePatterns);
 

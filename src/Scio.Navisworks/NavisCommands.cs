@@ -33,7 +33,16 @@ namespace Scio.Navisworks
                 ["navis_model_transform"] = ModelTransform,
                 ["navis_timeliner"] = NavisTimelinerCommands.Timeliner,
                 ["navis_timeliner_simulate"] = NavisTimelinerCommands.Simulate,
-                ["navis_timeliner_datasource"] = NavisTimelinerCommands.DataSource
+                ["navis_timeliner_datasource"] = NavisTimelinerCommands.DataSource,
+                ["navis_synchro_export"] = NavisSynchroCommands.Execute,
+                ["navis_federate"] = NavisFederationCommands.Federate,
+                ["navis_model_audit"] = NavisFederationCommands.ModelAudit,
+                ["navis_sets"] = NavisCoordCommands.Sets,
+                ["navis_appearance"] = NavisCoordCommands.Appearance,
+                ["navis_qa"] = NavisCoordCommands.QaAudit,
+                ["navis_viewpoints_batch"] = NavisCoordCommands.ViewpointsBatch,
+                ["navis_clash_matrix"] = NavisCoordCommands.ClashMatrix,
+                ["navis_clash_triage"] = NavisCoordCommands.ClashTriage
             };
         }
 

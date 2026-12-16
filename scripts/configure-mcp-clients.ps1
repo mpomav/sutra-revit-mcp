@@ -1,9 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Safely configures or upgrades the 'scio-revit' MCP server entry for installed AI clients.
+  Safely configures or upgrades the 'sutra' MCP server entry for installed AI clients.
 .DESCRIPTION
-  Adds or updates only the 'scio-revit' MCP entry pointing to Sutra's scio-revit-mcp.exe.
+  Adds or updates only the 'sutra' MCP entry pointing to Sutra's scio-revit-mcp.exe
+  (and automatically migrates any legacy 'scio-revit' entry so there are no duplicates).
   Never removes or alters other MCP servers configured by the user. Creates a .bak backup
   before editing any existing file and writes UTF-8 without BOM atomically.
 #>
@@ -93,8 +94,13 @@ function Update-JsonMcpConfig {
         if (-not [string]::IsNullOrWhiteSpace($raw)) {
             # Keep the parsed PSCustomObject graph untouched so 0- and 1-element arrays
             # in unrelated sections (e.g. Claude Desktop's preferences.*) are never unrolled.
-            $cleanJson = Remove-JsoncComments -Text $raw
-            $root = $cleanJson | ConvertFrom-Json
+            # Try strict JSON first so valid configs containing URLs or glob patterns in other MCPs are never touched by regex.
+            try {
+                $root = $raw | ConvertFrom-Json
+            } catch {
+                $cleanJson = Remove-JsoncComments -Text $raw
+                $root = $cleanJson | ConvertFrom-Json
+            }
         }
     }
 
@@ -104,15 +110,17 @@ function Update-JsonMcpConfig {
         Set-JsonProperty -Object $root -Name $RootKey -Value $servers
     }
 
-    # Preserve any custom env vars the user already had on scio-revit
+    # Preserve any custom env vars from legacy scio-revit and/or existing sutra
     $existingEnv = [ordered]@{}
-    $oldEntry = Get-JsonProperty -Object $servers -Name "scio-revit"
-    $oldEnv = Get-JsonProperty -Object $oldEntry -Name "env"
-    if ($null -ne $oldEnv) {
-        if ($oldEnv -is [System.Collections.IDictionary]) {
-            foreach ($k in $oldEnv.Keys) { $existingEnv[$k] = $oldEnv[$k] }
-        } else {
-            foreach ($p in $oldEnv.PSObject.Properties) { $existingEnv[$p.Name] = $p.Value }
+    foreach ($sourceKey in @("scio-revit", "sutra")) {
+        $oldEntry = Get-JsonProperty -Object $servers -Name $sourceKey
+        $oldEnv = Get-JsonProperty -Object $oldEntry -Name "env"
+        if ($null -ne $oldEnv) {
+            if ($oldEnv -is [System.Collections.IDictionary]) {
+                foreach ($k in $oldEnv.Keys) { $existingEnv[$k] = $oldEnv[$k] }
+            } else {
+                foreach ($p in $oldEnv.PSObject.Properties) { $existingEnv[$p.Name] = $p.Value }
+            }
         }
     }
     if ($ForceSchemaMode -or -not $existingEnv.Contains("SCIO_SCHEMA_MODE")) {
@@ -127,7 +135,12 @@ function Update-JsonMcpConfig {
     $entry["args"] = @()
     $entry["env"] = $existingEnv
 
-    Set-JsonProperty -Object $servers -Name "scio-revit" -Value $entry
+    Set-JsonProperty -Object $servers -Name "sutra" -Value $entry
+    if ($servers -is [System.Collections.IDictionary]) {
+        if ($servers.Contains("scio-revit")) { $servers.Remove("scio-revit") }
+    } elseif ($null -ne $servers.PSObject.Properties["scio-revit"]) {
+        $servers.PSObject.Properties.Remove("scio-revit")
+    }
     $json = $root | ConvertTo-Json -Depth 32
     Write-AtomicUtf8 -Path $ConfigPath -Content ($json + "`n")
 }
@@ -136,11 +149,11 @@ function Update-CodexToml {
     param([string]$ConfigPath)
     $escapedExe = $ServerExe.Replace('\', '\\')
     $block = @"
-[mcp_servers."scio-revit"]
+[mcp_servers.sutra]
 command = "$escapedExe"
 args = []
 
-[mcp_servers."scio-revit".env]
+[mcp_servers.sutra.env]
 SCIO_SCHEMA_MODE = "$SchemaMode"
 "@
 
@@ -154,7 +167,7 @@ SCIO_SCHEMA_MODE = "$SchemaMode"
     $skip = $false
     foreach ($line in $lines) {
         if ($line -match '^\s*\[') {
-            if ($line -match '^\s*\[mcp_servers\.(?:"scio-revit"|scio-revit)(?:\.env)?\]\s*$') {
+            if ($line -match '^\s*\[mcp_servers\.(?:"(?:sutra|scio-revit)"|sutra|scio-revit)(?:\.env)?\]\s*$') {
                 $skip = $true
                 continue
             } else {

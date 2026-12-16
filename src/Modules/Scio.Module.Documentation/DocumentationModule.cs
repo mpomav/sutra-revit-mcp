@@ -42,6 +42,10 @@ namespace Scio.Module.Documentation
             yield return new QueryDimensionsCommand();
             yield return new EditDimensionsCommand();
             yield return new QueryDetail2DCommand();
+
+            // Sheet Style Extraction & Auto-Layout (2)
+            yield return new ExtractSheetStyleCommand();
+            yield return new AutoSheetLayoutCommand();
         }
     }
 }

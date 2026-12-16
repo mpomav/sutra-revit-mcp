@@ -101,20 +101,22 @@ namespace Scio.Module.CoreRead
                 targetLink = allLinks.FirstOrDefault(li => IdCompat.ToInt64(li.Id) == linkInstId.Value);
             if (targetLink == null && !string.IsNullOrEmpty(linkName))
             {
-                targetLink = allLinks.FirstOrDefault(li =>
+                // Prefer loaded instances first when multiple RevitLinkInstances share a name/prefix.
+                var orderedLinks = allLinks.OrderByDescending(li => li.GetLinkDocument() != null).ToList();
+                targetLink = orderedLinks.FirstOrDefault(li =>
                     string.Equals(li.Name, linkName, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(li.GetLinkDocument()?.Title, linkName, StringComparison.OrdinalIgnoreCase))
-                    ?? allLinks.FirstOrDefault(li =>
+                    ?? orderedLinks.FirstOrDefault(li =>
                         (li.Name ?? string.Empty).IndexOf(linkName, StringComparison.OrdinalIgnoreCase) >= 0 ||
                         (li.GetLinkDocument()?.Title ?? string.Empty).IndexOf(linkName, StringComparison.OrdinalIgnoreCase) >= 0);
             }
 
             if (targetLink == null)
-                return ToolResponse.Refusal(request.RequestId, "link_not_found", $"No RevitLinkInstance matched '{linkName}' / id {linkInstId}.");
+                return ToolResponse.Refusal(request.RequestId, "link_not_found", $"No RevitLinkInstance matched '{linkName}' / id {linkInstId}. Check loaded_links in details.", details: BuildLinkStatusDetails(allLinks));
 
             Document? linkDoc = targetLink.GetLinkDocument();
             if (linkDoc == null)
-                return ToolResponse.Refusal(request.RequestId, "link_not_loaded", $"Revit link '{targetLink.Name}' is currently unloaded.");
+                return ToolResponse.Refusal(request.RequestId, "link_not_loaded", $"Revit link '{targetLink.Name}' is currently unloaded. Check loaded_links in details (do not retry unloaded links).", details: BuildLinkStatusDetails(allLinks));
 
             Transform totalTransform = targetLink.GetTotalTransform();
 
@@ -274,6 +276,40 @@ namespace Scio.Module.CoreRead
             }
 
             return ToolResponse.Success(request.RequestId, data, $"Queried {items.Count} of {totalMatched} linked element(s) from '{linkDoc.Title}'.");
+        }
+
+        private static JObject BuildLinkStatusDetails(List<RevitLinkInstance> allLinks)
+        {
+            var loaded = new JArray();
+            var unloaded = new JArray();
+            foreach (var li in allLinks)
+            {
+                Document? ld = li.GetLinkDocument();
+                if (ld != null)
+                {
+                    loaded.Add(new JObject
+                    {
+                        ["link_instance_id"] = IdCompat.ToInt64(li.Id),
+                        ["name"] = li.Name ?? string.Empty,
+                        ["linked_title"] = ld.Title ?? string.Empty
+                    });
+                }
+                else
+                {
+                    unloaded.Add(new JObject
+                    {
+                        ["link_instance_id"] = IdCompat.ToInt64(li.Id),
+                        ["name"] = li.Name ?? string.Empty
+                    });
+                }
+            }
+            return new JObject
+            {
+                ["loaded_count"] = loaded.Count,
+                ["unloaded_count"] = unloaded.Count,
+                ["loaded_links"] = loaded,
+                ["unloaded_links"] = unloaded
+            };
         }
 
         private static JToken ReadLinkField(Document linkDoc, Element el, ElementType? et, string field, Transform xf)

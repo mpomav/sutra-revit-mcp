@@ -38,7 +38,14 @@ namespace Scio.Server
                 throw new ToolRefusalException("Recursive scio_submit_job is not permitted.");
 
             var toolArgs = args?["arguments"] as JObject ?? args?["args"] as JObject ?? new JObject();
-            int? timeoutSec = args?.Value<int?>("timeout_sec") ?? toolArgs.Value<int?>("timeout_sec");
+            // T83: Accept timeout_sec, timeout_seconds, or timeout_s (default 300s, max 3600s)
+            int? timeoutSec = args?.Value<int?>("timeout_sec")
+                ?? args?.Value<int?>("timeout_seconds")
+                ?? args?.Value<int?>("timeout_s")
+                ?? toolArgs.Value<int?>("timeout_sec")
+                ?? toolArgs.Value<int?>("timeout_seconds")
+                ?? toolArgs.Value<int?>("timeout_s")
+                ?? 300;
             string jobId = "job-" + Guid.NewGuid().ToString("N").Substring(0, 10);
             var entry = new JobEntry { JobId = jobId, Tool = tool, Status = "queued", CreatedUtc = DateTime.UtcNow };
             _jobs[jobId] = entry;
@@ -59,12 +66,16 @@ namespace Scio.Server
                         DryRun = toolArgs.Value<bool?>("dry_run")
                     };
                     if (timeoutSec.HasValue && timeoutSec.Value > 0)
-                        req.TimeoutMs = Math.Min(900, Math.Max(30, timeoutSec.Value)) * 1000;
+                        req.TimeoutMs = Math.Min(3600, Math.Max(30, timeoutSec.Value)) * 1000;
                     var resp = await registry.DispatchAsync(req, CancellationToken.None).ConfigureAwait(false);
                     sw.Stop();
                     entry.ElapsedMs = sw.ElapsedMilliseconds;
                     entry.Result = resp;
-                    entry.Status = resp.Ok ? "completed" : "failed";
+                    // T53: Mark batched jobs that hit max_seconds_per_batch or still have remaining items as "partial"
+                    bool isPartial = resp.Ok && resp.Data is JObject rd &&
+                        ((rd.Value<bool?>("timed_out") == true) ||
+                         (rd["completed"] != null && rd.Value<bool?>("completed") == false));
+                    entry.Status = !resp.Ok ? "failed" : (isPartial ? "partial" : "completed");
                     entry.CompletedUtc = DateTime.UtcNow;
                 }
                 catch (Exception ex)

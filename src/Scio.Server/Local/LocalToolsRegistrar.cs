@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using Scio.Abstractions;
+using Scio.Server.Local;
 
 namespace Scio.Server
 {
@@ -211,6 +212,9 @@ namespace Scio.Server
     ""space"": { ""type"": ""string"", ""enum"": [""model"", ""paper"", ""all""], ""default"": ""model"" },
     ""layers_ignore"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
     ""move_tolerance_mm"": { ""type"": ""number"", ""default"": 5 },
+    ""position_tolerance_m"": { ""type"": ""number"", ""description"": ""Position/move tolerance in meters (overrides move_tolerance_mm; T39)."" },
+    ""position_tolerance_mm"": { ""type"": ""number"", ""description"": ""Position/move tolerance in mm (overrides move_tolerance_mm; T39)."" },
+    ""normalize_xref_prefix"": { ""type"": ""boolean"", ""default"": false, ""description"": ""Strip AutoCAD XREF prefixes (e.g. 'XREF-IEG 0611$0$' or 'XREF|') from layer and block names and pair rebound entities by geometry (T39)."" },
     ""units_override_a"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
     ""units_override_b"": { ""type"": ""string"", ""enum"": [""m"", ""mm"", ""cm""] },
     ""detail_csv"": { ""type"": ""boolean"", ""default"": true },
@@ -451,6 +455,85 @@ namespace Scio.Server
                     var argsCopy = (req.Arguments?.DeepClone() as JObject) ?? new JObject();
                     argsCopy["_request_id"] = req.RequestId;
                     return PlanFromImageTool.Handle(argsCopy, ct);
+                });
+
+            // T66: scio_cad_diff_to_model
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_cad_diff_to_model",
+                    Pack = "local",
+                    Description = "Diff INSERT blocks between two DWG versions (or CSVs) and cross-match against a live Revit category to produce ready-to-run to_move, to_delete, and to_add action lists (T66).",
+                    ReadOnly = true,
+                    OpenWorld = true,
+                    ServerSide = true,
+                    InputSchema = new JObject { ["type"] = "object", ["additionalProperties"] = true }
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await CadDiffToModelTool.HandleAsync(registry, req.Arguments ?? new JObject(), ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_cad_diff_to_model completed.");
+                    }
+                    catch (ToolRefusalException ex) { return ToolResponse.Refusal(req.RequestId, "refused", ex.Message); }
+                    catch (Exception ex) { return ToolResponse.Failure(req.RequestId, "cad_diff_to_model_error", ex.Message); }
+                });
+
+            // T67: scio_navis_batch (headless NWD/NWF via FiletoolsTaskRunner.exe)
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_navis_batch",
+                    Pack = "navisworks",
+                    Description = "Headless Navisworks federation without GUI via FiletoolsTaskRunner.exe (Batch Utility): builds a .nwd or .nwf from a file list or folder scan (T67).",
+                    ReadOnly = false,
+                    OpenWorld = true,
+                    ServerSide = true,
+                    InputSchema = new JObject { ["type"] = "object", ["additionalProperties"] = true }
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await NavisBatchTool.HandleAsync(req.Arguments ?? new JObject(), ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_navis_batch completed.");
+                    }
+                    catch (ToolRefusalException ex) { return ToolResponse.Refusal(req.RequestId, "refused", ex.Message); }
+                    catch (Exception ex) { return ToolResponse.Failure(req.RequestId, "navis_batch_error", ex.Message); }
+                });
+
+            // T78: scio_coord_report
+            Register(
+                registry,
+                name: "scio_coord_report",
+                pack: "navisworks",
+                description: "Generate a SCIO DC branded BIM Coordination Report (print-ready HTML + Markdown) with model audit, clash KPIs, viewpoint PNG gallery, 4D notes, RFIs, and pendings (T78).",
+                readOnly: false,
+                openWorld: true,
+                executor: (args, ct) => CoordReportTool.Handle(args));
+
+            // T79: scio_navis_pipeline
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_navis_pipeline",
+                    Pack = "navisworks",
+                    Description = "Execute a JSON coordination recipe chaining NWC export -> batch NWD -> federate -> model audit -> sets -> appearance -> QA -> clash matrix -> triage -> viewpoints -> coordination report (T79).",
+                    ReadOnly = false,
+                    OpenWorld = true,
+                    ServerSide = true,
+                    InputSchema = new JObject { ["type"] = "object", ["additionalProperties"] = true }
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await NavisPipelineTool.HandleAsync(registry, req.Arguments ?? new JObject(), ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, "scio_navis_pipeline completed.");
+                    }
+                    catch (ToolRefusalException ex) { return ToolResponse.Refusal(req.RequestId, "refused", ex.Message); }
+                    catch (Exception ex) { return ToolResponse.Failure(req.RequestId, "navis_pipeline_error", ex.Message); }
                 });
         }
 

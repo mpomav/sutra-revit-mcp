@@ -146,7 +146,7 @@ namespace Scio.Cad.Commands
                     if (!string.IsNullOrEmpty(entitiesCsvPath))
                     {
                         entWriter = new StreamWriter(entitiesCsvPath, false, utf8Bom);
-                        entWriter.WriteLine("handle,space,kind,layer,x1_mm,y1_mm,x2_mm,y2_mm,length_mm,block,extra");
+                        entWriter.WriteLine("handle,space,kind,layer,x1_mm,y1_mm,x2_mm,y2_mm,length_mm,rot_deg,scale_x,scale_y,mirrored,block,extra");
                     }
 
                     sanity = CadCoordKit.DetectScaleSanity(tr, db, unitsOverride);
@@ -160,7 +160,12 @@ namespace Scio.Cad.Commands
                     {
                         foreach (ObjectId bid in bt)
                         {
-                            var btr = (BlockTableRecord)tr.GetObject(bid, OpenMode.ForRead);
+                            // T63: skip erased/invalid layout records to avoid ePermanentlyErased
+                            if (!bid.IsValid || bid.IsErased) continue;
+                            BlockTableRecord btr;
+                            try { btr = tr.GetObject(bid, OpenMode.ForRead, false) as BlockTableRecord; }
+                            catch { continue; }
+                            if (btr == null || btr.IsErased) continue;
                             if (btr.IsLayout && bid != bt[BlockTableRecord.ModelSpace])
                                 spaces.Add(new KeyValuePair<string, ObjectId>(btr.Name, bid));
                         }
@@ -263,7 +268,11 @@ namespace Scio.Cad.Commands
         {
             foreach (ObjectId eid in btr)
             {
-                Entity ent = tr.GetObject(eid, OpenMode.ForRead) as Entity;
+                // T63: skip erased/corrupt entities in paper/model space without aborting export
+                if (!eid.IsValid || eid.IsErased) continue;
+                Entity ent;
+                try { ent = tr.GetObject(eid, OpenMode.ForRead, false) as Entity; }
+                catch { continue; }
                 if (ent == null || ent.IsErased) continue;
 
                 string effectiveLayer = ResolveLayer(ent.Layer, parentLayer);
@@ -309,12 +318,44 @@ namespace Scio.Cad.Commands
 
                     if (wantInsert && PassesLayer(effectiveLayer, layerFilter, layerList) && PointInBbox(insPt, scaleToMm, hasBboxMm, minXMm, minYMm, maxXMm, maxYMm))
                     {
-                        WriteRow(mainWriter, handle, "INSERT", effectiveLayer, insPt, 0.0, br.Rotation * 180.0 / Math.PI,
+                        // T37: Extract composed world rotation, XY scale factors, mirrored flag, and block attributes
+                        Matrix3d combined = transform * br.BlockTransform;
+                        Vector3d xAxis = Vector3d.XAxis.TransformBy(combined);
+                        Vector3d yAxis = Vector3d.YAxis.TransformBy(combined);
+                        double insRotDeg = Math.Atan2(xAxis.Y, xAxis.X) * 180.0 / Math.PI;
+                        double sxMag = Math.Sqrt(xAxis.X * xAxis.X + xAxis.Y * xAxis.Y);
+                        double syMag = Math.Sqrt(yAxis.X * yAxis.X + yAxis.Y * yAxis.Y);
+                        double det2d = xAxis.X * yAxis.Y - xAxis.Y * yAxis.X;
+                        bool isMirrored = det2d < -1e-9;
+                        double scaleX = br.ScaleFactors.X < 0 ? -sxMag : sxMag;
+                        double scaleY = br.ScaleFactors.Y < 0 ? -syMag : syMag;
+
+                        string attribSummary = string.Empty;
+                        if (br.AttributeCollection != null && br.AttributeCollection.Count > 0)
+                        {
+                            var pairs = new List<string>();
+                            foreach (ObjectId attId in br.AttributeCollection)
+                            {
+                                var ar = tr.GetObject(attId, OpenMode.ForRead) as AttributeReference;
+                                if (ar == null || ar.IsErased) continue;
+                                string val = NormalizeText(ar.TextString);
+                                if (string.IsNullOrEmpty(val)) continue;
+                                string tag = (ar.Tag ?? string.Empty).Trim();
+                                pairs.Add(string.IsNullOrEmpty(tag) ? val : tag + "=" + val);
+                            }
+                            if (pairs.Count > 0)
+                                attribSummary = string.Join("; ", pairs);
+                        }
+
+                        WriteRow(mainWriter, handle, "INSERT", effectiveLayer, insPt, 0.0, insRotDeg,
                             blkName, blkName, parentBlock, layout,
                             string.Empty, null, string.Empty, false, 0, 0, 0, 0, scaleToMm,
                             byLayer, byType, ref totalRows, allowEmptyText: true);
                         if (entWriter != null)
-                            WriteEntityCsv(entWriter, handle, layout, "INSERT", effectiveLayer, insPt.X * scaleToMm, insPt.Y * scaleToMm, insPt.X * scaleToMm, insPt.Y * scaleToMm, 0.0, blkName, string.Empty, ref totalEntities);
+                            WriteEntityCsv(entWriter, handle, layout, "INSERT", effectiveLayer,
+                                insPt.X * scaleToMm, insPt.Y * scaleToMm, insPt.X * scaleToMm, insPt.Y * scaleToMm,
+                                0.0, blkName, attribSummary, ref totalEntities,
+                                rotDeg: insRotDeg, scaleX: scaleX, scaleY: scaleY, mirrored: isMirrored);
                     }
 
                     if (wantAttrib && br.AttributeCollection != null && br.AttributeCollection.Count > 0)
@@ -536,7 +577,11 @@ namespace Scio.Cad.Commands
             string layer,
             double x1, double y1, double x2, double y2, double len,
             string block, string extra,
-            ref int totalEntities)
+            ref int totalEntities,
+            double? rotDeg = null,
+            double? scaleX = null,
+            double? scaleY = null,
+            bool? mirrored = null)
         {
             writer.WriteLine(string.Join(",",
                 Csv(handle), Csv(space), Csv(kind), Csv(layer),
@@ -545,6 +590,10 @@ namespace Scio.Cad.Commands
                 Math.Round(x2, 4).ToString("0.####", CultureInfo.InvariantCulture),
                 Math.Round(y2, 4).ToString("0.####", CultureInfo.InvariantCulture),
                 Math.Round(len, 4).ToString("0.####", CultureInfo.InvariantCulture),
+                rotDeg.HasValue ? Math.Round(rotDeg.Value, 2).ToString("0.##", CultureInfo.InvariantCulture) : string.Empty,
+                scaleX.HasValue ? Math.Round(scaleX.Value, 4).ToString("0.####", CultureInfo.InvariantCulture) : string.Empty,
+                scaleY.HasValue ? Math.Round(scaleY.Value, 4).ToString("0.####", CultureInfo.InvariantCulture) : string.Empty,
+                mirrored.HasValue ? (mirrored.Value ? "true" : "false") : string.Empty,
                 Csv(block), Csv(extra)));
             totalEntities++;
         }

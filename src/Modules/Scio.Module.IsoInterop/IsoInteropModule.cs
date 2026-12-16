@@ -19,6 +19,7 @@ namespace Scio.Module.IsoInterop
             yield return new PowerBiExportCommand();
             yield return new CobieExportCommand();
             yield return new NwcFbxExportCommand();
+            yield return new NwcBatchExportCommand();
             yield return new CheckIsoNamingCommand();
             yield return new DeliverPackageCommand();
 

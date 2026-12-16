@@ -1,133 +1,146 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-label="Sutra Revit MCP: uso real en producción según telemetría" xmlns:c2pa="http://c2pa.org/manifest">
-<defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#14161A"/><stop offset="100%" stop-color="#1D2128"/></linearGradient>
-<linearGradient id="gO" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#E06400"/><stop offset="100%" stop-color="#FF8A2B"/></linearGradient>
-<linearGradient id="gG" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1F9D68"/><stop offset="100%" stop-color="#34C785"/></linearGradient>
-<linearGradient id="gR" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#D9483B"/><stop offset="100%" stop-color="#F06A5E"/></linearGradient>
-<linearGradient id="gB" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#2D7DD2"/><stop offset="100%" stop-color="#5AA3F0"/></linearGradient>
-<linearGradient id="gGv" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#1F9D68"/><stop offset="100%" stop-color="#34C785"/></linearGradient>
-<linearGradient id="gRv" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#D9483B"/><stop offset="100%" stop-color="#F06A5E"/></linearGradient>
-</defs>
-<rect x="0" y="0" width="960" height="580" rx="14" fill="url(#bg)" stroke="#2D333E" stroke-width="1.5"/>
-<text x="32.0" y="40.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#F4F6F8" text-anchor="start">Sutra — Revit MCP · Uso real en producción</text>
-<text x="32.0" y="62.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#9AA4B2" text-anchor="start">Telemetría anónima opt-in · 24 Nov – 12 Dic 2026 · 549 lotes de uso real</text>
-<rect x="786.0" y="22.0" width="142.0" height="26.0" rx="13" fill="#1F2937" stroke="#FF8A2B" stroke-width="1"/>
-<text x="857.0" y="39.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FF9A44" text-anchor="middle">100% Code Mode</text>
-<rect x="32.0" y="80.0" width="212.0" height="78.0" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
-<text x="48.0" y="112.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#FF9A44" text-anchor="start">9 300</text>
-<text x="48.0" y="132.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">Llamadas a herramientas</text>
-<text x="48.0" y="148.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="start">en 14 días con actividad</text>
-<rect x="260.0" y="80.0" width="212.0" height="78.0" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
-<text x="276.0" y="112.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#34C785" text-anchor="start">95.3%</text>
-<text x="276.0" y="132.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">Tasa de éxito</text>
-<text x="276.0" y="148.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="start">91.9% sin scio_rebar_inspect</text>
-<rect x="488.0" y="80.0" width="212.0" height="78.0" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
-<text x="504.0" y="112.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#5AA3F0" text-anchor="start">90 / 206</text>
-<text x="504.0" y="132.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">Herramientas usadas</text>
-<text x="504.0" y="148.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="start">del catálogo Sutra</text>
-<rect x="716.0" y="80.0" width="212.0" height="78.0" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
-<text x="732.0" y="112.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#F4F6F8" text-anchor="start">5 países</text>
-<text x="732.0" y="132.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">Países con uso</text>
-<text x="732.0" y="148.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="start">PE · CN · CO · EC · MX</text>
-<rect x="32.0" y="176.0" width="540.0" height="360.0" rx="10" fill="#181C22" stroke="#2B313C" stroke-width="1"/>
-<text x="50.0" y="202.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F4F6F8" text-anchor="start">Top 10 herramientas por llamadas</text>
-<text x="554.0" y="202.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">Llamadas · % éxito</text>
-<text x="50.0" y="236.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_rebar_inspect</text>
-<rect x="232.0" y="225.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="225.0" width="206.0" height="15.0" rx="4" fill="url(#gO)"/>
-<text x="448.0" y="236.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">3 959</text>
-<text x="554.0" y="236.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">100.0%</text>
-<text x="50.0" y="265.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_code_mode</text>
-<rect x="232.0" y="254.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="254.0" width="88.3" height="15.0" rx="4" fill="url(#gO)"/>
-<text x="448.0" y="265.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">1 697</text>
-<text x="554.0" y="265.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F06A5E" text-anchor="end">84.3%</text>
-<text x="50.0" y="294.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_list_elements</text>
-<rect x="232.0" y="283.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="283.0" width="40.4" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="294.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">776</text>
-<text x="554.0" y="294.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">95.7%</text>
-<text x="50.0" y="323.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_transform_elements</text>
-<rect x="232.0" y="312.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="312.0" width="15.2" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="323.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">292</text>
-<text x="554.0" y="323.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">99.7%</text>
-<text x="50.0" y="352.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_cad_inspect</text>
-<rect x="232.0" y="341.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="341.0" width="11.2" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="352.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">216</text>
-<text x="554.0" y="352.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">100.0%</text>
-<text x="50.0" y="381.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_write_params_verified</text>
-<rect x="232.0" y="370.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="370.0" width="8.0" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="381.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">153</text>
-<text x="554.0" y="381.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">98.0%</text>
-<text x="50.0" y="410.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_query_model</text>
-<rect x="232.0" y="399.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="399.0" width="7.9" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="410.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">151</text>
-<text x="554.0" y="410.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">98.0%</text>
-<text x="50.0" y="439.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_describe_tool</text>
-<rect x="232.0" y="428.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="428.0" width="7.4" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="439.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">142</text>
-<text x="554.0" y="439.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">97.9%</text>
-<text x="50.0" y="468.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_target</text>
-<rect x="232.0" y="457.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="457.0" width="6.0" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="468.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">115</text>
-<text x="554.0" y="468.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">98.3%</text>
-<text x="50.0" y="497.0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="400" fill="#DCE2EA" text-anchor="start">scio_export_excel_csv</text>
-<rect x="232.0" y="486.0" width="206.0" height="15.0" rx="4" fill="#232832"/>
-<rect x="232.0" y="486.0" width="5.9" height="15.0" rx="4" fill="url(#gB)"/>
-<text x="448.0" y="497.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8" text-anchor="start">114</text>
-<text x="554.0" y="497.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">99.1%</text>
-<rect x="588.0" y="176.0" width="340.0" height="176.0" rx="10" fill="#181C22" stroke="#2B313C" stroke-width="1"/>
-<text x="606.0" y="202.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F4F6F8" text-anchor="start">Éxito por versión</text>
-<text x="910.0" y="202.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">Escala 80–100% · (llamadas)</text>
-<text x="606.0" y="228.0" font-family="Consolas, Menlo, monospace" font-size="11.5" font-weight="700" fill="#DCE2EA" text-anchor="start">v1.2.0</text>
-<rect x="664.0" y="218.0" width="140.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="664.0" y="218.0" width="75.5" height="13.0" rx="3.5" fill="url(#gB)"/>
-<text x="910.0" y="228.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#DCE2EA" text-anchor="end">90.8% (228)</text>
-<text x="606.0" y="251.0" font-family="Consolas, Menlo, monospace" font-size="11.5" font-weight="700" fill="#DCE2EA" text-anchor="start">v1.3.0</text>
-<rect x="664.0" y="241.0" width="140.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="664.0" y="241.0" width="106.0" height="13.0" rx="3.5" fill="url(#gB)"/>
-<text x="910.0" y="251.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#DCE2EA" text-anchor="end">95.1% (103)</text>
-<text x="606.0" y="274.0" font-family="Consolas, Menlo, monospace" font-size="11.5" font-weight="700" fill="#DCE2EA" text-anchor="start">v1.4.0</text>
-<rect x="664.0" y="264.0" width="140.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="664.0" y="264.0" width="97.6" height="13.0" rx="3.5" fill="url(#gB)"/>
-<text x="910.0" y="274.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#DCE2EA" text-anchor="end">93.9% (1 683)</text>
-<text x="606.0" y="297.0" font-family="Consolas, Menlo, monospace" font-size="11.5" font-weight="700" fill="#DCE2EA" text-anchor="start">v1.5.2</text>
-<rect x="664.0" y="287.0" width="140.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="664.0" y="287.0" width="81.5" height="13.0" rx="3.5" fill="url(#gB)"/>
-<text x="910.0" y="297.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#DCE2EA" text-anchor="end">91.6% (1 172)</text>
-<text x="606.0" y="320.0" font-family="Consolas, Menlo, monospace" font-size="11.5" font-weight="700" fill="#34C785" text-anchor="start">v1.6.1</text>
-<rect x="664.0" y="310.0" width="140.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="664.0" y="310.0" width="116.9" height="13.0" rx="3.5" fill="url(#gG)"/>
-<text x="910.0" y="320.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">96.7% (5 943)</text>
-<rect x="588.0" y="364.0" width="340.0" height="172.0" rx="10" fill="#181C22" stroke="#2B313C" stroke-width="1"/>
-<text x="606.0" y="390.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F4F6F8" text-anchor="start">Actividad por país</text>
-<text x="910.0" y="390.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7D8796" text-anchor="end">Lotes · llamadas · éxito</text>
-<text x="606.0" y="416.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">PE · Perú</text>
-<rect x="694.0" y="406.0" width="90.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="694.0" y="406.0" width="90.0" height="13.0" rx="3.5" fill="url(#gO)"/>
-<text x="910.0" y="416.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#B8C2CE" text-anchor="end">414 · 7 654 · 96%</text>
-<text x="606.0" y="439.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">CN · China</text>
-<rect x="694.0" y="429.0" width="90.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="694.0" y="429.0" width="7.9" height="13.0" rx="3.5" fill="url(#gO)"/>
-<text x="910.0" y="439.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#B8C2CE" text-anchor="end">36 · 668 · 87%</text>
-<text x="606.0" y="462.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">CO · Colombia</text>
-<rect x="694.0" y="452.0" width="90.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="694.0" y="452.0" width="6.7" height="13.0" rx="3.5" fill="url(#gO)"/>
-<text x="910.0" y="462.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#B8C2CE" text-anchor="end">54 · 572 · 94%</text>
-<text x="606.0" y="485.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">EC · Ecuador</text>
-<rect x="694.0" y="475.0" width="90.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="694.0" y="475.0" width="4.6" height="13.0" rx="3.5" fill="url(#gO)"/>
-<text x="910.0" y="485.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#B8C2CE" text-anchor="end">42 · 388 · 88%</text>
-<text x="606.0" y="508.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA" text-anchor="start">MX · México</text>
-<rect x="694.0" y="498.0" width="90.0" height="13.0" rx="3.5" fill="#232832"/>
-<rect x="694.0" y="498.0" width="3.0" height="13.0" rx="3.5" fill="url(#gO)"/>
-<text x="910.0" y="508.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#B8C2CE" text-anchor="end">3 · 18 · 100%</text>
-<text x="32.0" y="562.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#6F7A88" text-anchor="start">Telemetría anónima opt-in · 821 líneas crudas → 605 lotes únicos → 549 lotes de uso real (sin duplicados ni pruebas)</text>
-<text x="928.0" y="562.0" font-family="DM Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#6F7A88" text-anchor="end">github.com/mpomav/sutra-revit-mcp</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpkMjViMDlmYS04OWE2LTQzM2YtOTFjMS0yZTIxNDFjNmIyY2QAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaIk4QWJyyxOKiITqULiEO1gAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowMjdkMWFlZS1mMTRiLTRhZGYtYWU3Ny1lZTdmZGIxNDhhNGZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoCTANF5Dx21q5VCGBlH9ZLQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggNpRNBQFs+4TEA1MUqyJePtpDssVL67lGN09GDp25FAmkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaHVhy09DlxaRliY8Pw3jKDIAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIKRAmhCqrLG6ha3NGaaTF5CG+/yDswSpMuSvZ6xgehdmZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GUTRZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmQyNWIwOWZhLTg5YTYtNDMzZi05MWMxLTJlMjE0MWM2YjJjZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjU5NDQ1MzUxLTYwMGYtNDhiNS1hNWRlLTEyYmE4NTgzNjEwOXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCA2lE0FAWz7hMQDUxSrIl4+2kOyxUvruUY3T0YOnbkUCaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggDiQ1a5IORjIYJCA9Y7k15qlLEpdf5FJlD4b60XUZ3myiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFgg3y2x8seMunnflxD+BjQKWI2frYtTrjObOYN8D5w/HoR0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQGmI/KhJxzH1UeufORwwB03GJQl5i8wlbtiQvJtNWxe19ZAqbpD5ac8iEpfamssICfhRlB0b+DeX/Ig1op+MxBc=</c2pa:manifest></metadata></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-label="Sutra Revit MCP: uso real en producción según telemetría anónima">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14161A"/>
+      <stop offset="100%" stop-color="#1D2128"/>
+    </linearGradient>
+    <linearGradient id="barOrange" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E06400"/>
+      <stop offset="100%" stop-color="#FF8A2B"/>
+    </linearGradient>
+    <linearGradient id="barGreen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1F9D68"/>
+      <stop offset="100%" stop-color="#34C785"/>
+    </linearGradient>
+    <linearGradient id="barBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2D7DD2"/>
+      <stop offset="100%" stop-color="#5AA3F0"/>
+    </linearGradient>
+    <linearGradient id="barRed" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D9483B"/>
+      <stop offset="100%" stop-color="#F06A5E"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="960" height="580" rx="14" fill="url(#bg)" stroke="#2D333E" stroke-width="1.5"/>
+  <text x="32" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#F4F6F8">Sutra — Revit MCP · Uso real en producción</text>
+  <text x="32" y="62" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#9AA4B2">Telemetría anónima opt-in · 24 Nov – 15 Dic 2026 · 955 lotes de uso real (deduplicado, sin tests)</text>
+  <rect x="786" y="22" width="142" height="26" rx="13" fill="#1F2937" stroke="#FF8A2B" stroke-width="1"/>
+  <text x="857" y="39" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FF9A44" text-anchor="middle">100% Code Mode</text>
+  <rect x="32" y="80" width="212" height="74" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
+  <text x="48" y="110" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#FF9A44">14 496</text>
+  <text x="48" y="129" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">Llamadas a herramientas</text>
+  <text x="48" y="144" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796">en 17 días con actividad</text>
+  <rect x="260" y="80" width="212" height="74" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
+  <text x="276" y="110" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#34C785">94.4%</text>
+  <text x="276" y="129" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">Tasa de éxito global</text>
+  <text x="276" y="144" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796">92.2% sin scio_rebar_inspect</text>
+  <rect x="488" y="80" width="212" height="74" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
+  <text x="504" y="110" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#5AA3F0">109 / 206</text>
+  <text x="504" y="129" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">Herramientas usadas</text>
+  <text x="504" y="144" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796">del catálogo Sutra</text>
+  <rect x="716" y="80" width="212" height="74" rx="10" fill="#1A1E25" stroke="#2B313C" stroke-width="1"/>
+  <text x="732" y="110" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="700" fill="#F4F6F8">5 países</text>
+  <text x="732" y="129" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">Países con uso</text>
+  <text x="732" y="144" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796">PE · CN · EC · CO · MX</text>
+  <rect x="32" y="172" width="540" height="356" rx="10" fill="#181C22" stroke="#2B313C" stroke-width="1"/>
+  <text x="50" y="198" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F4F6F8">Top 10 herramientas más usadas</text>
+  <text x="554" y="198" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">Llamadas · % éxito</text>
+  <text x="50" y="232.0" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_rebar_inspect</text>
+  <rect x="228" y="221.0" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="221.0" width="212" height="15" rx="4" fill="url(#barOrange)"/>
+  <text x="450" y="232.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">3 976</text>
+  <text x="554" y="232.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">100.0%</text>
+  <text x="50" y="261.5" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_code_mode</text>
+  <rect x="228" y="250.5" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="250.5" width="152" height="15" rx="4" fill="url(#barOrange)"/>
+  <text x="450" y="261.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">2 852</text>
+  <text x="554" y="261.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F5A623" text-anchor="end">85.2%</text>
+  <text x="50" y="291.0" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_list_elements</text>
+  <rect x="228" y="280.0" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="280.0" width="57" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="291.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">1 072</text>
+  <text x="554" y="291.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">96.8%</text>
+  <text x="50" y="320.5" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_mep_create_pipe</text>
+  <rect x="228" y="309.5" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="309.5" width="45" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="320.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">847</text>
+  <text x="554" y="320.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">98.9%</text>
+  <text x="50" y="350.0" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_transform_elements</text>
+  <rect x="228" y="339.0" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="339.0" width="29" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="350.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">545</text>
+  <text x="554" y="350.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">99.3%</text>
+  <text x="50" y="379.5" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_execute_python</text>
+  <rect x="228" y="368.5" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="368.5" width="18" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="379.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">333</text>
+  <text x="554" y="379.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F5A623" text-anchor="end">85.3%</text>
+  <text x="50" y="409.0" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_inspect</text>
+  <rect x="228" y="398.0" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="398.0" width="16" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="409.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">296</text>
+  <text x="554" y="409.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">100.0%</text>
+  <text x="50" y="438.5" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_create_family</text>
+  <rect x="228" y="427.5" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="427.5" width="14" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="438.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">258</text>
+  <text x="554" y="438.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">96.5%</text>
+  <text x="50" y="468.0" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_cad_export_texts</text>
+  <rect x="228" y="457.0" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="457.0" width="14" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="468.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">254</text>
+  <text x="554" y="468.0" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">96.1%</text>
+  <text x="50" y="497.5" font-family="Consolas, monospace" font-size="11" fill="#DCE2EA">scio_describe_tool</text>
+  <rect x="228" y="486.5" width="212" height="15" rx="4" fill="#232832"/>
+  <rect x="228" y="486.5" width="12" height="15" rx="4" fill="url(#barBlue)"/>
+  <text x="450" y="497.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#F4F6F8">234</text>
+  <text x="554" y="497.5" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#34C785" text-anchor="end">97.4%</text>
+  <rect x="588" y="172" width="340" height="172" rx="10" fill="#181C22" stroke="#2B313C" stroke-width="1"/>
+  <text x="606" y="198" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F4F6F8">Evolución por versión (éxito %)</text>
+  <text x="910" y="198" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">Escala 80–100%</text>
+  <text x="606" y="228" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#DCE2EA">v1.2.0</text>
+  <rect x="660" y="218" width="138" height="13" rx="3.5" fill="#232832"/>
+  <rect x="660" y="218" width="74" height="13" rx="3.5" fill="url(#barBlue)"/>
+  <text x="910" y="228" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#DCE2EA" text-anchor="end">90.8% (228)</text>
+  <text x="606" y="252" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#DCE2EA">v1.4.0</text>
+  <rect x="660" y="242" width="138" height="13" rx="3.5" fill="#232832"/>
+  <rect x="660" y="242" width="94" height="13" rx="3.5" fill="url(#barBlue)"/>
+  <text x="910" y="252" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#DCE2EA" text-anchor="end">93.6% (1 695)</text>
+  <text x="606" y="276" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#DCE2EA">v1.5.x</text>
+  <rect x="660" y="266" width="138" height="13" rx="3.5" fill="#232832"/>
+  <rect x="660" y="266" width="82" height="13" rx="3.5" fill="url(#barBlue)"/>
+  <text x="910" y="276" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#DCE2EA" text-anchor="end">91.9% (1 320)</text>
+  <text x="606" y="300" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#FF9A44">v1.6.1</text>
+  <rect x="660" y="290" width="138" height="13" rx="3.5" fill="#232832"/>
+  <rect x="660" y="290" width="112" height="13" rx="3.5" fill="url(#barOrange)"/>
+  <text x="910" y="300" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#FF9A44" text-anchor="end">96.3% (8 621)</text>
+  <text x="606" y="324" font-family="Consolas, monospace" font-size="11.5" font-weight="700" fill="#34C785">v1.7.x</text>
+  <rect x="660" y="314" width="138" height="13" rx="3.5" fill="#232832"/>
+  <rect x="660" y="314" width="69" height="13" rx="3.5" fill="url(#barGreen)"/>
+  <text x="910" y="324" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#34C785" text-anchor="end">90.0% (2 506)</text>
+  <rect x="588" y="356" width="340" height="172" rx="10" fill="#181C22" stroke="#2B313C" stroke-width="1"/>
+  <text x="606" y="382" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F4F6F8">Actividad por país</text>
+  <text x="910" y="382" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#7D8796" text-anchor="end">Llamadas · % éxito</text>
+  <text x="606" y="412" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">PE · Perú</text>
+  <rect x="686" y="402" width="122" height="13" rx="3.5" fill="#232832"/>
+  <rect x="686" y="402" width="122" height="13" rx="3.5" fill="url(#barOrange)"/>
+  <text x="910" y="412" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#B8C2CE" text-anchor="end">10 970 · 94.7%</text>
+  <text x="606" y="436" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">CN · China</text>
+  <rect x="686" y="426" width="122" height="13" rx="3.5" fill="#232832"/>
+  <rect x="686" y="426" width="24" height="13" rx="3.5" fill="url(#barOrange)"/>
+  <text x="910" y="436" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#B8C2CE" text-anchor="end">2 162 · 94.3%</text>
+  <text x="606" y="460" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">EC · Ecuador</text>
+  <rect x="686" y="450" width="122" height="13" rx="3.5" fill="#232832"/>
+  <rect x="686" y="450" width="9" height="13" rx="3.5" fill="url(#barOrange)"/>
+  <text x="910" y="460" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#B8C2CE" text-anchor="end">774 · 89.5%</text>
+  <text x="606" y="484" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">CO · Colombia</text>
+  <rect x="686" y="474" width="122" height="13" rx="3.5" fill="#232832"/>
+  <rect x="686" y="474" width="6" height="13" rx="3.5" fill="url(#barOrange)"/>
+  <text x="910" y="484" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#B8C2CE" text-anchor="end">572 · 93.9%</text>
+  <text x="606" y="508" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#DCE2EA">MX · México</text>
+  <rect x="686" y="498" width="122" height="13" rx="3.5" fill="#232832"/>
+  <rect x="686" y="498" width="6" height="13" rx="3.5" fill="url(#barOrange)"/>
+  <text x="910" y="508" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#B8C2CE" text-anchor="end">18 · 100.0%</text>
+  <text x="32" y="562" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#6F7A88">Sutra — Revit MCP (SCIO DC) · Telemetría 100% anónima opt-in: sin IPs, rutas, nombres de archivo ni contenido de modelos.</text>
+  <text x="928" y="562" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#6F7A88" text-anchor="end">github.com/mpomav/sutra-revit-mcp</text>
+</svg>

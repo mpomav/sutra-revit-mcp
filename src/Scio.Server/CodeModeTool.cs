@@ -44,7 +44,7 @@ namespace Scio.Server
             Name = ToolName,
             Pack = "core",
             Description =
-                "Execute a short sandboxed JS script locally inside Scio.Server to orchestrate multiple SCIO tools " +
+                "Sutra (SCIO Revit MCP): Execute a short sandboxed JS script locally inside Scio.Server to orchestrate multiple Sutra/SCIO tools " +
                 "in one turn (loops, filtering, aggregation, branching) and return only the compact final result. " +
                 "Inside the script, use `scio.call(name, args)` (or `call(name, args)` or `scio.<tool>(args)`), " +
                 "`scio.tryCall(name, args)` (returns `{ok, data, error}` without aborting on tool failure), " +

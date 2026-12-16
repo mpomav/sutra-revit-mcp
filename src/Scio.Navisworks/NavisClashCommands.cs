@@ -32,14 +32,26 @@ namespace Scio.Navisworks
         {
             Document doc = NavisCommands.RequireDoc();
             DocumentClash clashDoc = RequireClash(doc);
-            string op = (args.Value<string>("operation") ?? "summary").Trim().ToLowerInvariant();
+            // T94: accept both 'operation' and 'action'
+            string op = (args.Value<string>("operation") ?? args.Value<string>("action") ?? "summary").Trim().ToLowerInvariant();
 
             switch (op)
             {
                 case "summary":
                     return Summary(clashDoc, args);
                 case "results":
-                    return Results(clashDoc, args);
+                    // T95: paginated results with offset, group_name, group_status, model1/2, item1/2_type
+                    return NavisClashGroupsCommands.ResultsPaged(args);
+                case "groups":
+                    return NavisClashGroupsCommands.Groups(args);
+                case "group_by_rule":
+                    return NavisClashGroupsCommands.GroupByRule(args);
+                case "edit_group":
+                    return NavisClashGroupsCommands.EditGroup(args);
+                case "ungroup":
+                    return NavisClashGroupsCommands.Ungroup(args);
+                case "update_results_batch":
+                    return NavisClashGroupsCommands.UpdateResultsBatch(args);
                 case "export_csv":
                     return ExportCsv(doc, clashDoc, args);
                 case "create_test":
@@ -310,14 +322,20 @@ namespace Scio.Navisworks
             if (target == null)
                 throw new InvalidOperationException("Clash test not found: " + testName);
 
+            // T85: Capture DisplayName BEFORE TestsRunTest (which disposes target's NativeHandle WeakRef)
+            string targetDisplayName = target.DisplayName ?? testName;
             clashDoc.TestsData.TestsRunTest(target);
-            ClashTest refreshed = FindTest(clashDoc, target.DisplayName, exactOnly: true) ?? target;
+
+            // Re-acquire fresh DocumentClash after run_test so post-refresh WeakRefs never fail
+            DocumentClash freshClash = RequireClash(NavisCommands.RequireDoc());
+            ClashTest refreshed = FindTest(freshClash, targetDisplayName, exactOnly: true);
 
             return new JObject
             {
                 ["operation"] = "run_test",
                 ["run_all"] = false,
-                ["test"] = SerializeTestSummary(refreshed)
+                ["test_name"] = targetDisplayName,
+                ["test"] = refreshed != null ? SerializeTestSummary(refreshed) : new JObject { ["name"] = targetDisplayName, ["status"] = "Complete" }
             };
         }
 

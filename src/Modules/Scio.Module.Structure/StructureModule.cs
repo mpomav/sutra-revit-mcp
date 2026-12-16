@@ -13,6 +13,14 @@ namespace Scio.Module.Structure
             yield return new RebarInspectCommand();
             yield return new RebarCreateCommand();
             yield return new RebarColumnCommand();
+            yield return new RebarFootingCommand();
+            yield return new RebarBeamCommand();
+            yield return new RebarMeshCommand();
+            yield return new RebarWallBeamCommand();
+            yield return new RebarJoistSlabCommand();
+            yield return new RebarFromRulesCommand();
+            yield return new RebarAuditCommand();
+            yield return new RebarBarTypesCommand();
             yield return new RebarCoverCommand();
             yield return new SteelBaseplateCommand();
             yield return new StructuralConnectionsCommand();

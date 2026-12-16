@@ -59,22 +59,85 @@ namespace Scio.Core.Tests
                 Assert.Contains("Codex CLI", res.Configured);
                 Assert.Contains("Cursor", res.Configured);
 
-                // Verify VS Code preserved other-mcp, wrote .bak, and set full mode
+                // Verify VS Code preserved other-mcp, wrote .bak, and registered under sutra with full mode
                 Assert.True(File.Exists(vscodeCfg + ".bak"));
                 var vsObj = JObject.Parse(File.ReadAllText(vscodeCfg));
                 Assert.NotNull(vsObj["servers"]?["other-mcp"]);
-                Assert.Equal("stdio", vsObj["servers"]?["scio-revit"]?.Value<string>("type"));
-                Assert.Equal("full", vsObj["servers"]?["scio-revit"]?["env"]?.Value<string>("SCIO_SCHEMA_MODE"));
+                Assert.Null(vsObj["servers"]?["scio-revit"]);
+                Assert.Equal("stdio", vsObj["servers"]?["sutra"]?.Value<string>("type"));
+                Assert.Equal("full", vsObj["servers"]?["sutra"]?["env"]?.Value<string>("SCIO_SCHEMA_MODE"));
 
                 // Verify Claude MSIX + classic both written
                 Assert.True(File.Exists(Path.Combine(msixDir, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json")));
                 Assert.True(File.Exists(Path.Combine(appData, "Claude", "claude_desktop_config.json")));
 
-                // Verify Codex TOML preserved [mcp_servers.other] and added quoted scio-revit
+                // Verify Codex TOML preserved [mcp_servers.other] and added [mcp_servers.sutra]
                 string toml = File.ReadAllText(codexCfg);
                 Assert.Contains("[mcp_servers.other]", toml);
-                Assert.Contains("[mcp_servers.\"scio-revit\"]", toml);
+                Assert.Contains("[mcp_servers.sutra]", toml);
+                Assert.DoesNotContain("scio-revit", toml.Replace(exe.Replace("\\", "\\\\"), ""));
                 Assert.Contains("SCIO_SCHEMA_MODE = \"full\"", toml);
+            }
+            finally
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void Configure_MigratesLegacyScioRevitAndCoexistsWithOtherRevitMcps()
+        {
+            string tmp = CreateTempDir("mcpcoexist");
+            try
+            {
+                string userProf = Path.Combine(tmp, "User");
+                string appData = Path.Combine(userProf, "AppData", "Roaming");
+                string localAppData = Path.Combine(userProf, "AppData", "Local");
+
+                // Claude Desktop with pyRevit + Horizun + legacy scio-revit
+                string claudeDir = Path.Combine(appData, "Claude");
+                Directory.CreateDirectory(claudeDir);
+                string claudeCfg = Path.Combine(claudeDir, "claude_desktop_config.json");
+                File.WriteAllText(claudeCfg, @"{""mcpServers"":{""revit-mcp-python"":{""command"":""uv"",""args"":[""run"",""main.py""]},""horizun"":{""command"":""node"",""args"":[""horizun.js""]},""scio-revit"":{""command"":""old.exe"",""args"":[],""env"":{""SCIO_CUSTOM_FLAG"":""1"",""SCIO_SCHEMA_MODE"":""facade""}}}}");
+
+                // Antigravity with autodesk-revit + revit-mcp-python + nonicatab-revit
+                string agyDir = Path.Combine(userProf, ".gemini", "antigravity");
+                Directory.CreateDirectory(agyDir);
+                string agyCfg = Path.Combine(agyDir, "mcp_config.json");
+                File.WriteAllText(agyCfg, @"{""mcpServers"":{""autodesk-revit"":{""command"":""revit.exe""},""revit-mcp-python"":{""command"":""python""},""nonicatab-revit"":{""command"":""nonica.exe""}}}");
+
+                string exe = @"C:\Users\User\AppData\Local\Programs\Scio\MCP\server\scio-revit-mcp.exe";
+                var res = McpClientConfigurator.Configure(
+                    serverExe: exe,
+                    clientsCsv: "claude-desktop,antigravity",
+                    autoDetect: false,
+                    schemaMode: "codemode",
+                    forceSchemaMode: false,
+                    userProfileOverride: userProf,
+                    appDataOverride: appData,
+                    localAppDataOverride: localAppData);
+
+                Assert.Empty(res.Failed);
+
+                // Claude Desktop: legacy scio-revit migrated to sutra, custom env preserved, pyRevit & Horizun intact
+                var cObj = JObject.Parse(File.ReadAllText(claudeCfg));
+                var cSrvs = (JObject)cObj["mcpServers"]!;
+                Assert.NotNull(cSrvs["revit-mcp-python"]);
+                Assert.NotNull(cSrvs["horizun"]);
+                Assert.Null(cSrvs["scio-revit"]);
+                Assert.NotNull(cSrvs["sutra"]);
+                Assert.Equal(exe, cSrvs["sutra"]!.Value<string>("command"));
+                Assert.Equal("1", cSrvs["sutra"]!["env"]!.Value<string>("SCIO_CUSTOM_FLAG"));
+                Assert.Equal("facade", cSrvs["sutra"]!["env"]!.Value<string>("SCIO_SCHEMA_MODE"));
+
+                // Antigravity: sutra added alongside autodesk-revit, revit-mcp-python, nonicatab-revit
+                var aObj = JObject.Parse(File.ReadAllText(agyCfg));
+                var aSrvs = (JObject)aObj["mcpServers"]!;
+                Assert.NotNull(aSrvs["autodesk-revit"]);
+                Assert.NotNull(aSrvs["revit-mcp-python"]);
+                Assert.NotNull(aSrvs["nonicatab-revit"]);
+                Assert.NotNull(aSrvs["sutra"]);
+                Assert.Equal("codemode", aSrvs["sutra"]!["env"]!.Value<string>("SCIO_SCHEMA_MODE"));
             }
             finally
             {

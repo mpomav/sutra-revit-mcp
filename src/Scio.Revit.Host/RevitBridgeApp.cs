@@ -309,6 +309,16 @@ namespace Scio.Revit.Host
         }
     }
 
+    /*
+     *   ____  _   _ _____ ____      _        ____   ____ ___ ___    ____   ____
+     *  / ___|| | | |_   _|  _ \    / \      / ___| / ___|_ _/ _ \  |  _ \ / ___|
+     *  \___ \| | | | | | | |_) |  / _ \     \___ \| |    | | | | | | | | | |
+     *   ___) | |_| | | | |  _ <  / ___ \     ___) | |___ | | |_| | | |_| | |___
+     *  |____/ \___/  |_| |_| \_\/_/   \_\   |____/ \____|___\___/  |____/ \____|
+     *
+     *  "Hecho en obra real, no en laboratorio." — Marco Poma / SCIO DC
+     *  "Cada script que se repite dos veces se convierte en herramienta."
+     */
     /// <summary>
     /// Clean-room Revit ExternalApplication entry point for SCIO Revit MCP v4.
     /// </summary>

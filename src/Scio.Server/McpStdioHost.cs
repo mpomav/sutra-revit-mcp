@@ -75,7 +75,7 @@ namespace Scio.Server
                 {
                     Name = "scio_target",
                     Pack = "core",
-                    Description = "List active Revit, AutoCAD/Civil 3D, and Navisworks Manage sessions or pin a specific host, Revit year, or PID for subsequent tool calls.",
+                    Description = "Sutra (SCIO Revit MCP): List active Revit, AutoCAD/Civil 3D, and Navisworks Manage sessions or pin a specific host, Revit year, or PID for subsequent tool calls.",
                     ReadOnly = true,
                     InputSchema = new JObject
                     {
@@ -228,7 +228,7 @@ namespace Scio.Server
             {
                 Name = "scio_health",
                 Pack = "core",
-                Description = "Check SCIO Revit MCP v4 bridge health, active document, loaded modules, and contract hash.",
+                Description = "Sutra (SCIO Revit MCP): Check bridge health, active document, loaded modules, and contract hash.",
                 ReadOnly = true,
                 InputSchema = new JObject { ["type"] = "object", ["properties"] = new JObject(), ["additionalProperties"] = false }
             });
@@ -246,7 +246,7 @@ namespace Scio.Server
                 {
                     Name = "scio_list_tools",
                     Pack = "core",
-                    Description = "Discover available SCIO Revit MCP v4 tools filtered by pack or keyword.",
+                    Description = "Sutra (SCIO Revit MCP): Discover available Sutra/SCIO tools for Revit, AutoCAD/Civil 3D, Navisworks, and MS Project filtered by pack or keyword.",
                     ReadOnly = true,
                     InputSchema = new JObject
                     {
@@ -293,7 +293,7 @@ namespace Scio.Server
                 {
                     Name = "scio_describe_tool",
                     Pack = "core",
-                    Description = "Fetch the full JSON Schema for a specific SCIO tool by name.",
+                    Description = "Sutra (SCIO Revit MCP): Fetch the full JSON Schema for a specific Sutra/SCIO tool by name.",
                     ReadOnly = true,
                     InputSchema = new JObject
                     {
@@ -325,7 +325,7 @@ namespace Scio.Server
                 {
                     Name = "scio_call_tool",
                     Pack = "core",
-                    Description = "Dispatch any permitted SCIO tool through the unified facade.",
+                    Description = "Sutra (SCIO Revit MCP): Dispatch any permitted Sutra/SCIO tool through the unified facade.",
                     ReadOnly = false,
                     InputSchema = new JObject
                     {
@@ -404,8 +404,15 @@ namespace Scio.Server
                         ["serverInfo"] = new JObject
                         {
                             ["name"] = "scio-revit-mcp",
+                            ["title"] = "Sutra — SCIO Revit MCP",
                             ["version"] = CurrentVersion
-                        }
+                        },
+                        ["instructions"] =
+                            "Sutra (Sutra — SCIO Revit MCP) is the local-first unified MCP bridge for Autodesk Revit (2023-2027), " +
+                            "AutoCAD/Civil 3D (2023-2026), Navisworks Manage (2024-2027), and MS Project. " +
+                            "Whenever the user asks to connect to or use Sutra (or SCIO), use this server's scio_* tools — " +
+                            "even when other Revit MCP servers (such as revit-mcp-python, autodesk-revit, nonicatab-revit, or horizun) are also configured. " +
+                            "Start with scio_target to inspect active sessions, and use scio_list_tools, scio_describe_tool, and scio_code_mode (or scio_call_tool) to discover and run all 165+ tools."
                     });
 
                 case "ping":

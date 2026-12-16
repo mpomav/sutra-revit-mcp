@@ -76,7 +76,7 @@ namespace Scio.Module.Modeling
     [ScioTool("scio_create_elements", "modeling", "Create Revit elements (wall, floor, level, grid, family_instance, room) in mm coordinates with dry-run preview and post-commit verification.", ReadOnly = false)]
     public sealed class CreateElementsCommand : IRevitCommand
     {
-        [ScioParam("items", "Array of creation specs. Per-kind fields: wall { kind:'wall', start_mm:[x,y], end_mm:[x,y], level|level_id, type|type_id, height_mm?, offset_mm?, structural? }; floor { kind:'floor', boundary_mm:[[x,y],...], level|level_id, type|type_id? }; level { kind:'level', elevation_mm, name? }; grid { kind:'grid', start_mm:[x,y], end_mm:[x,y], name? }; family_instance { kind:'family_instance', location_mm:[x,y,z_rel_mm?], family?, type|type_id, level|level_id, host_id?, like_element_id?, sill_height_mm?, offset_mm?, z_is_absolute?, rotation_deg?, flip_hand?, flip_facing?, mark?, comments?, parameters?, structural_type? }; room { kind:'room', location_mm:[x,y], level|level_id, name?, number? }.", Required = true)]
+        [ScioParam("items", "Array of creation specs. Per-kind fields: wall { kind:'wall', start_mm:[x,y], end_mm:[x,y], level|level_id, type|type_id, height_mm?, offset_mm?, structural? }; floor { kind:'floor', boundary_mm:[[x,y],...], level|level_id, type|type_id? }; level { kind:'level', elevation_mm, name? }; grid { kind:'grid', start_mm:[x,y], end_mm:[x,y], name? }; family_instance { kind:'family_instance', location_mm:[x,y,z_rel_mm?], family?, type|type_id, level|level_id, host_id?, like_element_id?, sill_height_mm?, offset_mm?, z_is_absolute?, anchor? ('origin'|'bbox_bottom'|'bbox_center'|'bbox_top'), orient_to? ('none'|'nearest_wall'), link_name?, link_instance_id?, max_wall_distance_mm?, snap_to_wall?, rotation_deg?, flip_hand?, flip_facing?, mark?, comments?, parameters?, structural_type? }; room { kind:'room', location_mm:[x,y], level|level_id, name?, number? }.", Required = true)]
         public JArray Items { get; set; } = new JArray();
 
         [ScioParam("dry_run", "If true (default), previews creation and rolls back.")]
@@ -88,7 +88,34 @@ namespace Scio.Module.Modeling
         [ScioParam("compact", "When true, returns flat created_ids and summary counts instead of per-element objects to save tokens on large batches (default false).")]
         public bool Compact { get; set; } = false;
 
+        [ScioParam("anchor", "Default vertical placement anchor for family_instance items: 'origin' (default), 'bbox_bottom', 'bbox_center', or 'bbox_top' (T34). Sutra measures each type's bbox once and compensates automatically. Overridable per item.", EnumValues = new[] { "origin", "bbox_bottom", "bbox_center", "bbox_top" })]
+        public string Anchor { get; set; } = ElementPlacementKit.AnchorOrigin;
+
+        [ScioParam("orient_to", "Default orientation mode for family_instance items: 'none' (default) or 'nearest_wall' to rotate facing toward the room away from the nearest wall and snap back face to the wall (T35). Overridable per item.", EnumValues = new[] { "none", "nearest_wall" })]
+        public string OrientTo { get; set; } = "none";
+
+        [ScioParam("link_name", "Optional linked Revit model name/substring for orient_to:'nearest_wall' (e.g. 'ARQ-007'). Omit to search host walls (and loaded links as fallback). Overridable per item.")]
+        public string LinkName { get; set; } = string.Empty;
+
+        [ScioParam("max_wall_distance_mm", "Maximum distance in mm from point to nearest wall face for orient_to:'nearest_wall' (default 1500 mm). Overridable per item.")]
+        public double MaxWallDistanceMm { get; set; } = 1500.0;
+
+        [ScioParam("snap_to_wall", "When orient_to:'nearest_wall', also translate the instance so its back face sits flush against the wall face (default true). Overridable per item.")]
+        public bool SnapToWall { get; set; } = true;
+
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(CreateElementsCommand));
+
+        private sealed class CreateBatchContext
+        {
+            public Dictionary<long, SketchPlane> SketchPlaneCache { get; } = new Dictionary<long, SketchPlane>();
+            public Dictionary<long, (double OriginToMinFt, double OriginToMaxFt)> SymbolZOffsetCache { get; } = new Dictionary<long, (double, double)>();
+            public Dictionary<string, List<ElementPlacementKit.WallSegment2D>> WallCache { get; } = new Dictionary<string, List<ElementPlacementKit.WallSegment2D>>(StringComparer.OrdinalIgnoreCase);
+            public string DefaultAnchor { get; set; } = ElementPlacementKit.AnchorOrigin;
+            public string DefaultOrientTo { get; set; } = "none";
+            public string DefaultLinkName { get; set; } = string.Empty;
+            public double DefaultMaxWallDistanceMm { get; set; } = 1500.0;
+            public bool DefaultSnapToWall { get; set; } = true;
+        }
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
         {
@@ -100,6 +127,21 @@ namespace Scio.Module.Modeling
             bool dryRun = request.DryRun ?? request.Arguments.Value<bool?>("dry_run") ?? true;
             double dedupTolMm = Math.Max(0.0, request.Arguments.Value<double?>("deduplicate_tolerance_mm") ?? 0.0);
             bool compact = request.Arguments.Value<bool?>("compact") ?? false;
+
+            string defaultAnchor;
+            try
+            {
+                defaultAnchor = ElementPlacementKit.NormalizeAnchor(request.Arguments.Value<string>("anchor"));
+            }
+            catch (ArgumentException ex)
+            {
+                return ToolResponse.Refusal(request.RequestId, "invalid_anchor", ex.Message);
+            }
+
+            string defaultOrientTo = (request.Arguments.Value<string>("orient_to") ?? "none").Trim().ToLowerInvariant();
+            string defaultLinkName = (request.Arguments.Value<string>("link_name") ?? string.Empty).Trim();
+            double defaultMaxWallDistMm = Math.Max(0.0, request.Arguments.Value<double?>("max_wall_distance_mm") ?? 1500.0);
+            bool defaultSnapToWall = request.Arguments.Value<bool?>("snap_to_wall") ?? true;
 
             return TransactionPipeline.RunVerified(
                 doc,
@@ -113,7 +155,14 @@ namespace Scio.Module.Modeling
                     var createdIds = new JArray();
                     var errors = new JArray();
                     var seenPlacements = new List<(string key, double xMm, double yMm)>();
-                    var sketchPlaneCache = new Dictionary<long, SketchPlane>();
+                    var batchCtx = new CreateBatchContext
+                    {
+                        DefaultAnchor = defaultAnchor,
+                        DefaultOrientTo = defaultOrientTo,
+                        DefaultLinkName = defaultLinkName,
+                        DefaultMaxWallDistanceMm = defaultMaxWallDistMm,
+                        DefaultSnapToWall = defaultSnapToWall
+                    };
                     int skippedDuplicates = 0;
 
                     foreach (var spec in items.OfType<JObject>())
@@ -138,7 +187,8 @@ namespace Scio.Module.Modeling
                                 seenPlacements.Add((key, xMm, yMm));
                             }
 
-                            Element el = CreateOne(d, kind, spec, sketchPlaneCache);
+                            var itemMeta = new JObject();
+                            Element el = CreateOne(d, kind, spec, batchCtx, itemMeta);
                             ApplyPostCreateParameters(el, spec);
 
                             long elId = IdCompat.ToInt64(el.Id);
@@ -152,6 +202,8 @@ namespace Scio.Module.Modeling
                                     ["unique_id"] = el.UniqueId,
                                     ["name"] = el.Name ?? string.Empty
                                 };
+                                foreach (var prop in itemMeta.Properties())
+                                    itemObj[prop.Name] = prop.Value;
                                 created.Add(itemObj);
                                 createdEls.Add((el, itemObj));
                             }
@@ -162,17 +214,83 @@ namespace Scio.Module.Modeling
                         }
                     }
 
-                    if (!compact && createdEls.Count > 0)
+                    if (createdEls.Count > 0)
                     {
                         try { d.Regenerate(); } catch { }
+
+                        // P16 / T41 auto-correction pass: if any element with target_top/base_elevation_mm
+                        // landed off-elevation by > 5 mm (e.g., level/work-plane quirk), shift by exact delta and re-verify.
+                        bool anyAdjusted = false;
                         foreach (var (el, itemObj) in createdEls)
                         {
-                            BoundingBoxXYZ? bb = null;
-                            try { bb = el.get_BoundingBox(null); } catch { }
-                            if (bb != null)
+                            double? targetTopMm = itemObj.Value<double?>("target_top_elevation_mm");
+                            double? targetBaseMm = itemObj.Value<double?>("target_base_elevation_mm");
+                            if (!targetTopMm.HasValue && !targetBaseMm.HasValue) continue;
+
+                            BoundingBoxXYZ? bbPre = null;
+                            try { bbPre = el.get_BoundingBox(null); } catch { }
+                            if (bbPre == null) continue;
+
+                            double deltaMm = targetTopMm.HasValue
+                                ? (targetTopMm.Value - UnitKit.FeetToMm(bbPre.Max.Z))
+                                : (targetBaseMm!.Value - UnitKit.FeetToMm(bbPre.Min.Z));
+
+                            if (Math.Abs(deltaMm) > 5.0)
                             {
-                                itemObj["z_min_mm"] = Math.Round(UnitKit.FeetToMm(bb.Min.Z), 1);
-                                itemObj["z_max_mm"] = Math.Round(UnitKit.FeetToMm(bb.Max.Z), 1);
+                                double deltaFt = UnitKit.MmToFeet(deltaMm);
+                                bool shifted = false;
+                                if (el is FamilyInstance fiAdj)
+                                {
+                                    Parameter? ep = GetElevationParameter(fiAdj, fiAdj.Host != null);
+                                    if (ep != null && !ep.IsReadOnly)
+                                    {
+                                        try { ep.Set(ep.AsDouble() + deltaFt); shifted = true; } catch { }
+                                    }
+                                }
+                                if (!shifted)
+                                {
+                                    try { ElementTransformUtils.MoveElement(d, el.Id, new XYZ(0, 0, deltaFt)); shifted = true; } catch { }
+                                }
+                                if (shifted)
+                                {
+                                    anyAdjusted = true;
+                                    itemObj["elevation_autocorrected_mm"] = Math.Round(deltaMm, 1);
+                                }
+                            }
+                        }
+
+                        if (anyAdjusted)
+                        {
+                            try { d.Regenerate(); } catch { }
+                        }
+
+                        if (!compact)
+                        {
+                            foreach (var (el, itemObj) in createdEls)
+                            {
+                                BoundingBoxXYZ? bb = null;
+                                try { bb = el.get_BoundingBox(null); } catch { }
+                                if (bb != null)
+                                {
+                                    double zMinMm = Math.Round(UnitKit.FeetToMm(bb.Min.Z), 1);
+                                    double zMaxMm = Math.Round(UnitKit.FeetToMm(bb.Max.Z), 1);
+                                    itemObj["z_min_mm"] = zMinMm;
+                                    itemObj["z_max_mm"] = zMaxMm;
+                                    itemObj["z_bbox_min_mm"] = zMinMm;
+                                    itemObj["z_bbox_max_mm"] = zMaxMm;
+                                    if (itemObj["target_top_elevation_mm"] != null)
+                                    {
+                                        double errMm = Math.Round(zMaxMm - itemObj.Value<double>("target_top_elevation_mm"), 1);
+                                        itemObj["elevation_error_mm"] = errMm;
+                                        itemObj["elevation_verified"] = Math.Abs(errMm) <= 10.0;
+                                    }
+                                    else if (itemObj["target_base_elevation_mm"] != null)
+                                    {
+                                        double errMm = Math.Round(zMinMm - itemObj.Value<double>("target_base_elevation_mm"), 1);
+                                        itemObj["elevation_error_mm"] = errMm;
+                                        itemObj["elevation_verified"] = Math.Abs(errMm) <= 10.0;
+                                    }
+                                }
                             }
                         }
                     }
@@ -242,7 +360,7 @@ namespace Scio.Module.Modeling
             }
         }
 
-        private static Element CreateOne(Document doc, string kind, JObject spec, Dictionary<long, SketchPlane>? sketchPlaneCache = null)
+        private static Element CreateOne(Document doc, string kind, JObject spec, CreateBatchContext batchCtx, JObject itemMeta)
         {
             switch (kind)
             {
@@ -291,120 +409,225 @@ namespace Scio.Module.Modeling
                 {
                     var lvl = ModelingGeometryKit.ResolveLevel(doc, spec.Value<string>("level"), spec.Value<long?>("level_id"));
                     var rawPt = ModelingGeometryKit.ParsePointMm(spec["location_mm"]);
+                    double? topAtElevMm = spec.Value<double?>("top_at_elevation_mm");
+                    double? baseAtElevMm = spec.Value<double?>("base_at_elevation_mm");
                     bool zIsAbsolute = spec.Value<bool?>("z_is_absolute") ?? false;
                     double? sillMm = spec.Value<double?>("sill_height_mm") ?? spec.Value<double?>("offset_mm");
-                    double relOffsetFeet = sillMm.HasValue
-                        ? UnitKit.MmToFeet(sillMm.Value)
-                        : (zIsAbsolute ? rawPt.Z - lvl.Elevation : rawPt.Z);
-                    double absZFeet = lvl.Elevation + relOffsetFeet;
 
-                    // T27: Optional like_element_id clones an existing FamilyInstance (preserving work-plane host & parameters)
-                    // and translates it to the target (x, y, absZFeet).
-                    FamilyInstance? fi = null;
-                    if (spec["like_element_id"] != null && RevitElementKit.ResolveElement(doc, spec["like_element_id"]) is FamilyInstance templateFi)
+                    string anchor;
+                    double absZFeet;
+                    double relOffsetFeet;
+                    if (topAtElevMm.HasValue)
                     {
-                        XYZ refPt;
-                        if (templateFi.Location is LocationPoint lp)
-                            refPt = lp.Point;
-                        else
-                        {
-                            var tbb = templateFi.get_BoundingBox(null);
-                            refPt = tbb != null ? new XYZ((tbb.Min.X + tbb.Max.X) * 0.5, (tbb.Min.Y + tbb.Max.Y) * 0.5, tbb.Min.Z) : XYZ.Zero;
-                        }
-
-                        var delta = new XYZ(rawPt.X - refPt.X, rawPt.Y - refPt.Y, absZFeet - refPt.Z);
-                        var copied = ElementTransformUtils.CopyElement(doc, templateFi.Id, delta);
-                        if (copied.Count == 0 || doc.GetElement(copied.First()) is not FamilyInstance copiedFi)
-                            throw new InvalidOperationException("Failed to clone template element specified by 'like_element_id'.");
-                        fi = copiedFi;
-                        try { if (fi.Pinned) fi.Pinned = false; } catch { }
-
-                        FamilySymbol? overrideSym = ResolveFamilySymbol(doc, spec.Value<string>("family"), spec.Value<string>("type"), spec.Value<long?>("type_id"));
-                        if (overrideSym != null && fi.GetTypeId() != overrideSym.Id)
-                        {
-                            if (!overrideSym.IsActive) overrideSym.Activate();
-                            fi.ChangeTypeId(overrideSym.Id);
-                        }
+                        // T41: Place body top at absolute elevation top_at_elevation_mm
+                        absZFeet = UnitKit.MmToFeet(topAtElevMm.Value);
+                        relOffsetFeet = absZFeet - lvl.Elevation;
+                        anchor = ElementPlacementKit.AnchorBboxTop;
+                        itemMeta["target_top_elevation_mm"] = Math.Round(topAtElevMm.Value, 1);
+                    }
+                    else if (baseAtElevMm.HasValue)
+                    {
+                        // T41: Place body base at absolute elevation base_at_elevation_mm
+                        absZFeet = UnitKit.MmToFeet(baseAtElevMm.Value);
+                        relOffsetFeet = absZFeet - lvl.Elevation;
+                        anchor = ElementPlacementKit.AnchorBboxBottom;
+                        itemMeta["target_base_elevation_mm"] = Math.Round(baseAtElevMm.Value, 1);
                     }
                     else
                     {
-                        FamilySymbol sym = ResolveFamilySymbol(doc, spec.Value<string>("family"), spec.Value<string>("type"), spec.Value<long?>("type_id"))
-                            ?? throw new InvalidOperationException("Matching FamilySymbol not found.");
-                        if (!sym.IsActive) sym.Activate();
+                        relOffsetFeet = sillMm.HasValue
+                            ? UnitKit.MmToFeet(sillMm.Value)
+                            : (zIsAbsolute ? rawPt.Z - lvl.Elevation : rawPt.Z);
+                        absZFeet = lvl.Elevation + relOffsetFeet;
+                        anchor = ElementPlacementKit.NormalizeAnchor(spec.Value<string>("anchor") ?? batchCtx.DefaultAnchor);
+                    }
+                    string orientTo = (spec.Value<string>("orient_to") ?? batchCtx.DefaultOrientTo ?? "none").Trim().ToLowerInvariant();
 
-                        Element? host = RevitElementKit.ResolveElement(doc, spec["host_id"]);
-                        var st = Enum.TryParse<StructuralType>(spec.Value<string>("structural_type") ?? "NonStructural", true, out var parsedSt)
-                            ? parsedSt : StructuralType.NonStructural;
+                    // Resolve template or symbol up front so T34 can look up cached bbox compensation before creation.
+                    FamilyInstance? templateFi = spec["like_element_id"] != null
+                        ? RevitElementKit.ResolveElement(doc, spec["like_element_id"]) as FamilyInstance
+                        : null;
+                    FamilySymbol? overrideSym = ResolveFamilySymbol(doc, spec.Value<string>("family"), spec.Value<string>("type"), spec.Value<long?>("type_id"));
+                    FamilySymbol? targetSym = templateFi != null
+                        ? (overrideSym ?? templateFi.Symbol)
+                        : (overrideSym ?? throw new InvalidOperationException("Matching FamilySymbol not found."));
+                    long symId = targetSym != null ? IdCompat.ToInt64(targetSym.Id) : 0L;
 
-                        bool isWorkPlaneBased = host == null && sym.Family != null &&
-                            sym.Family.FamilyPlacementType == FamilyPlacementType.WorkPlaneBased;
+                    bool anchorCompensatedBeforeCreate = false;
+                    double appliedAnchorCompFt = 0.0;
+                    if (anchor != ElementPlacementKit.AnchorOrigin && symId > 0 &&
+                        batchCtx.SymbolZOffsetCache.TryGetValue(symId, out var cachedZOff))
+                    {
+                        appliedAnchorCompFt = ElementPlacementKit.ComputeAnchorCompensation(
+                            anchor, cachedZOff.OriginToMinFt, cachedZOff.OriginToMaxFt);
+                        relOffsetFeet += appliedAnchorCompFt;
+                        absZFeet += appliedAnchorCompFt;
+                        anchorCompensatedBeforeCreate = true;
+                    }
 
-                        if (isWorkPlaneBased)
+                    Element? host = templateFi == null ? RevitElementKit.ResolveElement(doc, spec["host_id"]) : null;
+                    var st = Enum.TryParse<StructuralType>(spec.Value<string>("structural_type") ?? "NonStructural", true, out var parsedSt)
+                        ? parsedSt : StructuralType.NonStructural;
+                    bool isWorkPlaneBased = templateFi == null && host == null && targetSym?.Family != null &&
+                        targetSym.Family.FamilyPlacementType == FamilyPlacementType.WorkPlaneBased;
+
+                    FamilyInstance fi = CreateFamilyInstanceCore(
+                        doc, templateFi, targetSym!, host, lvl, st, isWorkPlaneBased, rawPt, relOffsetFeet, absZFeet, batchCtx.SketchPlaneCache);
+
+                    // T34: First time this symbol is placed with a non-origin anchor, measure its bbox once,
+                    // cache (originToMin, originToMax), and shift this first instance so its body lands at target Z.
+                    if (anchor != ElementPlacementKit.AnchorOrigin && !anchorCompensatedBeforeCreate)
+                    {
+                        try { doc.Regenerate(); } catch { }
+                        BoundingBoxXYZ? bbMeasure = null;
+                        try { bbMeasure = fi.get_BoundingBox(null); } catch { }
+                        if (bbMeasure != null)
                         {
-                            // T27: Create/reuse a horizontal SketchPlane at absZFeet so WorkPlaneBased families
-                            // are placed at the exact requested elevation instead of Z=0 with read-only elevation.
-                            long zKeyMm = (long)Math.Round(UnitKit.FeetToMm(absZFeet));
-                            SketchPlane? sp = null;
-                            if (sketchPlaneCache != null && sketchPlaneCache.TryGetValue(zKeyMm, out var cachedSp) && cachedSp.IsValidObject)
-                                sp = cachedSp;
-                            else
-                            {
-                                var plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, new XYZ(0.0, 0.0, absZFeet));
-                                sp = SketchPlane.Create(doc, plane);
-                                if (sketchPlaneCache != null) sketchPlaneCache[zKeyMm] = sp;
-                            }
+                            double originToMinFt = bbMeasure.Min.Z - absZFeet;
+                            double originToMaxFt = bbMeasure.Max.Z - absZFeet;
+                            if (symId > 0)
+                                batchCtx.SymbolZOffsetCache[symId] = (originToMinFt, originToMaxFt);
 
-                            try
-                            {
-                                fi = doc.Create.NewFamilyInstance(sp.GetPlaneReference(), new XYZ(rawPt.X, rawPt.Y, absZFeet), XYZ.BasisX, sym);
-                            }
-                            catch
-                            {
-                                fi = doc.Create.NewFamilyInstance(new XYZ(rawPt.X, rawPt.Y, relOffsetFeet), sym, lvl, st);
-                            }
-                        }
-                        else
-                        {
-                            // Revit API treats location.Z as a level-relative offset for OneLevelBased
-                            // unhosted families when calling NewFamilyInstance(pt, sym, lvl, st).
-                            bool zIsRelativeInApi = host == null && sym.Family != null &&
-                                sym.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased;
-                            var pt = new XYZ(rawPt.X, rawPt.Y, zIsRelativeInApi ? relOffsetFeet : absZFeet);
+                            double compFt = ElementPlacementKit.ComputeAnchorCompensation(anchor, originToMinFt, originToMaxFt);
+                            appliedAnchorCompFt = compFt;
 
-                            fi = host != null
-                                ? doc.Create.NewFamilyInstance(pt, sym, host, lvl, st)
-                                : doc.Create.NewFamilyInstance(pt, sym, lvl, st);
-                        }
-
-                        // Always normalize the instance elevation/offset parameter to the requested level-relative offset
-                        // so families with non-zero defaults or Revit's Z-doubling quirk never drift off the target level.
-                        Parameter? elevParam = host != null
-                            ? (fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM)
-                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
-                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM))
-                            : (fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
-                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM)
-                                ?? fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM));
-                        if (elevParam != null && !elevParam.IsReadOnly && Math.Abs(elevParam.AsDouble() - relOffsetFeet) > 1e-6)
-                        {
-                            try { elevParam.Set(relOffsetFeet); } catch { }
-                        }
-                        else if (host == null && (elevParam == null || elevParam.IsReadOnly) && fi.Location is LocationPoint placedLp)
-                        {
-                            // T27 fallback: if elevation parameter is read-only and instance landed at wrong Z, translate in Z.
-                            double dzFt = absZFeet - placedLp.Point.Z;
-                            if (Math.Abs(dzFt) > UnitKit.MmToFeet(2.0))
+                            if (Math.Abs(compFt) > UnitKit.MmToFeet(0.5))
                             {
-                                try { ElementTransformUtils.MoveElement(doc, fi.Id, new XYZ(0, 0, dzFt)); } catch { }
+                                double targetRelFt = relOffsetFeet + compFt;
+                                double targetAbsFt = absZFeet + compFt;
+                                bool shifted = TryApplyVerticalShift(doc, fi, host, targetRelFt, compFt);
+
+                                if (!shifted || isWorkPlaneBased)
+                                {
+                                    // Verify the bbox actually moved; WorkPlaneBased instances bound to a SketchPlane
+                                    // may ignore MoveElement in Z, in which case recreate on a SketchPlane at targetAbsFt.
+                                    try { doc.Regenerate(); } catch { }
+                                    BoundingBoxXYZ? bbCheck = null;
+                                    try { bbCheck = fi.get_BoundingBox(null); } catch { }
+                                    double expectedMinZ = bbMeasure.Min.Z + compFt;
+                                    if (bbCheck == null || Math.Abs(bbCheck.Min.Z - expectedMinZ) > UnitKit.MmToFeet(5.0))
+                                    {
+                                        if (isWorkPlaneBased)
+                                        {
+                                            ElementId oldId = fi.Id;
+                                            fi = CreateFamilyInstanceCore(
+                                                doc, templateFi, targetSym!, host, lvl, st, true, rawPt, targetRelFt, targetAbsFt, batchCtx.SketchPlaneCache);
+                                            try { doc.Delete(oldId); } catch { }
+                                        }
+                                        else
+                                        {
+                                            try { ElementTransformUtils.MoveElement(doc, fi.Id, new XYZ(0, 0, compFt)); } catch { }
+                                        }
+                                    }
+                                }
+
+                                relOffsetFeet = targetRelFt;
+                                absZFeet = targetAbsFt;
                             }
                         }
                     }
 
-                    double? rotDeg = spec.Value<double?>("rotation_deg");
-                    if (rotDeg.HasValue && Math.Abs(rotDeg.Value) > 1e-6)
+                    if (anchor != ElementPlacementKit.AnchorOrigin)
+                    {
+                        itemMeta["anchor"] = anchor;
+                        itemMeta["anchor_compensation_mm"] = Math.Round(UnitKit.FeetToMm(appliedAnchorCompFt), 1);
+                    }
+
+                    // T35: Orient wall-mounted equipment away from the nearest wall (host or linked ARQ model)
+                    // and optionally snap its back face flush against the wall.
+                    double? extraRotDeg = spec.Value<double?>("rotation_deg");
+                    if (orientTo == "nearest_wall")
+                    {
+                        string linkName = (spec.Value<string>("link_name") ?? batchCtx.DefaultLinkName ?? string.Empty).Trim();
+                        long? linkInstId = spec.Value<long?>("link_instance_id");
+                        double maxWallDistMm = Math.Max(0.0,
+                            spec.Value<double?>("max_wall_distance_mm")
+                            ?? spec.Value<double?>("orient_max_distance_mm")
+                            ?? batchCtx.DefaultMaxWallDistanceMm);
+                        bool snapToWall = spec.Value<bool?>("snap_to_wall") ?? batchCtx.DefaultSnapToWall;
+
+                        var walls = GetCachedWallSegments(doc, linkName, linkInstId, batchCtx.WallCache);
+                        var nearest = ElementPlacementKit.FindNearestWall(
+                            rawPt.X,
+                            rawPt.Y,
+                            absZFeet,
+                            walls,
+                            UnitKit.MmToFeet(maxWallDistMm),
+                            zTolerance: UnitKit.MmToFeet(300.0));
+
+                        if (nearest != null)
+                        {
+                            XYZ facing = XYZ.BasisY;
+                            try
+                            {
+                                var fo = fi.FacingOrientation;
+                                if (fo != null && (fo.X * fo.X + fo.Y * fo.Y) > 1e-6)
+                                    facing = fo;
+                            }
+                            catch { }
+
+                            double rotRad = ElementPlacementKit.ComputeSignedAngleRad(
+                                facing.X, facing.Y, nearest.NormalX, nearest.NormalY);
+                            if (extraRotDeg.HasValue && Math.Abs(extraRotDeg.Value) > 1e-6)
+                                rotRad += extraRotDeg.Value * Math.PI / 180.0;
+
+                            if (Math.Abs(rotRad) > 1e-5)
+                            {
+                                var axis = Line.CreateBound(
+                                    new XYZ(rawPt.X, rawPt.Y, absZFeet),
+                                    new XYZ(rawPt.X, rawPt.Y, absZFeet + 1.0));
+                                ElementTransformUtils.RotateElement(doc, fi.Id, axis, rotRad);
+                            }
+
+                            bool snapped = false;
+                            if (snapToWall)
+                            {
+                                try { doc.Regenerate(); } catch { }
+                                BoundingBoxXYZ? bbSnap = null;
+                                try { bbSnap = fi.get_BoundingBox(null); } catch { }
+                                if (bbSnap != null)
+                                {
+                                    double shiftFt = ElementPlacementKit.ComputeBackFaceSnapShift(
+                                        nearest.WallFaceX, nearest.WallFaceY,
+                                        nearest.NormalX, nearest.NormalY,
+                                        bbSnap.Min.X, bbSnap.Min.Y, bbSnap.Max.X, bbSnap.Max.Y);
+                                    if (Math.Abs(shiftFt) > UnitKit.MmToFeet(0.5))
+                                        ElementTransformUtils.MoveElement(doc, fi.Id, new XYZ(nearest.NormalX * shiftFt, nearest.NormalY * shiftFt, 0.0));
+                                    snapped = true;
+                                }
+                                else
+                                {
+                                    double dxFt = nearest.WallFaceX - rawPt.X;
+                                    double dyFt = nearest.WallFaceY - rawPt.Y;
+                                    if (Math.Sqrt(dxFt * dxFt + dyFt * dyFt) > UnitKit.MmToFeet(0.5))
+                                        ElementTransformUtils.MoveElement(doc, fi.Id, new XYZ(dxFt, dyFt, 0.0));
+                                    snapped = true;
+                                }
+                            }
+
+                            itemMeta["oriented_to_wall"] = true;
+                            itemMeta["wall_distance_mm"] = Math.Round(UnitKit.FeetToMm(nearest.DistanceToFace), 1);
+                            itemMeta["applied_rotation_deg"] = Math.Round(rotRad * 180.0 / Math.PI, 1);
+                            itemMeta["snapped_to_wall"] = snapped;
+                            if (!string.IsNullOrEmpty(nearest.Wall.Source))
+                                itemMeta["wall_source"] = nearest.Wall.Source;
+                        }
+                        else
+                        {
+                            itemMeta["oriented_to_wall"] = false;
+                            if (extraRotDeg.HasValue && Math.Abs(extraRotDeg.Value) > 1e-6)
+                            {
+                                var axis = Line.CreateBound(
+                                    new XYZ(rawPt.X, rawPt.Y, absZFeet),
+                                    new XYZ(rawPt.X, rawPt.Y, absZFeet + 1.0));
+                                ElementTransformUtils.RotateElement(doc, fi.Id, axis, extraRotDeg.Value * Math.PI / 180.0);
+                            }
+                        }
+                    }
+                    else if (extraRotDeg.HasValue && Math.Abs(extraRotDeg.Value) > 1e-6)
                     {
                         var axis = Line.CreateBound(new XYZ(rawPt.X, rawPt.Y, absZFeet), new XYZ(rawPt.X, rawPt.Y, absZFeet + 1.0));
-                        ElementTransformUtils.RotateElement(doc, fi.Id, axis, rotDeg.Value * Math.PI / 180.0);
+                        ElementTransformUtils.RotateElement(doc, fi.Id, axis, extraRotDeg.Value * Math.PI / 180.0);
                     }
 
                     if ((spec.Value<bool?>("flip_hand") ?? false) && fi.CanFlipHand)
@@ -427,6 +650,239 @@ namespace Scio.Module.Modeling
                 }
                 default:
                     throw new ArgumentException($"Unsupported creation kind '{kind}'.");
+            }
+        }
+
+        private static FamilyInstance CreateFamilyInstanceCore(
+            Document doc,
+            FamilyInstance? templateFi,
+            FamilySymbol sym,
+            Element? host,
+            Level lvl,
+            StructuralType st,
+            bool isWorkPlaneBased,
+            XYZ rawPt,
+            double relOffsetFeet,
+            double absZFeet,
+            Dictionary<long, SketchPlane> sketchPlaneCache)
+        {
+            if (templateFi != null)
+            {
+                XYZ refPt;
+                if (templateFi.Location is LocationPoint lp)
+                    refPt = lp.Point;
+                else
+                {
+                    var tbb = templateFi.get_BoundingBox(null);
+                    refPt = tbb != null ? new XYZ((tbb.Min.X + tbb.Max.X) * 0.5, (tbb.Min.Y + tbb.Max.Y) * 0.5, tbb.Min.Z) : XYZ.Zero;
+                }
+
+                var delta = new XYZ(rawPt.X - refPt.X, rawPt.Y - refPt.Y, absZFeet - refPt.Z);
+                var copied = ElementTransformUtils.CopyElement(doc, templateFi.Id, delta);
+                if (copied.Count == 0 || doc.GetElement(copied.First()) is not FamilyInstance copiedFi)
+                    throw new InvalidOperationException("Failed to clone template element specified by 'like_element_id'.");
+                try { if (copiedFi.Pinned) copiedFi.Pinned = false; } catch { }
+
+                if (copiedFi.GetTypeId() != sym.Id)
+                {
+                    if (!sym.IsActive) sym.Activate();
+                    copiedFi.ChangeTypeId(sym.Id);
+                }
+                return copiedFi;
+            }
+
+            if (!sym.IsActive) sym.Activate();
+
+            FamilyInstance fi;
+            if (isWorkPlaneBased)
+            {
+                // T27: Create/reuse a horizontal SketchPlane at absZFeet so WorkPlaneBased families
+                // are placed at the exact requested elevation instead of Z=0 with read-only elevation.
+                long zKeyMm = (long)Math.Round(UnitKit.FeetToMm(absZFeet));
+                SketchPlane? sp = null;
+                if (sketchPlaneCache.TryGetValue(zKeyMm, out var cachedSp) && cachedSp.IsValidObject)
+                    sp = cachedSp;
+                else
+                {
+                    var plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, new XYZ(0.0, 0.0, absZFeet));
+                    sp = SketchPlane.Create(doc, plane);
+                    sketchPlaneCache[zKeyMm] = sp;
+                }
+
+                try
+                {
+                    fi = doc.Create.NewFamilyInstance(sp.GetPlaneReference(), new XYZ(rawPt.X, rawPt.Y, absZFeet), XYZ.BasisX, sym);
+                }
+                catch
+                {
+                    fi = doc.Create.NewFamilyInstance(new XYZ(rawPt.X, rawPt.Y, relOffsetFeet), sym, lvl, st);
+                }
+            }
+            else
+            {
+                // Revit API treats location.Z as a level-relative offset for OneLevelBased
+                // unhosted families when calling NewFamilyInstance(pt, sym, lvl, st).
+                bool zIsRelativeInApi = host == null && sym.Family != null &&
+                    sym.Family.FamilyPlacementType == FamilyPlacementType.OneLevelBased;
+                var pt = new XYZ(rawPt.X, rawPt.Y, zIsRelativeInApi ? relOffsetFeet : absZFeet);
+
+                fi = host != null
+                    ? doc.Create.NewFamilyInstance(pt, sym, host, lvl, st)
+                    : doc.Create.NewFamilyInstance(pt, sym, lvl, st);
+            }
+
+            // Always normalize the instance elevation/offset parameter to the requested level-relative offset
+            // so families with non-zero defaults or Revit's Z-doubling quirk never drift off the target level.
+            Parameter? elevParam = GetElevationParameter(fi, host != null);
+            if (elevParam != null && !elevParam.IsReadOnly && Math.Abs(elevParam.AsDouble() - relOffsetFeet) > 1e-6)
+            {
+                try { elevParam.Set(relOffsetFeet); } catch { }
+            }
+            else if (host == null && (elevParam == null || elevParam.IsReadOnly) && fi.Location is LocationPoint placedLp)
+            {
+                // T27 fallback: if elevation parameter is read-only and instance landed at wrong Z, translate in Z.
+                double dzFt = absZFeet - placedLp.Point.Z;
+                if (Math.Abs(dzFt) > UnitKit.MmToFeet(2.0))
+                {
+                    try { ElementTransformUtils.MoveElement(doc, fi.Id, new XYZ(0, 0, dzFt)); } catch { }
+                }
+            }
+
+            return fi;
+        }
+
+        private static Parameter? GetElevationParameter(FamilyInstance fi, bool hasHost)
+        {
+            return hasHost
+                ? (fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM)
+                    ?? fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
+                    ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM))
+                : (fi.get_Parameter(BuiltInParameter.INSTANCE_ELEVATION_PARAM)
+                    ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM)
+                    ?? fi.get_Parameter(BuiltInParameter.INSTANCE_SILL_HEIGHT_PARAM));
+        }
+
+        private static bool TryApplyVerticalShift(Document doc, FamilyInstance fi, Element? host, double targetRelFt, double deltaZFt)
+        {
+            Parameter? elevParam = GetElevationParameter(fi, host != null);
+            if (elevParam != null && !elevParam.IsReadOnly)
+            {
+                try
+                {
+                    elevParam.Set(targetRelFt);
+                    return true;
+                }
+                catch { }
+            }
+            try
+            {
+                ElementTransformUtils.MoveElement(doc, fi.Id, new XYZ(0, 0, deltaZFt));
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static List<ElementPlacementKit.WallSegment2D> GetCachedWallSegments(
+            Document hostDoc,
+            string linkName,
+            long? linkInstId,
+            Dictionary<string, List<ElementPlacementKit.WallSegment2D>> cache)
+        {
+            string key = $"{linkName}|{linkInstId}";
+            if (cache.TryGetValue(key, out var existing))
+                return existing;
+
+            var segments = new List<ElementPlacementKit.WallSegment2D>();
+
+            if (!string.IsNullOrEmpty(linkName) || linkInstId.HasValue)
+            {
+                var allLinks = new FilteredElementCollector(hostDoc)
+                    .OfClass(typeof(RevitLinkInstance))
+                    .Cast<RevitLinkInstance>()
+                    .ToList();
+
+                RevitLinkInstance? targetLink = null;
+                if (linkInstId.HasValue && linkInstId.Value > 0)
+                    targetLink = allLinks.FirstOrDefault(li => IdCompat.ToInt64(li.Id) == linkInstId.Value);
+                if (targetLink == null && !string.IsNullOrEmpty(linkName))
+                {
+                    targetLink = allLinks.FirstOrDefault(li =>
+                        string.Equals(li.Name, linkName, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(li.GetLinkDocument()?.Title, linkName, StringComparison.OrdinalIgnoreCase))
+                        ?? allLinks.FirstOrDefault(li =>
+                            (li.Name ?? string.Empty).IndexOf(linkName, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            (li.GetLinkDocument()?.Title ?? string.Empty).IndexOf(linkName, StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+
+                if (targetLink != null)
+                {
+                    Document? linkDoc = targetLink.GetLinkDocument();
+                    if (linkDoc != null)
+                        CollectWallSegments(linkDoc, targetLink.GetTotalTransform(), linkDoc.Title ?? targetLink.Name ?? "link", segments);
+                }
+            }
+            else
+            {
+                CollectWallSegments(hostDoc, Transform.Identity, "host", segments);
+                // If the host model is a pure MEP/ACI model with no host walls, automatically fall back to loaded links.
+                if (segments.Count == 0)
+                {
+                    var allLinks = new FilteredElementCollector(hostDoc)
+                        .OfClass(typeof(RevitLinkInstance))
+                        .Cast<RevitLinkInstance>();
+                    foreach (var li in allLinks)
+                    {
+                        Document? ld = li.GetLinkDocument();
+                        if (ld != null)
+                            CollectWallSegments(ld, li.GetTotalTransform(), ld.Title ?? li.Name ?? "link", segments);
+                    }
+                }
+            }
+
+            cache[key] = segments;
+            return segments;
+        }
+
+        private static void CollectWallSegments(
+            Document sourceDoc,
+            Transform xf,
+            string sourceLabel,
+            List<ElementPlacementKit.WallSegment2D> target)
+        {
+            var walls = new FilteredElementCollector(sourceDoc)
+                .OfClass(typeof(Wall))
+                .WhereElementIsNotElementType()
+                .Cast<Wall>();
+
+            foreach (var wall in walls)
+            {
+                if (wall.Location is not LocationCurve lc || lc.Curve == null)
+                    continue;
+
+                XYZ p0 = xf.OfPoint(lc.Curve.GetEndPoint(0));
+                XYZ p1 = xf.OfPoint(lc.Curve.GetEndPoint(1));
+                double halfWidth = Math.Max(0.0, wall.Width * 0.5);
+
+                double zMin = Math.Min(p0.Z, p1.Z);
+                double zMax = Math.Max(p0.Z, p1.Z);
+                try
+                {
+                    var bb = wall.get_BoundingBox(null);
+                    if (bb != null)
+                    {
+                        XYZ bMin = xf.OfPoint(bb.Min);
+                        XYZ bMax = xf.OfPoint(bb.Max);
+                        zMin = Math.Min(bMin.Z, bMax.Z);
+                        zMax = Math.Max(bMin.Z, bMax.Z);
+                    }
+                }
+                catch { }
+
+                target.Add(new ElementPlacementKit.WallSegment2D(
+                    p0.X, p0.Y, p1.X, p1.Y, zMin, zMax, halfWidth, sourceLabel));
             }
         }
 
@@ -459,10 +915,13 @@ namespace Scio.Module.Modeling
         [ScioParam("action", "Transform operation.", Required = true, EnumValues = new[] { "move", "copy", "rotate", "pin", "unpin", "change_type" })]
         public string Action { get; set; } = "move";
 
-        [ScioParam("element_ids", "Target element IDs.", Required = true)]
+        [ScioParam("element_ids", "Target element IDs (optional when 'moves' is provided).")]
         public List<long> ElementIds { get; set; } = new List<long>();
 
-        [ScioParam("translation_mm", "Translation vector [dx, dy, dz] in mm for move/copy.")]
+        [ScioParam("moves", "Optional array of per-element move/copy specs [{ id (or element_id), translation_mm:[dx,dy,dz] }] executed in a single transaction (T65).")]
+        public JArray? Moves { get; set; }
+
+        [ScioParam("translation_mm", "Shared translation vector [dx, dy, dz] in mm for move/copy when using element_ids.")]
         public List<double>? TranslationMm { get; set; }
 
         [ScioParam("origin_mm", "Rotation axis origin [x, y, z] in mm for rotate.")]
@@ -492,6 +951,65 @@ namespace Scio.Module.Modeling
         {
             var doc = context.RequireActiveDocument(request.TargetDocument);
             string action = (request.Arguments.Value<string>("action") ?? "move").Trim().ToLowerInvariant();
+            bool dryRunEarly = request.DryRun ?? request.Arguments.Value<bool?>("dry_run") ?? true;
+
+            // T65: Batch per-element moves/copies [{ id, translation_mm }] in a single transaction
+            if (request.Arguments["moves"] is JArray movesArr && movesArr.Count > 0 && (action == "move" || action == "copy"))
+            {
+                return TransactionPipeline.RunVerified(
+                    doc,
+                    request.RequestId,
+                    $"Batch {action} ({movesArr.Count} element(s))",
+                    dryRunEarly,
+                    d =>
+                    {
+                        var movedIds = new JArray();
+                        var copiedIds = new JArray();
+                        var errors = new JArray();
+                        foreach (var m in movesArr.OfType<JObject>())
+                        {
+                            var idTok = m["id"] ?? m["element_id"];
+                            var el = RevitElementKit.ResolveElement(d, idTok);
+                            if (el == null)
+                            {
+                                errors.Add(new JObject { ["id"] = idTok, ["error"] = "Element not found." });
+                                continue;
+                            }
+                            try
+                            {
+                                XYZ vec = ModelingGeometryKit.ParsePointMm(m["translation_mm"]);
+                                if (action == "move")
+                                {
+                                    ElementTransformUtils.MoveElement(d, el.Id, vec);
+                                    movedIds.Add(IdCompat.ToInt64(el.Id));
+                                }
+                                else
+                                {
+                                    var cIds = ElementTransformUtils.CopyElement(d, el.Id, vec);
+                                    foreach (var cid in cIds) copiedIds.Add(IdCompat.ToInt64(cid));
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                errors.Add(new JObject { ["id"] = IdCompat.ToInt64(el.Id), ["error"] = ex.Message });
+                            }
+                        }
+                        var p = new JObject
+                        {
+                            ["action"] = action,
+                            ["requested_count"] = movesArr.Count,
+                            ["processed_count"] = action == "move" ? movedIds.Count : copiedIds.Count,
+                            ["error_count"] = errors.Count
+                        };
+                        if (action == "move") p["moved_ids"] = movedIds;
+                        else p["copied_ids"] = copiedIds;
+                        if (errors.Count > 0) p["errors"] = errors;
+                        return p;
+                    },
+                    (d, staged) => staged,
+                    $"Batch {action} applied to {movesArr.Count} spec(s).");
+            }
+
             var elements = RevitElementKit.ResolveElements(doc, request.Arguments["element_ids"] as JArray);
             if (elements.Count == 0)
                 return ToolResponse.Refusal(request.RequestId, "no_elements", "No matching elements found.");

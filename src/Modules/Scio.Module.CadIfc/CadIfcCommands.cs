@@ -930,6 +930,21 @@ namespace Scio.Module.CadIfc
         [ScioParam("view_id", "Optional View ElementId to restrict export to elements visible in that view.")]
         public long? ViewId { get; set; }
 
+        [ScioParam("class_mapping_file", "Optional Revit IFC class mapping file (exportlayers-ifc-*.txt) (T92).")]
+        public string ClassMappingFile { get; set; } = string.Empty;
+
+        [ScioParam("user_psets_file", "Optional user-defined property sets .txt file (T92).")]
+        public string UserPsetsFile { get; set; } = string.Empty;
+
+        [ScioParam("ifc_setup_name", "Optional saved IFC export setup name (T92).")]
+        public string IfcSetupName { get; set; } = string.Empty;
+
+        [ScioParam("coordinate_base", "Coordinate base: 'shared' (default), 'project', or 'survey' (T92).", EnumValues = new[] { "shared", "project", "survey" })]
+        public string CoordinateBase { get; set; } = "shared";
+
+        [ScioParam("export_links", "Whether to export linked Revit files into the IFC (default false; T92).")]
+        public bool ExportLinks { get; set; } = false;
+
         public ToolDescriptor Descriptor { get; } = JsonSchemaBuilder.DescribeTool(typeof(DeliverIfcCommand));
 
         public ToolResponse Execute(RevitContext context, ToolRequest request)
@@ -965,6 +980,27 @@ namespace Scio.Module.CadIfc
             opts.AddOption("ExportInternalRevitPropertySets", exportRevitPsets ? "true" : "false");
             opts.AddOption("ExportIFCCommonPropertySets", exportCommonPsets ? "true" : "false");
             opts.AddOption("ExportSchedulesAsPsets", "false");
+
+            // T92: class mapping, user-defined PSETs, setup name, coordinate base, export links
+            string classMap = (args.Value<string>("class_mapping_file") ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(classMap) && File.Exists(classMap))
+                opts.FamilyMappingFile = Path.GetFullPath(classMap);
+
+            string userPsets = (args.Value<string>("user_psets_file") ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(userPsets) && File.Exists(userPsets))
+            {
+                opts.AddOption("ExportUserDefinedPsets", "true");
+                opts.AddOption("ExportUserDefinedPsetsFileName", Path.GetFullPath(userPsets));
+            }
+
+            string setupName = (args.Value<string>("ifc_setup_name") ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(setupName))
+                opts.AddOption("ConfigName", setupName);
+
+            string coordBase = (args.Value<string>("coordinate_base") ?? "shared").Trim().ToLowerInvariant();
+            opts.AddOption("SitePlacement", coordBase == "project" ? "1" : (coordBase == "survey" ? "2" : "0"));
+            bool exportLinks = args.Value<bool?>("export_links") ?? false;
+            opts.AddOption("ExportLinkedFiles", exportLinks ? "true" : "false");
 
             if (args["view_id"] != null && args["view_id"]!.Type != JTokenType.Null)
             {
@@ -1063,6 +1099,9 @@ namespace Scio.Module.CadIfc
             var top = new JArray(counts.OrderByDescending(k => k.Value).Take(40)
                 .Select(k => new JObject { ["entity"] = k.Key, ["count"] = k.Value }));
 
+            // T93: Dedicated building-element breakdown + proxy_pct indicator (even if outside top 40)
+            var bldgStats = BuildBuildingElementStats(counts);
+
             return ToolResponse.Success(request.RequestId, new JObject
             {
                 ["path"] = path,
@@ -1072,8 +1111,61 @@ namespace Scio.Module.CadIfc
                 ["has_project"] = counts.ContainsKey("IFCPROJECT"),
                 ["has_site"] = counts.ContainsKey("IFCSITE"),
                 ["has_building"] = counts.ContainsKey("IFCBUILDING"),
+                ["building_elements_total"] = bldgStats["building_elements_total"],
+                ["proxy_count"] = bldgStats["proxy_count"],
+                ["proxy_pct"] = bldgStats["proxy_pct"],
+                ["building_elements"] = bldgStats["building_elements"],
                 ["top_entities"] = top
-            }, $"Audited IFC '{Path.GetFileName(path)}': {totalEntities} entities ({schema}).");
+            }, $"Audited IFC '{Path.GetFileName(path)}': {totalEntities} entities, {bldgStats["building_elements_total"]} building elements ({bldgStats["proxy_pct"]}% proxies).");
+        }
+
+        private static readonly string[] BuildingElementClasses =
+        {
+            "IFCWALL", "IFCWALLSTANDARDCASE", "IFCCURTAINWALL", "IFCBEAM", "IFCCOLUMN", "IFCSLAB",
+            "IFCFOOTING", "IFCPILE", "IFCDOOR", "IFCWINDOW", "IFCSTAIR", "IFCSTAIRFLIGHT",
+            "IFCRAILING", "IFCROOF", "IFCCOVERING", "IFCMEMBER", "IFCPLATE", "IFCREINFORCINGBAR",
+            "IFCPIPESEGMENT", "IFCPIPEFITTING", "IFCDUCTSEGMENT", "IFCDUCTFITTING",
+            "IFCCABLECARRIERSEGMENT", "IFCCABLECARRIERFITTING", "IFCCABLESEGMENT",
+            "IFCFLOWTERMINAL", "IFCFLOWCONTROLLER", "IFCELECTRICDISTRIBUTIONBOARD",
+            "IFCFURNISHINGELEMENT", "IFCFURNITURE", "IFCBUILDINGELEMENTPROXY", "IFCSPACE"
+        };
+
+        internal static JObject ComputeQuickAudit(string path)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string line in File.ReadLines(path))
+            {
+                var m = EntityRx.Match(line);
+                if (m.Success)
+                {
+                    string ent = m.Groups[1].Value;
+                    counts[ent] = counts.TryGetValue(ent, out int c) ? c + 1 : 1;
+                }
+            }
+            return BuildBuildingElementStats(counts);
+        }
+
+        private static JObject BuildBuildingElementStats(Dictionary<string, int> counts)
+        {
+            var bldgObj = new JObject();
+            int totalBldg = 0;
+            foreach (string cls in BuildingElementClasses)
+            {
+                if (counts.TryGetValue(cls, out int c) && c > 0)
+                {
+                    bldgObj[cls] = c;
+                    if (cls != "IFCSPACE") totalBldg += c;
+                }
+            }
+            int proxies = counts.TryGetValue("IFCBUILDINGELEMENTPROXY", out int pc) ? pc : 0;
+            double proxyPct = totalBldg > 0 ? Math.Round(100.0 * proxies / totalBldg, 1) : 0.0;
+            return new JObject
+            {
+                ["building_elements_total"] = totalBldg,
+                ["proxy_count"] = proxies,
+                ["proxy_pct"] = proxyPct,
+                ["building_elements"] = bldgObj
+            };
         }
     }
 
