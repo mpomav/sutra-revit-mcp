@@ -1122,6 +1122,7 @@ namespace Scio.Navisworks
 
             foreach (TaskEntry e in flatTasks)
             {
+                NavisCancellation.ThrowIfCancelled();
                 TimelinerTask t = e.Task;
                 bool isLeaf = t.Children == null || t.Children.Count == 0;
                 if (!isLeaf) continue;
@@ -1302,6 +1303,7 @@ namespace Scio.Navisworks
 
             foreach (TaskEntry e in flat)
             {
+                NavisCancellation.ThrowIfCancelled();
                 TimelinerTask t = e.Task;
                 if (!t.IsEnabled) continue;
                 bool isLeaf = t.Children == null || t.Children.Count == 0;
@@ -1405,6 +1407,7 @@ namespace Scio.Navisworks
 
             foreach (TaskEntry e in flat)
             {
+                NavisCancellation.ThrowIfCancelled();
                 TimelinerTask t = e.Task;
                 if (!t.IsEnabled) continue;
                 if (t.Selection == null || t.Selection.IsClear) continue;

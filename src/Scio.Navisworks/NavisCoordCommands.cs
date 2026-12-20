@@ -283,6 +283,7 @@ namespace Scio.Navisworks
 
                 foreach (var item in leaves)
                 {
+                    NavisCancellation.ThrowIfCancelled();
                     if (scanned >= maxItemsScan) break;
                     scanned++;
 
@@ -451,6 +452,7 @@ namespace Scio.Navisworks
 
             foreach (var row in matrix.OfType<JObject>())
             {
+                NavisCancellation.ThrowIfCancelled();
                 string setA = ((string)row["set_a"] ?? string.Empty).Trim();
                 string setB = ((string)row["set_b"] ?? string.Empty).Trim();
                 string testName = ((string)row["name"] ?? $"{setA} vs {setB}").Trim();
@@ -551,6 +553,7 @@ namespace Scio.Navisworks
                 int tValid = 0, tNew = 0, tActive = 0, tResolved = 0;
                 foreach (ClashResult cr in t.Children.OfType<ClashResult>())
                 {
+                    NavisCancellation.ThrowIfCancelled();
                     totalRaw++;
                     string modelA = cr.CompositeItem1?.AncestorsAndSelf.LastOrDefault(x => x.Model != null)?.DisplayName ?? string.Empty;
                     string modelB = cr.CompositeItem2?.AncestorsAndSelf.LastOrDefault(x => x.Model != null)?.DisplayName ?? string.Empty;

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Clash;
 using Autodesk.Navisworks.Api.Timeliner;
@@ -42,7 +43,8 @@ namespace Scio.Navisworks
                 ["navis_qa"] = NavisCoordCommands.QaAudit,
                 ["navis_viewpoints_batch"] = NavisCoordCommands.ViewpointsBatch,
                 ["navis_clash_matrix"] = NavisCoordCommands.ClashMatrix,
-                ["navis_clash_triage"] = NavisCoordCommands.ClashTriage
+                ["navis_clash_triage"] = NavisCoordCommands.ClashTriage,
+                ["navis_optimize"] = NavisOptimizeCommands.Execute
             };
         }
 
@@ -290,6 +292,29 @@ namespace Scio.Navisworks
         }
 
         private static volatile bool _searchCancelRequested;
+        private static int _activeSearchCount;
+        private static long _lastSelectionChangeUtcTicks;
+        internal const int SelectionDebounceMs = 500;
+
+        internal static bool IsSearchActive => Volatile.Read(ref _activeSearchCount) > 0;
+
+        /// <summary>
+        /// F6: Lightweight selection-change observer. Records timestamp only (never launches
+        /// any Search, FindItemsFast, or property traversal) so user clicks in Navisworks
+        /// never trigger a "Working... Searching..." loop.
+        /// </summary>
+        internal static void RecordSelectionChanged()
+        {
+            Volatile.Write(ref _lastSelectionChangeUtcTicks, DateTime.UtcNow.Ticks);
+        }
+
+        internal static bool IsWithinSelectionDebounceWindow()
+        {
+            long last = Volatile.Read(ref _lastSelectionChangeUtcTicks);
+            if (last <= 0) return false;
+            double elapsedMs = (DateTime.UtcNow.Ticks - last) / (double)TimeSpan.TicksPerMillisecond;
+            return elapsedMs >= 0 && elapsedMs < SelectionDebounceMs;
+        }
 
         internal static void RequestCancelSearch()
         {
@@ -302,6 +327,7 @@ namespace Scio.Navisworks
             public long ElapsedMs;
             public bool TimedOut;
             public bool Cancelled;
+            public bool SkippedBusy;
             public int ModelsScoped;
         }
 
@@ -317,11 +343,21 @@ namespace Scio.Navisworks
             int maxScanned = 50000,
             SearchExecutionStats stats = null)
         {
+            var results = new List<ModelItem>();
+            if (doc?.Models == null || limit <= 0) return results;
+
+            // F6: Never launch a concurrent or re-entrant search while another search is active.
+            if (Interlocked.CompareExchange(ref _activeSearchCount, 1, 0) != 0)
+            {
+                if (stats != null) stats.SkippedBusy = true;
+                return results;
+            }
+
+            try
+            {
             _searchCancelRequested = false;
             var sw = Stopwatch.StartNew();
-            var results = new List<ModelItem>();
             var seen = new HashSet<ModelItem>();
-            if (doc?.Models == null || limit <= 0) return results;
 
             timeoutMs = Math.Max(500, Math.Min(60000, timeoutMs));
             maxScanned = Math.Max(100, Math.Min(500000, maxScanned));
@@ -331,7 +367,7 @@ namespace Scio.Navisworks
 
             bool ShouldStop()
             {
-                if (_searchCancelRequested) { cancelled = true; return true; }
+                if (_searchCancelRequested || NavisCancellation.IsCancellationRequested) { cancelled = true; return true; }
                 if (sw.ElapsedMilliseconds >= timeoutMs) { timedOut = true; return true; }
                 if (scanned >= maxScanned) { timedOut = true; return true; }
                 return false;
@@ -493,6 +529,11 @@ namespace Scio.Navisworks
 
             FinishStats(scopedCount);
             return results;
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _activeSearchCount, 0);
+            }
         }
 
         private static bool ItemMatchesPropertyFilter(ModelItem mi, string category, string property, string valueContains)
@@ -587,7 +628,7 @@ namespace Scio.Navisworks
             int limit = Math.Max(1, Math.Min(200, args.Value<int?>("limit") ?? 25));
 
             IEnumerable<ModelItem> source;
-            if (!string.IsNullOrEmpty(nameFilter))
+            if (!string.IsNullOrEmpty(nameFilter) && !IsSearchActive)
             {
                 source = FindItemsFast(doc, nameFilter, catFilter, propFilter, string.Empty, limit);
             }
@@ -603,6 +644,7 @@ namespace Scio.Navisworks
             var itemsArr = new JArray();
             foreach (ModelItem mi in source)
             {
+                NavisCancellation.ThrowIfCancelled();
                 if (itemsArr.Count >= limit) break;
                 var catsObj = new JObject();
                 try
@@ -676,11 +718,23 @@ namespace Scio.Navisworks
 
             var stats = new SearchExecutionStats();
             var hits = FindItemsFast(doc, nameContains, category, property, valueContains, limit, modelFilter, timeoutMs, maxScanned, stats);
+            if (stats.SkippedBusy)
+            {
+                return new JObject
+                {
+                    ["count"] = 0,
+                    ["selected"] = false,
+                    ["skipped_busy"] = true,
+                    ["message"] = "Another Navisworks search is already active; skipped overlapping search.",
+                    ["items"] = new JArray()
+                };
+            }
             var matched = new ModelItemCollection();
             var rows = new JArray();
 
             foreach (ModelItem mi in hits)
             {
+                NavisCancellation.ThrowIfCancelled();
                 matched.Add(mi);
                 rows.Add(new JObject
                 {
@@ -840,6 +894,7 @@ namespace Scio.Navisworks
 
                 foreach (ModelItem mi in items)
                 {
+                    NavisCancellation.ThrowIfCancelled();
                     if (entries.Count >= limit) break;
                     try
                     {

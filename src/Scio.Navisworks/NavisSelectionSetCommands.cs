@@ -530,6 +530,7 @@ namespace Scio.Navisworks
             {
                 foreach (ModelItem child in current.Children)
                 {
+                    NavisCancellation.ThrowIfCancelled();
                     if (sw.ElapsedMilliseconds >= timeoutMs)
                         throw new TimeoutException($"timeout: create_from_tree exceeded {timeoutMs} ms limit.");
                     string childName = string.IsNullOrEmpty(child.DisplayName) ? "<unnamed>" : child.DisplayName;
@@ -549,6 +550,7 @@ namespace Scio.Navisworks
             bool matchedAny = false;
             foreach (ModelItem child in current.Children)
             {
+                NavisCancellation.ThrowIfCancelled();
                 if (sw.ElapsedMilliseconds >= timeoutMs)
                     throw new TimeoutException($"timeout: create_from_tree exceeded {timeoutMs} ms limit.");
                 if (string.Equals(child.DisplayName, seg, StringComparison.OrdinalIgnoreCase))
@@ -945,6 +947,7 @@ namespace Scio.Navisworks
             if (group == null) return;
             foreach (SavedItem item in group.Children)
             {
+                NavisCancellation.ThrowIfCancelled();
                 string path = string.IsNullOrEmpty(prefix) ? item.DisplayName : prefix + "/" + item.DisplayName;
                 if (item is SelectionSet ss)
                 {

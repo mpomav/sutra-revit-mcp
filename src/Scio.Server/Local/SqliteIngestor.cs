@@ -1088,7 +1088,8 @@ namespace Scio.Server
             string procedureRunId = null,
             long? elementId = null,
             int limit = 25,
-            string dbPathOverride = null)
+            string dbPathOverride = null,
+            string resultCode = null)
         {
             string dbPath = string.IsNullOrWhiteSpace(dbPathOverride) ? GetDatabasePath() : dbPathOverride;
             if (!File.Exists(dbPath))
@@ -1102,6 +1103,7 @@ namespace Scio.Server
             if (!string.IsNullOrWhiteSpace(osUser)) where.Add($"os_user LIKE '%{Escape(osUser.Trim())}%'");
             if (!string.IsNullOrWhiteSpace(mode)) where.Add($"mode = '{Escape(mode.Trim().ToLowerInvariant())}'");
             if (!string.IsNullOrWhiteSpace(procedureRunId)) where.Add($"procedure_run_id = '{Escape(procedureRunId.Trim())}'");
+            if (!string.IsNullOrWhiteSpace(resultCode)) where.Add($"status = '{Escape(resultCode.Trim().ToLowerInvariant())}'");
             if (elementId.HasValue)
             {
                 string idStr = elementId.Value.ToString(CultureInfo.InvariantCulture);

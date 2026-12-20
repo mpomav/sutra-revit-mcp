@@ -145,11 +145,13 @@ namespace Scio.Navisworks
             var rows = new JArray();
             foreach (ClashTest test in clashTests)
             {
+                NavisCancellation.ThrowIfCancelled();
                 if (rows.Count >= limit) break;
                 if (!NavisCommands.Matches(test.DisplayName, testFilter)) continue;
 
                 foreach (SavedItem child in test.Children)
                 {
+                    NavisCancellation.ThrowIfCancelled();
                     CollectClashResults(test.DisplayName ?? string.Empty, child, clashFilter, statusFilter, limit, rows);
                     if (rows.Count >= limit) break;
                 }
@@ -608,11 +610,13 @@ namespace Scio.Navisworks
             var matches = new List<(string TestName, ClashResult Result)>();
             foreach (ClashTest test in EnumerateClashTests(clashDoc))
             {
+                NavisCancellation.ThrowIfCancelled();
                 if (matches.Count >= limit) break;
                 if (!string.IsNullOrEmpty(testName) && !NavisCommands.Matches(test.DisplayName, testName))
                     continue;
                 foreach (SavedItem child in test.Children)
                 {
+                    NavisCancellation.ThrowIfCancelled();
                     FindResultsRecursive(test.DisplayName ?? string.Empty, child, clashName, statusFilter, limit, matches);
                     if (matches.Count >= limit) break;
                 }
@@ -654,7 +658,10 @@ namespace Scio.Navisworks
         {
             int total = 0, nNew = 0, nActive = 0, nReviewed = 0, nApproved = 0, nResolved = 0;
             foreach (SavedItem child in test.Children)
+            {
+                NavisCancellation.ThrowIfCancelled();
                 CountClashResults(child, ref total, ref nNew, ref nActive, ref nReviewed, ref nApproved, ref nResolved);
+            }
 
             var obj = new JObject
             {

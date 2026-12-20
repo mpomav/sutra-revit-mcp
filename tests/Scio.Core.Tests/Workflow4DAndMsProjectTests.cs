@@ -275,5 +275,117 @@ namespace Scio.Core.Tests
             Assert.Equal(3, expCsv.Value<int>("rows_exported"));
             try { File.Delete(csvPath); } catch { }
         }
+
+        [Fact]
+        public async Task AsyncJobManager_F7_PerToolTimeoutAndNonCancellableOvertimeTracking()
+        {
+            Assert.Equal(5400, AsyncJobManager.GetDefaultTimeoutSec("scio_ifc_batch"));
+            Assert.Equal(AsyncJobManager.DefaultJobTimeoutSec, AsyncJobManager.GetDefaultTimeoutSec("scio_unknown_tool"));
+
+            var reg = new ServerToolRegistry();
+            reg.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_ifc_batch",
+                    Pack = "interoperability",
+                    TargetHost = "revit",
+                    ReadOnly = false,
+                    Description = "Batch IFC export",
+                    InputSchema = JObject.Parse(@"{""type"":""object"",""additionalProperties"":true}")
+                },
+                (req, ct) => Task.FromResult(ToolResponse.Failure(req.RequestId, "timeout", "Simulated IPC deadline elapsed.")));
+
+            int probeCalls = 0;
+            reg.Jobs.OvertimePollIntervalMs = 25;
+            reg.Jobs.ControlHealthProbeOverride = (pipe, ct) =>
+            {
+                int call = Interlocked.Increment(ref probeCalls);
+                bool stillBusy = call <= 2;
+                return Task.FromResult<ToolResponse?>(ToolResponse.Success("health", new JObject
+                {
+                    ["busy"] = stillBusy,
+                    ["current_operation"] = stillBusy ? "scio_ifc_batch" : null
+                }, "ok"));
+            };
+
+            JObject submitted = reg.Jobs.Submit(reg, new JObject
+            {
+                ["tool"] = "scio_ifc_batch",
+                ["arguments"] = new JObject()
+            });
+            Assert.Equal(5400, submitted.Value<int>("job_timeout_sec"));
+            string jobId = submitted.Value<string>("job_id")!;
+
+            // Wait for overtime completion (should not fail on timeout).
+            JObject? status = null;
+            for (int i = 0; i < 40; i++)
+            {
+                status = reg.Jobs.Status(new JObject { ["job_id"] = jobId });
+                string st = status.Value<string>("status") ?? "";
+                if (st == "completed" || st == "failed") break;
+                await Task.Delay(30);
+            }
+
+            Assert.NotNull(status);
+            Assert.Equal("completed", status!.Value<string>("status"));
+            Assert.True(status.Value<bool>("overtime"));
+            Assert.True(status.Value<bool>("completed_after_timeout"));
+            Assert.True(probeCalls >= 3);
+        }
+
+        [Fact]
+        public void FileOpsTool_F9_ListHashAndStreamingCopyWithVerify()
+        {
+            string srcFile = Path.Combine(_tempDir, "model_sample.ifc");
+            string dstFile = Path.Combine(_tempDir, "sub", "model_copy.ifc");
+            File.WriteAllText(srcFile, "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
+
+            // Read-only rules in ToolPackResolver
+            Assert.True(ToolPackResolver.IsReadOnlyActionCall("scio_file_ops", JObject.Parse("{\"operation\":\"list\"}")));
+            Assert.True(ToolPackResolver.IsReadOnlyActionCall("scio_file_ops", JObject.Parse("{\"operation\":\"hash\"}")));
+            Assert.True(ToolPackResolver.IsReadOnlyActionCall("scio_file_ops", JObject.Parse("{\"operation\":\"copy\",\"dry_run\":true}")));
+            Assert.False(ToolPackResolver.IsReadOnlyActionCall("scio_file_ops", JObject.Parse("{\"operation\":\"copy\",\"dry_run\":false}")));
+
+            // 1. list
+            JObject listed = FileOpsTool.Handle(new JObject { ["operation"] = "list", ["path"] = _tempDir }, CancellationToken.None);
+            Assert.Equal(1, listed.Value<int>("count"));
+
+            // 2. hash
+            JObject hashed = FileOpsTool.Handle(new JObject { ["operation"] = "hash", ["path"] = srcFile }, CancellationToken.None);
+            string sha = hashed.Value<string>("hash")!;
+            Assert.Equal(64, sha.Length);
+
+            // 3. copy dry_run
+            JObject dryCopy = FileOpsTool.Handle(new JObject
+            {
+                ["operation"] = "copy",
+                ["source"] = srcFile,
+                ["destination"] = dstFile,
+                ["dry_run"] = true
+            }, CancellationToken.None);
+            Assert.True(dryCopy.Value<bool>("dry_run"));
+            Assert.False(File.Exists(dstFile));
+
+            // 4. copy with verify_hash
+            JObject realCopy = FileOpsTool.Handle(new JObject
+            {
+                ["operation"] = "copy",
+                ["source"] = srcFile,
+                ["destination"] = dstFile,
+                ["verify_hash"] = true
+            }, CancellationToken.None);
+            Assert.True(File.Exists(dstFile));
+            Assert.True(realCopy["files"]![0]!.Value<bool>("verified"));
+            Assert.Equal(sha, realCopy["files"]![0]!.Value<string>("destination_sha256"));
+
+            // 5. destination_exists refusal without overwrite
+            Assert.Throws<ToolRefusalException>(() => FileOpsTool.Handle(new JObject
+            {
+                ["operation"] = "copy",
+                ["source"] = srcFile,
+                ["destination"] = dstFile,
+                ["overwrite"] = false
+            }, CancellationToken.None));
+        }
     }
 }

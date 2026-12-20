@@ -89,8 +89,17 @@ namespace Scio.Server
                 ver == "partial" ||
                 ver == "self_reported_verified";
             bool hasDryRunArg = request.Arguments?["dry_run"] != null;
+            string? errCode = response.Error?.Code;
+            bool isResilienceCode = !string.IsNullOrWhiteSpace(errCode) && (
+                errCode == "expired_in_queue" ||
+                errCode == "cancelled" ||
+                errCode == "busy" ||
+                errCode == "host_busy" ||
+                errCode == "target_not_allowed" ||
+                errCode == "pinned_target_gone" ||
+                errCode == "blocked_by_dialog");
 
-            if (!isPythonExec && !isLispExec && !isMutatingTool && !isMutatingVerification && !hasDryRunArg)
+            if (!isPythonExec && !isLispExec && !isMutatingTool && !isMutatingVerification && !hasDryRunArg && !isResilienceCode)
                 return;
 
             string mode = ResolveMode(request, response);
@@ -105,11 +114,13 @@ namespace Scio.Server
 
             string status = response.Ok
                 ? "ok"
-                : (response.Error?.Code?.IndexOf("refus", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   response.Error?.Code == "tool_not_permitted" ||
-                   response.Error?.Code == "invalid_argument"
-                    ? "refused"
-                    : "error");
+                : (isResilienceCode
+                    ? errCode!
+                    : (response.Error?.Code?.IndexOf("refus", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                       response.Error?.Code == "tool_not_permitted" ||
+                       response.Error?.Code == "invalid_argument"
+                        ? "refused"
+                        : "error"));
 
             var argsForAudit = (JObject)(TraceRedactor.RedactToken(request.Arguments ?? new JObject()) as JObject ?? new JObject());
             string summary = response.Summary ?? response.Error?.Message ?? string.Empty;
@@ -184,6 +195,7 @@ namespace Scio.Server
             string? tool = args?.Value<string>("tool");
             string? user = args?.Value<string>("user");
             string? mode = args?.Value<string>("mode");
+            string? resultCode = args?.Value<string>("result_code");
             string? procedureRunId = args?.Value<string>("procedure_run_id");
             long? elementId = args?["element_id"]?.Type == JTokenType.Integer ? args.Value<long>("element_id") : (long?)null;
             int limit = args?.Value<int?>("limit") ?? 25;
@@ -192,7 +204,7 @@ namespace Scio.Server
             {
                 case "query":
                 {
-                    var res = SqliteIngestor.QueryAuditLog(tool, user, mode, procedureRunId, elementId, Math.Min(Math.Max(limit, 1), 200), dbPathOverride);
+                    var res = SqliteIngestor.QueryAuditLog(tool, user, mode, procedureRunId, elementId, Math.Min(Math.Max(limit, 1), 200), dbPathOverride, resultCode);
                     var rows = res["rows"] as JArray ?? new JArray();
                     // Keep response compact for LLM token efficiency
                     var compact = new JArray();
@@ -210,6 +222,7 @@ namespace Scio.Server
                             ["host_verified"] = r.Value<long?>("host_verified") == 1,
                             ["affected_count"] = r["affected_count"],
                             ["status"] = r["status"],
+                            ["result_code"] = r["status"],
                             ["procedure_run_id"] = r["procedure_run_id"],
                             ["summary"] = r["summary"]
                         });

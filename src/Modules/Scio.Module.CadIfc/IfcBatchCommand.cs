@@ -121,6 +121,7 @@ namespace Scio.Module.CadIfc
                     openByPath[Path.GetFullPath(od.PathName)] = od;
             }
 
+            int modelIndex = 0;
             foreach (string rvtPath in rvtFiles)
             {
                 var itemSw = Stopwatch.StartNew();
@@ -128,6 +129,15 @@ namespace Scio.Module.CadIfc
                 bool openedHere = false;
                 string ifcName = Path.GetFileNameWithoutExtension(rvtPath) + ".ifc";
                 string fullIfc = Path.Combine(outFolder, ifcName);
+
+                context.ReportProgress?.Invoke(new HostProgressInfo
+                {
+                    Phase = "opening_model",
+                    CurrentFile = Path.GetFileName(rvtPath),
+                    OutputPath = fullIfc,
+                    ItemsCompleted = modelIndex,
+                    ItemsTotal = rvtFiles.Count
+                });
 
                 try
                 {
@@ -146,6 +156,17 @@ namespace Scio.Module.CadIfc
                         doc = app.OpenDocumentFile(mp, openOpts);
                         openedHere = true;
                     }
+
+                    var modelStats = IfcEstimateCommand.ComputeModelStats(doc);
+                    context.ReportProgress?.Invoke(new HostProgressInfo
+                    {
+                        Phase = "exporting_ifc",
+                        CurrentFile = Path.GetFileName(rvtPath),
+                        OutputPath = fullIfc,
+                        ElementsProcessed = modelStats.TotalElements,
+                        ItemsCompleted = modelIndex,
+                        ItemsTotal = rvtFiles.Count
+                    });
 
                     var opts = new IFCExportOptions
                     {
@@ -178,12 +199,14 @@ namespace Scio.Module.CadIfc
                     if (File.Exists(fullIfc))
                     {
                         okCount++;
+                        double sizeMb = Math.Round(new FileInfo(fullIfc).Length / (1024.0 * 1024.0), 2);
+                        IfcEstimateCommand.AppendExportHistory(Path.GetFileName(rvtPath), modelStats, itemSw.ElapsedMilliseconds, sizeMb, ver);
                         var auditSummary = IfcAuditCommand.ComputeQuickAudit(fullIfc);
                         results.Add(new JObject
                         {
                             ["rvt"] = Path.GetFileName(rvtPath),
                             ["ifc_path"] = fullIfc,
-                            ["size_mb"] = Math.Round(new FileInfo(fullIfc).Length / (1024.0 * 1024.0), 2),
+                            ["size_mb"] = sizeMb,
                             ["elapsed_ms"] = itemSw.ElapsedMilliseconds,
                             ["proxy_pct"] = auditSummary["proxy_pct"],
                             ["building_elements_total"] = auditSummary["building_elements_total"],
@@ -203,6 +226,15 @@ namespace Scio.Module.CadIfc
                 }
                 finally
                 {
+                    modelIndex++;
+                    context.ReportProgress?.Invoke(new HostProgressInfo
+                    {
+                        Phase = "model_done",
+                        CurrentFile = Path.GetFileName(rvtPath),
+                        OutputPath = fullIfc,
+                        ItemsCompleted = modelIndex,
+                        ItemsTotal = rvtFiles.Count
+                    });
                     if (openedHere && doc != null && doc.IsValidObject)
                     {
                         try { doc.Close(false); } catch { }

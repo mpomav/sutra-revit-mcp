@@ -232,7 +232,10 @@ namespace Scio.Navisworks
                     if (resolved != null)
                     {
                         foreach (ModelItem mi in resolved)
+                        {
+                            NavisCancellation.ThrowIfCancelled();
                             keepItems.Add(mi);
+                        }
                     }
                     matchedNames.Add(CombineFolderAndName(targetSet.FolderPath, targetSet.Set.DisplayName));
                 }

@@ -186,8 +186,9 @@ else {
 $clientConfigs = @()
 $clientTargets = @(
     @{ name = "Claude Desktop"; path = "$env:APPDATA\Claude\claude_desktop_config.json"; root = "mcpServers" },
-    @{ name = "Claude Code";    path = "$env:USERPROFILE\.claude.json"; root = "mcpServers" },
-    @{ name = "Antigravity";    path = "$env:USERPROFILE\.gemini\antigravity\mcp_config.json"; root = "mcpServers" },
+    @{ name = "Claude Code";           path = "$env:USERPROFILE\.claude.json"; root = "mcpServers" },
+    @{ name = "Antigravity (current)"; path = "$env:USERPROFILE\.gemini\config\mcp_config.json"; root = "mcpServers" },
+    @{ name = "Antigravity (legacy)";  path = "$env:USERPROFILE\.gemini\antigravity\mcp_config.json"; root = "mcpServers" },
     @{ name = "Gemini CLI";     path = "$env:USERPROFILE\.gemini\settings.json"; root = "mcpServers" },
     @{ name = "Cursor";         path = "$env:USERPROFILE\.cursor\mcp.json"; root = "mcpServers" },
     @{ name = "Windsurf";       path = "$env:USERPROFILE\.codeium\windsurf\mcp_config.json"; root = "mcpServers" },
@@ -216,6 +217,12 @@ foreach ($ct in $clientTargets) {
         [void]$warnings.Add("$($ct.name) config could not be parsed: $($_.Exception.Message)")
     }
     $clientConfigs += $entry
+}
+
+$agyCurrent = $clientConfigs | Where-Object { $_.client -eq "Antigravity (current)" } | Select-Object -First 1
+$agyLegacy  = $clientConfigs | Where-Object { $_.client -eq "Antigravity (legacy)" } | Select-Object -First 1
+if ($agyLegacy -and $agyLegacy.sutra_registered -and (-not $agyCurrent -or -not $agyCurrent.sutra_registered)) {
+    [void]$warnings.Add("Antigravity has 'sutra' registered only in legacy ~/.gemini/antigravity/mcp_config.json, missing from active ~/.gemini/config/mcp_config.json. Re-run Sutra setup or configure-mcp-clients.ps1.")
 }
 
 # 5. Summary object

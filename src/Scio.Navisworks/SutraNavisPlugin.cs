@@ -84,6 +84,7 @@ namespace Scio.Navisworks
         private static bool _resolving;
 
         private IDisposable _server;
+        private IDisposable _selectionObserver;
 
         public override void OnLoaded()
         {
@@ -99,6 +100,7 @@ namespace Scio.Navisworks
                 NavisPluginLogger.Info("Resolved NavisworksYear=" + year + ", PluginVersion=" + version);
 
                 _server = StartBridge(year, version, Dispatcher.CurrentDispatcher);
+                _selectionObserver = StartSelectionDebounceObserver();
                 NavisPluginLogger.Info("Sutra Navisworks MCP bridge started cleanly.");
             }
             catch (Exception ex)
@@ -113,6 +115,8 @@ namespace Scio.Navisworks
             NavisPluginLogger.Info("OnUnloading entered.");
             try
             {
+                var obs = Interlocked.Exchange(ref _selectionObserver, null);
+                obs?.Dispose();
                 var srv = Interlocked.Exchange(ref _server, null);
                 srv?.Dispose();
                 NavisPluginLogger.Info("Sutra Navisworks MCP bridge stopped cleanly.");
@@ -135,6 +139,16 @@ namespace Scio.Navisworks
             server.Start();
             NavisPluginLogger.Info("Named Pipe listening on '" + server.PipeName + "' with " + handlers.Count + " command(s).");
             return server;
+        }
+
+        /// <summary>
+        /// F6: Lightweight, search-free selection observer with debounce timestamp tracking.
+        /// Isolated in a NoInlining method to keep OnLoaded free of external type references.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IDisposable StartSelectionDebounceObserver()
+        {
+            return new NavisSelectionDebounceObserver();
         }
 
         private static void EnsureAssemblyResolver()

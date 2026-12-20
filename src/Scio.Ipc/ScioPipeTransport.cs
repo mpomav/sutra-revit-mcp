@@ -122,6 +122,8 @@ namespace Scio.Ipc
     /// </summary>
     public sealed class ScioPipeClient
     {
+        public const string ControlPipeSuffix = "-ctl";
+
         private readonly string _pipeName;
 
         public ScioPipeClient(string pipeName)
@@ -129,12 +131,20 @@ namespace Scio.Ipc
             _pipeName = pipeName ?? throw new ArgumentNullException(nameof(pipeName));
         }
 
+        public static string GetControlPipeName(string pipeName) => (pipeName ?? string.Empty) + ControlPipeSuffix;
+
         public async Task<ToolResponse> SendAsync(ToolRequest request, int connectTimeoutMs = 5000, CancellationToken ct = default)
         {
+            int effectiveTimeoutMs = Math.Max(request.TimeoutMs, connectTimeoutMs);
+            if (!request.DeadlineUtc.HasValue)
+            {
+                request.DeadlineUtc = DateTime.UtcNow.AddMilliseconds(effectiveTimeoutMs);
+            }
+
             using (var client = CreateSecuredClientStream(_pipeName))
             using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                timeoutCts.CancelAfter(Math.Max(request.TimeoutMs, connectTimeoutMs));
+                timeoutCts.CancelAfter(effectiveTimeoutMs);
 
                 try
                 {
@@ -155,10 +165,75 @@ namespace Scio.Ipc
                         $"Failed to connect to Revit IPC pipe '{_pipeName}': {ex.Message}");
                 }
 
-                await PipeFraming.WriteMessageAsync(client, request, timeoutCts.Token).ConfigureAwait(false);
-                var response = await PipeFraming.ReadMessageAsync<ToolResponse>(client, timeoutCts.Token).ConfigureAwait(false);
-                return response ?? ToolResponse.Failure(request.RequestId, "empty_response", "Revit closed the IPC connection without a reply.");
+                try
+                {
+                    await PipeFraming.WriteMessageAsync(client, request, timeoutCts.Token).ConfigureAwait(false);
+                    var response = await PipeFraming.ReadMessageAsync<ToolResponse>(client, timeoutCts.Token).ConfigureAwait(false);
+                    return response ?? ToolResponse.Failure(request.RequestId, "empty_response", "Revit closed the IPC connection without a reply.");
+                }
+                catch (OperationCanceledException)
+                {
+                    bool cancelSent = await TrySendCancelAsync(_pipeName, request.RequestId).ConfigureAwait(false);
+                    string code = ct.IsCancellationRequested ? "cancelled" : "timeout";
+                    string msg = ct.IsCancellationRequested
+                        ? $"Revit request '{request.Tool}' ({request.RequestId}) was cancelled."
+                        : $"Revit request '{request.Tool}' ({request.RequestId}) timed out after {effectiveTimeoutMs} ms.";
+                    return ToolResponse.Failure(
+                        request.RequestId,
+                        code,
+                        msg,
+                        details: new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["request_id"] = request.RequestId,
+                            ["timeout_ms"] = effectiveTimeoutMs,
+                            ["cancel_sent"] = cancelSent
+                        });
+                }
             }
+        }
+
+        public static async Task<ToolResponse?> TrySendControlAsync(
+            string mainPipeName,
+            ToolRequest request,
+            int timeoutMs = 2500,
+            CancellationToken ct = default)
+        {
+            string ctrlPipe = GetControlPipeName(mainPipeName);
+            using (var client = CreateSecuredClientStream(ctrlPipe))
+            using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                timeoutCts.CancelAfter(Math.Max(500, timeoutMs));
+                try
+                {
+                    await client.ConnectAsync(Math.Min(1500, timeoutMs), timeoutCts.Token).ConfigureAwait(false);
+                    await PipeFraming.WriteMessageAsync(client, request, timeoutCts.Token).ConfigureAwait(false);
+                    return await PipeFraming.ReadMessageAsync<ToolResponse>(client, timeoutCts.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        public static async Task<bool> TrySendCancelAsync(string mainPipeName, string? requestId, bool cancelAll = false, int timeoutMs = 1500)
+        {
+            if (string.IsNullOrWhiteSpace(mainPipeName))
+                return false;
+            if (!cancelAll && string.IsNullOrWhiteSpace(requestId))
+                return false;
+
+            var args = new Newtonsoft.Json.Linq.JObject { ["all"] = cancelAll };
+            if (!string.IsNullOrWhiteSpace(requestId)) args["request_id"] = requestId;
+
+            var cancelReq = new ToolRequest
+            {
+                Tool = "_scio_cancel",
+                TimeoutMs = timeoutMs,
+                Arguments = args
+            };
+            var reply = await TrySendControlAsync(mainPipeName, cancelReq, timeoutMs, CancellationToken.None).ConfigureAwait(false);
+            return reply != null && reply.Ok;
         }
 
         private static NamedPipeClientStream CreateSecuredClientStream(string pipeName)

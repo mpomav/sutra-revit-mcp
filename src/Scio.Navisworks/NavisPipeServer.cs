@@ -32,11 +32,17 @@ namespace Scio.Navisworks
         private readonly string _token;
         private readonly string _startedUtc;
         private readonly string _pipeName;
+        private readonly string _controlPipeName;
+        private readonly NavisRequestRegistry _cancelRegistry = new NavisRequestRegistry();
+        private readonly NavisBusyTracker _busyTracker = new NavisBusyTracker();
         private string _discoveryFile;
         private Thread _thread;
+        private Thread _controlThread;
         private volatile bool _running;
+        private int _queuedRequests;
 
         public string PipeName => _pipeName;
+        public string ControlPipeName => _controlPipeName;
 
         public NavisPipeServer(
             Dictionary<string, Func<JObject, JObject>> handlers,
@@ -51,27 +57,35 @@ namespace Scio.Navisworks
             _token = GenerateToken();
             _startedUtc = DateTime.UtcNow.ToString("o");
             _pipeName = "ScioNavis-" + Process.GetCurrentProcess().Id;
+            _controlPipeName = _pipeName + "-ctl";
         }
 
         public void Start()
         {
             _running = true;
             PublishDiscovery();
-            _thread = new Thread(AcceptLoop) { IsBackground = true, Name = "ScioNavis.PipeServer" };
+            _thread = new Thread(() => AcceptLoop(_pipeName, isControlPipe: false)) { IsBackground = true, Name = "ScioNavis.PipeServer" };
             _thread.Start();
+            _controlThread = new Thread(() => AcceptLoop(_controlPipeName, isControlPipe: true)) { IsBackground = true, Name = "ScioNavis.ControlPipeServer" };
+            _controlThread.Start();
         }
 
         public void Stop()
         {
             _running = false;
+            WakePipe(_pipeName);
+            WakePipe(_controlPipeName);
+            DeleteDiscovery();
+        }
+
+        private static void WakePipe(string pipeName)
+        {
             try
             {
-                using (var c = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut))
+                using (var c = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut))
                     c.Connect(200);
             }
             catch { }
-
-            DeleteDiscovery();
         }
 
         public void Dispose()
@@ -99,6 +113,7 @@ namespace Scio.Navisworks
                     ["year"] = _navisYear,
                     ["cad_year"] = _navisYear,
                     ["pipe_name"] = _pipeName,
+                    ["control_pipe_name"] = _controlPipeName,
                     ["auth_token"] = _token,
                     ["pid"] = pid,
                     ["addin_version"] = _addinVersion,
@@ -143,7 +158,7 @@ namespace Scio.Navisworks
             catch { }
         }
 
-        private NamedPipeServerStream CreateServerStream()
+        private static NamedPipeServerStream CreateServerStream(string pipeName)
         {
             var ps = new PipeSecurity();
             var userSid = WindowsIdentity.GetCurrent().User;
@@ -151,7 +166,7 @@ namespace Scio.Navisworks
                 ps.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.FullControl, AccessControlType.Allow));
 
             return new NamedPipeServerStream(
-                _pipeName,
+                pipeName,
                 PipeDirection.InOut,
                 NamedPipeServerStream.MaxAllowedServerInstances,
                 PipeTransmissionMode.Byte,
@@ -161,14 +176,14 @@ namespace Scio.Navisworks
                 ps);
         }
 
-        private void AcceptLoop()
+        private void AcceptLoop(string pipeName, bool isControlPipe)
         {
             while (_running)
             {
                 NamedPipeServerStream server = null;
                 try
                 {
-                    server = CreateServerStream();
+                    server = CreateServerStream(pipeName);
                     server.WaitForConnection();
                     if (!_running)
                     {
@@ -178,19 +193,22 @@ namespace Scio.Navisworks
 
                     NamedPipeServerStream conn = server;
                     server = null;
-                    if (!_clientSlots.Wait(0))
+                    if (!isControlPipe && !_clientSlots.Wait(0))
                     {
                         SafeClose(conn);
                         continue;
                     }
                     new Thread(() =>
                     {
-                        try { HandleConnection(conn); }
-                        finally { _clientSlots.Release(); }
+                        try { HandleConnection(conn, isControlPipe); }
+                        finally
+                        {
+                            if (!isControlPipe) _clientSlots.Release();
+                        }
                     })
                     {
                         IsBackground = true,
-                        Name = "ScioNavis.PipeWorker"
+                        Name = isControlPipe ? "ScioNavis.ControlWorker" : "ScioNavis.PipeWorker"
                     }.Start();
                 }
                 catch
@@ -201,7 +219,7 @@ namespace Scio.Navisworks
             }
         }
 
-        private void HandleConnection(NamedPipeServerStream pipe)
+        private void HandleConnection(NamedPipeServerStream pipe, bool isControlPipe)
         {
             try
             {
@@ -222,27 +240,54 @@ namespace Scio.Navisworks
 
                 string id = (string)req["id"];
                 string token = (string)req["token"];
-                string command = (string)req["command"];
+                string command = ((string)req["command"] ?? string.Empty).Trim();
                 var parameters = req["params"] as JObject ?? new JObject();
+                DateTime? deadlineUtc = TryParseDeadlineUtc(req["deadline_utc"]);
 
                 if (!FixedTimeEquals(token, _token))
                 {
-                    WriteReply(pipe, MakeError(id, "Unauthorized: invalid auth token."));
+                    WriteReply(pipe, MakeError(id, "Unauthorized: invalid auth token.", "unauthorized"));
                     return;
                 }
 
-                if (string.IsNullOrWhiteSpace(command) || !_handlers.TryGetValue(command.Trim(), out var handler))
+                // Out-of-band health: NEVER touches Navisworks UI thread.
+                if (string.Equals(command, "scio_health", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(command, "health", StringComparison.OrdinalIgnoreCase))
                 {
-                    WriteReply(pipe, MakeError(id, "Unknown Navisworks command: " + command));
+                    WriteReply(pipe, new JObject
+                    {
+                        ["id"] = id,
+                        ["success"] = true,
+                        ["data"] = BuildOffThreadHealth(),
+                        ["error"] = null
+                    });
                     return;
                 }
 
-                // Out-of-band search cancellation: runs immediately on the pipe worker thread
-                // without waiting for a potentially busy Navisworks UI Dispatcher.
-                if (string.Equals(command.Trim(), "navis_search", StringComparison.OrdinalIgnoreCase) &&
-                    parameters.Value<bool?>("cancel") == true)
+                // Out-of-band cancellation for any request_id (or all active requests):
+                // runs immediately on the pipe/control worker thread without waiting for UI Dispatcher.
+                if (string.Equals(command, "cancel", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(command, "_scio_cancel", StringComparison.OrdinalIgnoreCase) ||
+                    (string.Equals(command, "navis_search", StringComparison.OrdinalIgnoreCase) &&
+                     parameters.Value<bool?>("cancel") == true))
                 {
+                    string targetReqId = parameters.Value<string>("request_id");
+                    bool cancelAll = parameters.Value<bool?>("all") == true || string.IsNullOrWhiteSpace(targetReqId);
+                    bool found = false;
+                    int cancelledCount = 0;
+
+                    if (cancelAll)
+                    {
+                        cancelledCount = _cancelRegistry.CancelAll();
+                        found = cancelledCount > 0;
+                    }
+                    else
+                    {
+                        found = _cancelRegistry.Cancel(targetReqId);
+                        cancelledCount = found ? 1 : 0;
+                    }
                     NavisCommands.RequestCancelSearch();
+
                     WriteReply(pipe, new JObject
                     {
                         ["id"] = id,
@@ -251,34 +296,138 @@ namespace Scio.Navisworks
                         {
                             ["cancelled"] = true,
                             ["out_of_band"] = true,
-                            ["message"] = "Cancellation signal dispatched immediately to active Navisworks search."
+                            ["request_id"] = targetReqId,
+                            ["matched_active"] = found,
+                            ["cancelled_count"] = cancelledCount,
+                            ["message"] = "Cancellation signal dispatched immediately to Navisworks."
                         },
                         ["error"] = null
                     });
                     return;
                 }
 
-                JObject data;
-                try
+                if (isControlPipe)
                 {
-                    if (_uiDispatcher != null && !_uiDispatcher.CheckAccess())
-                        data = _uiDispatcher.Invoke(() => handler(parameters));
-                    else
-                        data = handler(parameters);
-                }
-                catch (Exception ex)
-                {
-                    WriteReply(pipe, MakeError(id, ex.Message));
+                    WriteReply(pipe, MakeError(id, "Unsupported control command: " + command, "unknown_control_command"));
                     return;
                 }
 
-                WriteReply(pipe, new JObject
+                if (string.IsNullOrWhiteSpace(command) || !_handlers.TryGetValue(command, out var handler))
                 {
-                    ["id"] = id,
-                    ["success"] = true,
-                    ["data"] = data,
-                    ["error"] = null
-                });
+                    WriteReply(pipe, MakeError(id, "Unknown Navisworks command: " + command, "unknown_tool"));
+                    return;
+                }
+
+                // Discard expired requests before touching the UI thread.
+                if (deadlineUtc.HasValue && DateTime.UtcNow > deadlineUtc.Value)
+                {
+                    NavisPluginLogger.Warn($"expired_in_queue {id} {command}");
+                    WriteReply(pipe, MakeError(id, "Request expired in queue before execution (deadline_utc passed).", "expired_in_queue"));
+                    return;
+                }
+
+                // Single-flight gate: if Navisworks is already busy, fail fast with "busy" instead of queuing.
+                int queuedSnapshot = Volatile.Read(ref _queuedRequests);
+                if (!_busyTracker.TryBegin(id, command, out var busySnap, queuedSnapshot))
+                {
+                    var busyData = busySnap.ToJson();
+                    busyData["queue_length"] = queuedSnapshot;
+                    WriteReply(pipe, MakeError(
+                        id,
+                        $"Navisworks host is busy executing '{busySnap.CurrentOperation}' ({busySnap.CurrentElapsedMs} ms elapsed). Poll scio_health and retry when idle.",
+                        "busy",
+                        busyData));
+                    return;
+                }
+
+                Interlocked.Increment(ref _queuedRequests);
+                bool dequeuedOnUi = false;
+                using (var cts = _cancelRegistry.Register(id, deadlineUtc))
+                {
+                    try
+                    {
+                        if (deadlineUtc.HasValue && DateTime.UtcNow > deadlineUtc.Value)
+                        {
+                            WriteReply(pipe, MakeError(id, "Request expired in queue before execution (deadline_utc passed).", "expired_in_queue"));
+                            return;
+                        }
+                        if (cts.IsCancellationRequested)
+                        {
+                            WriteReply(pipe, MakeError(id, "Request was cancelled before execution.", "cancelled"));
+                            return;
+                        }
+
+                        JObject data = null;
+                        string earlyErrorCode = null;
+                        string earlyErrorMsg = null;
+
+                        Action runOnUi = () =>
+                        {
+                            dequeuedOnUi = true;
+                            Interlocked.Decrement(ref _queuedRequests);
+                            if (deadlineUtc.HasValue && DateTime.UtcNow > deadlineUtc.Value)
+                            {
+                                earlyErrorCode = "expired_in_queue";
+                                earlyErrorMsg = "Request expired in queue before UI execution (deadline_utc passed).";
+                                return;
+                            }
+                            if (cts.IsCancellationRequested)
+                            {
+                                earlyErrorCode = "cancelled";
+                                earlyErrorMsg = "Request was cancelled before UI execution.";
+                                return;
+                            }
+
+                            using (NavisCancellation.Enter(cts.Token))
+                            {
+                                data = handler(parameters);
+                            }
+                        };
+
+                        try
+                        {
+                            if (_uiDispatcher != null && !_uiDispatcher.CheckAccess())
+                                _uiDispatcher.Invoke(runOnUi);
+                            else
+                                runOnUi();
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            WriteReply(pipe, MakeError(id, $"Navisworks command '{command}' was cancelled.", "cancelled"));
+                            return;
+                        }
+                        catch (Exception ex)
+                        {
+                            if (ex.InnerException is OperationCanceledException)
+                            {
+                                WriteReply(pipe, MakeError(id, $"Navisworks command '{command}' was cancelled.", "cancelled"));
+                                return;
+                            }
+                            WriteReply(pipe, MakeError(id, ex.Message, "navis_command_exception"));
+                            return;
+                        }
+
+                        if (earlyErrorCode != null)
+                        {
+                            WriteReply(pipe, MakeError(id, earlyErrorMsg, earlyErrorCode));
+                            return;
+                        }
+
+                        WriteReply(pipe, new JObject
+                        {
+                            ["id"] = id,
+                            ["success"] = true,
+                            ["data"] = data,
+                            ["error"] = null
+                        });
+                    }
+                    finally
+                    {
+                        if (!dequeuedOnUi) Interlocked.Decrement(ref _queuedRequests);
+                        _cancelRegistry.Unregister(id, cts);
+                        _busyTracker.End(id);
+                    }
+                }
             }
             catch { }
             finally
@@ -287,13 +436,75 @@ namespace Scio.Navisworks
             }
         }
 
-        private static JObject MakeError(string id, string error) => new JObject
+        private JObject BuildOffThreadHealth()
         {
-            ["id"] = id,
-            ["success"] = false,
-            ["data"] = null,
-            ["error"] = error
-        };
+            var snap = _busyTracker.GetSnapshot(Math.Max(0, Volatile.Read(ref _queuedRequests)));
+            int.TryParse(_navisYear, out int yearNum);
+            JObject currentObj = snap.Busy
+                ? new JObject
+                {
+                    ["request_id"] = snap.CurrentRequestId,
+                    ["tool"] = snap.CurrentOperation,
+                    ["elapsed_ms"] = snap.CurrentElapsedMs
+                }
+                : null;
+            var obj = new JObject
+            {
+                ["status"] = "ok",
+                ["host"] = "navisworks",
+                ["pid"] = Process.GetCurrentProcess().Id,
+                ["year"] = yearNum > 0 ? (JToken)yearNum : _navisYear,
+                ["navisworks_year"] = _navisYear,
+                ["addin_version"] = _addinVersion,
+                ["pipe_name"] = _pipeName,
+                ["control_pipe_name"] = _controlPipeName,
+                ["out_of_band"] = true,
+                ["busy"] = snap.Busy,
+                ["current"] = currentObj,
+                ["queue_length"] = snap.QueuedRequests,
+                ["modal_dialog"] = null,
+                ["current_operation"] = snap.CurrentOperation,
+                ["current_request_id"] = snap.CurrentRequestId,
+                ["current_started_utc"] = snap.CurrentStartedUtc?.ToString("O"),
+                ["current_elapsed_ms"] = snap.CurrentElapsedMs,
+                ["queued_requests"] = snap.QueuedRequests
+            };
+            return obj;
+        }
+
+        private static DateTime? TryParseDeadlineUtc(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null) return null;
+            if (token.Type == JTokenType.Date)
+            {
+                var dt = token.Value<DateTime>();
+                return dt.Kind == DateTimeKind.Utc ? dt : dt.ToUniversalTime();
+            }
+            string raw = token.ToString();
+            if (DateTime.TryParse(
+                raw,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal,
+                out var parsed))
+            {
+                return parsed;
+            }
+            return null;
+        }
+
+        private static JObject MakeError(string id, string error, string errorCode = null, JToken data = null)
+        {
+            var obj = new JObject
+            {
+                ["id"] = id,
+                ["success"] = false,
+                ["data"] = data,
+                ["error"] = error
+            };
+            if (!string.IsNullOrWhiteSpace(errorCode))
+                obj["error_code"] = errorCode;
+            return obj;
+        }
 
         private static string ReadBoundedLine(Stream stream, int maxBytes)
         {

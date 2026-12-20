@@ -130,7 +130,7 @@ namespace Scio.Core.Tests
                 Assert.Equal("1", cSrvs["sutra"]!["env"]!.Value<string>("SCIO_CUSTOM_FLAG"));
                 Assert.Equal("facade", cSrvs["sutra"]!["env"]!.Value<string>("SCIO_SCHEMA_MODE"));
 
-                // Antigravity: sutra added alongside autodesk-revit, revit-mcp-python, nonicatab-revit
+                // Antigravity (legacy): sutra added alongside autodesk-revit, revit-mcp-python, nonicatab-revit
                 var aObj = JObject.Parse(File.ReadAllText(agyCfg));
                 var aSrvs = (JObject)aObj["mcpServers"]!;
                 Assert.NotNull(aSrvs["autodesk-revit"]);
@@ -138,6 +138,127 @@ namespace Scio.Core.Tests
                 Assert.NotNull(aSrvs["nonicatab-revit"]);
                 Assert.NotNull(aSrvs["sutra"]);
                 Assert.Equal("codemode", aSrvs["sutra"]!["env"]!.Value<string>("SCIO_SCHEMA_MODE"));
+
+                // Antigravity (current ~/.gemini/config/mcp_config.json): always written too
+                string agyCurrentCfg = Path.Combine(userProf, ".gemini", "config", "mcp_config.json");
+                Assert.True(File.Exists(agyCurrentCfg));
+                var aCurObj = JObject.Parse(File.ReadAllText(agyCurrentCfg));
+                Assert.NotNull(aCurObj["mcpServers"]!["sutra"]);
+                Assert.Equal(exe, aCurObj["mcpServers"]!["sutra"]!.Value<string>("command"));
+            }
+            finally
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void Configure_AutoDetectsAntigravityFromGeminiConfigAndMigratesLegacyKey()
+        {
+            string tmp = CreateTempDir("agy_cur");
+            try
+            {
+                string userProf = Path.Combine(tmp, "User");
+                string appData = Path.Combine(userProf, "AppData", "Roaming");
+                string localAppData = Path.Combine(userProf, "AppData", "Local");
+
+                // Only ~/.gemini/config exists (no ~/.gemini/antigravity)
+                string agyCurrentDir = Path.Combine(userProf, ".gemini", "config");
+                Directory.CreateDirectory(agyCurrentDir);
+                string agyCurrentCfg = Path.Combine(agyCurrentDir, "mcp_config.json");
+                File.WriteAllText(agyCurrentCfg, @"{""mcpServers"":{""codegraph"":{""command"":""codegraph""},""scio-revit"":{""command"":""old.exe"",""args"":[]}}}");
+
+                string exe = @"C:UsersUserAppDataLocalProgramsScioMCPserverscio-revit-mcp.exe";
+                var res = McpClientConfigurator.Configure(
+                    serverExe: exe,
+                    clientsCsv: null,
+                    autoDetect: true,
+                    schemaMode: "codemode",
+                    forceSchemaMode: false,
+                    userProfileOverride: userProf,
+                    appDataOverride: appData,
+                    localAppDataOverride: localAppData);
+
+                Assert.Empty(res.Failed);
+                Assert.Contains("Antigravity", res.Configured);
+
+                var obj = JObject.Parse(File.ReadAllText(agyCurrentCfg));
+                var srvs = (JObject)obj["mcpServers"]!;
+                Assert.NotNull(srvs["codegraph"]);
+                Assert.Null(srvs["scio-revit"]);
+                Assert.NotNull(srvs["sutra"]);
+                Assert.Equal(exe, srvs["sutra"]!.Value<string>("command"));
+
+                // Must not create legacy folder when it did not exist
+                Assert.False(File.Exists(Path.Combine(userProf, ".gemini", "antigravity", "mcp_config.json")));
+            }
+            finally
+            {
+                try { Directory.Delete(tmp, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void Configure_SupportsCustomConfigFoldersAndDirectFiles()
+        {
+            string tmp = CreateTempDir("custom_mcp");
+            try
+            {
+                string userProf = Path.Combine(tmp, "User");
+                string appData = Path.Combine(userProf, "AppData", "Roaming");
+                string localAppData = Path.Combine(userProf, "AppData", "Local");
+
+                // 1) Folder containing an existing claude_desktop_config.json
+                string folderWithClaude = Path.Combine(tmp, "portable-claude");
+                Directory.CreateDirectory(folderWithClaude);
+                string claudeFile = Path.Combine(folderWithClaude, "claude_desktop_config.json");
+                File.WriteAllText(claudeFile, @"{""mcpServers"":{""other"":{""command"":""other.exe""}}}");
+
+                // 2) Empty folder -> should create mcp_config.json
+                string emptyFolder = Path.Combine(tmp, "custom-agy");
+                Directory.CreateDirectory(emptyFolder);
+
+                // 3) Direct VS Code style file using "servers" root key
+                string directVsCodeFile = Path.Combine(tmp, "User", "mcp.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(directVsCodeFile)!);
+                File.WriteAllText(directVsCodeFile, @"{""servers"":{""existing"":{""type"":""stdio"",""command"":""node""}}}");
+
+                // 4) Folder containing a Codex config.toml
+                string codexCustomFolder = Path.Combine(tmp, "custom-codex");
+                Directory.CreateDirectory(codexCustomFolder);
+                string codexToml = Path.Combine(codexCustomFolder, "config.toml");
+                File.WriteAllText(codexToml, "[mcp_servers.other]\ncommand = \"other.exe\"\n");
+
+                string exe = @"C:\Users\User\AppData\Local\Programs\Scio\MCP\server\scio-revit-mcp.exe";
+                var res = McpClientConfigurator.Configure(
+                    serverExe: exe,
+                    clientsCsv: "",
+                    autoDetect: false,
+                    schemaMode: "codemode",
+                    forceSchemaMode: true,
+                    userProfileOverride: userProf,
+                    appDataOverride: appData,
+                    localAppDataOverride: localAppData,
+                    customConfigs: new[] { folderWithClaude, emptyFolder, directVsCodeFile, codexCustomFolder });
+
+                Assert.Empty(res.Failed);
+                Assert.Equal(4, res.Configured.Count);
+
+                string tomlText = File.ReadAllText(codexToml);
+                Assert.Contains("[mcp_servers.other]", tomlText);
+                Assert.Contains("[mcp_servers.sutra]", tomlText);
+
+                var cObj = JObject.Parse(File.ReadAllText(claudeFile));
+                Assert.NotNull(cObj["mcpServers"]!["other"]);
+                Assert.NotNull(cObj["mcpServers"]!["sutra"]);
+
+                string createdFile = Path.Combine(emptyFolder, "mcp_config.json");
+                Assert.True(File.Exists(createdFile));
+                Assert.NotNull(JObject.Parse(File.ReadAllText(createdFile))["mcpServers"]!["sutra"]);
+
+                var vObj = JObject.Parse(File.ReadAllText(directVsCodeFile));
+                Assert.NotNull(vObj["servers"]!["existing"]);
+                Assert.Equal("stdio", vObj["servers"]!["sutra"]!.Value<string>("type"));
             }
             finally
             {

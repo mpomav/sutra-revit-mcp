@@ -54,6 +54,7 @@ namespace Scio.Server
             string schemaMode = "codemode";
             bool forceSchemaMode = false;
             string summaryFile = string.Empty;
+            var customConfigs = new List<string>();
 
             for (int i = 1; i < args.Length; i++)
             {
@@ -70,6 +71,14 @@ namespace Scio.Server
                 {
                     if (string.Equals(a, "--server-exe", StringComparison.OrdinalIgnoreCase)) serverExe = args[++i];
                     else if (string.Equals(a, "--clients", StringComparison.OrdinalIgnoreCase)) clientsCsv = args[++i];
+                    else if (string.Equals(a, "--custom-config", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foreach (string part in args[++i].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            string trimmed = part.Trim();
+                            if (!string.IsNullOrEmpty(trimmed)) customConfigs.Add(trimmed);
+                        }
+                    }
                     else if (string.Equals(a, "--schema-mode", StringComparison.OrdinalIgnoreCase))
                     {
                         schemaMode = NormalizeSchemaMode(args[++i]);
@@ -81,7 +90,7 @@ namespace Scio.Server
 
             try
             {
-                var res = Configure(serverExe, clientsCsv, autoDetect, schemaMode, forceSchemaMode);
+                var res = Configure(serverExe, clientsCsv, autoDetect, schemaMode, forceSchemaMode, customConfigs: customConfigs);
                 if (!string.IsNullOrWhiteSpace(summaryFile))
                 {
                     WriteAtomicUtf8(summaryFile, res.Summary);
@@ -116,7 +125,8 @@ namespace Scio.Server
             bool forceSchemaMode = false,
             string? userProfileOverride = null,
             string? appDataOverride = null,
-            string? localAppDataOverride = null)
+            string? localAppDataOverride = null,
+            IEnumerable<string>? customConfigs = null)
         {
             var result = new McpConfigureResult();
             string mode = NormalizeSchemaMode(schemaMode);
@@ -143,7 +153,9 @@ namespace Scio.Server
                     requested.Add("claude-desktop");
                 if (File.Exists(Path.Combine(userProfile, ".claude.json")) || Directory.Exists(Path.Combine(userProfile, ".claude")))
                     requested.Add("claude-code");
-                if (Directory.Exists(Path.Combine(userProfile, ".gemini", "antigravity")))
+                if (Directory.Exists(Path.Combine(userProfile, ".gemini", "config")) ||
+                    Directory.Exists(Path.Combine(userProfile, ".gemini", "antigravity")) ||
+                    Directory.Exists(Path.Combine(localAppData, "Programs", "Antigravity")))
                     requested.Add("antigravity");
                 if (Directory.Exists(Path.Combine(userProfile, ".gemini")))
                     requested.Add("gemini-cli");
@@ -179,7 +191,8 @@ namespace Scio.Server
                             result.Configured.Add("Claude Code");
                             break;
                         case "antigravity":
-                            UpdateJsonMcpConfig(Path.Combine(userProfile, ".gemini", "antigravity", "mcp_config.json"), serverExe, mode, forceSchemaMode, "mcpServers", false);
+                            foreach (string p in GetAntigravityConfigPaths(userProfile))
+                                UpdateJsonMcpConfig(p, serverExe, mode, forceSchemaMode, "mcpServers", false);
                             result.Configured.Add("Antigravity");
                             break;
                         case "gemini-cli":
@@ -207,6 +220,37 @@ namespace Scio.Server
                 catch (Exception ex)
                 {
                     result.Failed.Add($"{client} ({ex.Message})");
+                }
+            }
+
+            if (customConfigs != null)
+            {
+                foreach (string rawPath in customConfigs.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var resolvedFiles = ResolveCustomConfigPaths(rawPath);
+                        foreach (string file in resolvedFiles)
+                        {
+                            if (file.EndsWith(".toml", StringComparison.OrdinalIgnoreCase))
+                            {
+                                UpdateCodexToml(file, serverExe, mode);
+                            }
+                            else
+                            {
+                                (string rootKey, bool includeTypeStdio) = DetectJsonConfigSchema(file);
+                                UpdateJsonMcpConfig(file, serverExe, mode, forceSchemaMode, rootKey, includeTypeStdio);
+                            }
+                        }
+                        string label = resolvedFiles.Count == 1
+                            ? $"Custom ({Path.GetFileName(resolvedFiles[0])})"
+                            : $"Custom ({resolvedFiles.Count} files)";
+                        result.Configured.Add(label);
+                    }
+                    catch (Exception ex)
+                    {
+                        result.Failed.Add($"custom:{rawPath} ({ex.Message})");
+                    }
                 }
             }
 
@@ -309,6 +353,73 @@ namespace Scio.Server
             }
             sb.Append(block);
             WriteAtomicUtf8(configPath, sb.ToString());
+        }
+
+        public static List<string> GetAntigravityConfigPaths(string userProfile)
+        {
+            var paths = new List<string>
+            {
+                Path.Combine(userProfile, ".gemini", "config", "mcp_config.json")
+            };
+            string legacyDir = Path.Combine(userProfile, ".gemini", "antigravity");
+            if (Directory.Exists(legacyDir))
+                paths.Add(Path.Combine(legacyDir, "mcp_config.json"));
+            return paths;
+        }
+
+        public static List<string> ResolveCustomConfigPaths(string inputPath)
+        {
+            string expanded = Environment.ExpandEnvironmentVariables(inputPath.Trim().Trim('"'));
+            if (File.Exists(expanded) ||
+                expanded.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
+                expanded.EndsWith(".toml", StringComparison.OrdinalIgnoreCase))
+                return new List<string> { expanded };
+
+            // Directory path: look for existing known MCP JSON/TOML files inside it, or default to mcp_config.json
+            string[] candidates = { "mcp_config.json", "claude_desktop_config.json", "mcp.json", "settings.json", ".claude.json", "config.toml" };
+            var found = new List<string>();
+            if (Directory.Exists(expanded))
+            {
+                foreach (string name in candidates)
+                {
+                    string candidatePath = Path.Combine(expanded, name);
+                    if (File.Exists(candidatePath))
+                        found.Add(candidatePath);
+                }
+            }
+            if (found.Count > 0)
+                return found;
+
+            return new List<string> { Path.Combine(expanded, "mcp_config.json") };
+        }
+
+        private static (string rootKey, bool includeTypeStdio) DetectJsonConfigSchema(string configPath)
+        {
+            try
+            {
+                if (File.Exists(configPath))
+                {
+                    string raw = File.ReadAllText(configPath, Encoding.UTF8);
+                    if (!string.IsNullOrWhiteSpace(raw))
+                    {
+                        var obj = JObject.Parse(raw, JsoncSettings);
+                        if (obj["servers"] is JObject && obj["mcpServers"] == null)
+                            return ("servers", true);
+                        if (obj["mcpServers"] is JObject)
+                            return ("mcpServers", false);
+                    }
+                }
+            }
+            catch { }
+
+            string fileName = Path.GetFileName(configPath);
+            string parentName = Path.GetFileName(Path.GetDirectoryName(configPath) ?? string.Empty);
+            if (string.Equals(fileName, "mcp.json", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(parentName, "User", StringComparison.OrdinalIgnoreCase))
+            {
+                return ("servers", true);
+            }
+            return ("mcpServers", false);
         }
 
         private static List<string> GetClaudeMsixDirs(string localAppData)

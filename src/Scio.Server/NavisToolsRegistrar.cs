@@ -572,6 +572,31 @@ namespace Scio.Server
   ""additionalProperties"": true
 }")
             });
+
+            registry.RegisterRemoteTool(new ToolDescriptor
+            {
+                Name = "scio_navis_optimize",
+                RemoteCommand = "navis_optimize",
+                TargetHost = "navisworks",
+                Pack = "navisworks",
+                ReadOnly = false,
+                Description = "Diagnose and optimize Navisworks session fluency. operation='audit' (read-only) scores 0-100 across RAM, native/CAD models, duplicates, heavy detail density, clash bloat, and sets; operation='optimize' (dry_run=true default) compacts clashes, hides CAD/heavy detail nodes, clears selection, and optionally resets overrides; operation='restore' unhides all.",
+                InputSchema = JObject.Parse(@"{
+  ""type"": ""object"",
+  ""properties"": {
+    ""operation"": { ""type"": ""string"", ""enum"": [""audit"", ""optimize"", ""restore""], ""default"": ""audit"" },
+    ""dry_run"": { ""type"": ""boolean"", ""default"": true },
+    ""compact_clashes"": { ""type"": ""boolean"", ""default"": true },
+    ""hide_cad"": { ""type"": ""boolean"", ""default"": true },
+    ""hide_heavy_details"": { ""type"": ""boolean"", ""default"": false },
+    ""hide_patterns"": { ""type"": ""array"", ""items"": { ""type"": ""string"" } },
+    ""clear_selection"": { ""type"": ""boolean"", ""default"": true },
+    ""reset_overrides"": { ""type"": ""boolean"", ""default"": false },
+    ""max_scan_items"": { ""type"": ""integer"", ""default"": 50000 }
+  },
+  ""additionalProperties"": true
+}")
+            });
         }
     }
 }

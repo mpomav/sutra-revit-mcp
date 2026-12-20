@@ -76,21 +76,39 @@ namespace Scio.Navisworks
             }
 
             string savedNwf = string.Empty;
+            int runningNavisYear = typeof(Document).Assembly.GetName().Version.Major + 2003;
+            bool confirmVersionUpgrade = (bool?)args["confirm_version_upgrade"] ?? false;
+            string versionWarning = string.Empty;
             if (op == "save_nwf" || op == "all")
             {
                 string nwfPath = ((string)args["nwf_path"] ?? string.Empty).Trim();
-                if (!string.IsNullOrEmpty(nwfPath))
+                string targetSavePath = !string.IsNullOrEmpty(nwfPath)
+                    ? Path.GetFullPath(nwfPath)
+                    : (op == "save_nwf" && !string.IsNullOrEmpty(doc.FileName) ? doc.FileName : string.Empty);
+
+                if (!string.IsNullOrEmpty(targetSavePath))
                 {
-                    string full = Path.GetFullPath(nwfPath);
-                    string dir = Path.GetDirectoryName(full);
+                    int? existingYear = TryDetectNwfFileYear(targetSavePath);
+                    if (existingYear.HasValue && existingYear.Value != runningNavisYear && !confirmVersionUpgrade)
+                    {
+                        throw new InvalidOperationException(
+                            $"version_upgrade_confirmation_required: '{Path.GetFileName(targetSavePath)}' was created in Navisworks {existingYear.Value}, " +
+                            $"but the active session is Navisworks {runningNavisYear}. Saving will upgrade the file format to {runningNavisYear} (irreversible for older versions). " +
+                            $"Re-run with confirm_version_upgrade: true or save to a new nwf_path.");
+                    }
+                    if (existingYear.HasValue && existingYear.Value != runningNavisYear)
+                    {
+                        versionWarning = $"Upgraded NWF from Navisworks {existingYear.Value} to {runningNavisYear} (confirmed).";
+                    }
+                    else
+                    {
+                        versionWarning = $"Saved in Navisworks {runningNavisYear} format.";
+                    }
+
+                    string dir = Path.GetDirectoryName(targetSavePath);
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                    doc.SaveFile(full);
-                    savedNwf = full;
-                }
-                else if (op == "save_nwf" && !string.IsNullOrEmpty(doc.FileName))
-                {
-                    doc.SaveFile(doc.FileName);
-                    savedNwf = doc.FileName;
+                    doc.SaveFile(targetSavePath);
+                    savedNwf = targetSavePath;
                 }
             }
 
@@ -138,12 +156,40 @@ namespace Scio.Navisworks
                 ["refreshed"] = refreshed,
                 ["refresh_note"] = refreshNote,
                 ["saved_nwf"] = savedNwf,
+                ["saved_nwf_version"] = string.IsNullOrEmpty(savedNwf) ? (JToken)JValue.CreateNull() : runningNavisYear,
+                ["version_warning"] = versionWarning,
                 ["published_nwd"] = publishedNwd,
                 ["published_size_mb"] = Math.Round(publishedBytes / (1024.0 * 1024.0), 2),
                 ["error_count"] = errors.Count,
                 ["errors"] = errors
             };
             return resp;
+        }
+
+        private static int? TryDetectNwfFileYear(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                byte[] buf = new byte[4096];
+                int read;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    read = fs.Read(buf, 0, buf.Length);
+                if (read <= 0) return null;
+
+                string ascii = System.Text.Encoding.ASCII.GetString(buf, 0, read);
+                foreach (int year in new[] { 2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020 })
+                {
+                    if (ascii.IndexOf("Navisworks " + year, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        ascii.IndexOf("NWF" + year, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        ascii.IndexOf("Nw" + (year - 2003), StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return year;
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         public static JObject ModelAudit(JObject args)
@@ -175,6 +221,7 @@ namespace Scio.Navisworks
                     {
                         foreach (string f in Directory.EnumerateFiles(rootDir, ext, SearchOption.AllDirectories))
                         {
+                            NavisCancellation.ThrowIfCancelled();
                             string full = Path.GetFullPath(f);
                             string fn = Path.GetFileName(full);
                             if (!diskByName.TryGetValue(fn, out var list))

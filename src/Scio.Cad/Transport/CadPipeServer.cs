@@ -261,7 +261,38 @@ namespace Scio.Cad.Transport
                     effectiveTimeoutMs = timeoutS * 1000;
                 }
 
-                JObject reply = _dispatcher.Execute(id, command, args, effectiveTimeoutMs);
+                if (string.Equals(command, "scio_health", StringComparison.OrdinalIgnoreCase))
+                {
+                    var snap = _dispatcher.GetBusySnapshot();
+                    int.TryParse(_cadYear, out int cadYrNum);
+                    snap["status"] = "ok";
+                    snap["host"] = _hostKind;
+                    snap["year"] = cadYrNum > 0 ? (JToken)cadYrNum : _cadYear;
+                    snap["cad_year"] = _cadYear;
+                    snap["addin_version"] = _addinVersion;
+                    snap["pid"] = Process.GetCurrentProcess().Id;
+                    snap["out_of_band"] = true;
+                    WriteReply(pipe, new JObject
+                    {
+                        ["id"] = id,
+                        ["success"] = true,
+                        ["data"] = snap,
+                        ["error"] = null
+                    });
+                    return;
+                }
+
+                DateTime? deadlineUtc = null;
+                var dlTok = req["deadline_utc"];
+                if (dlTok != null && dlTok.Type != JTokenType.Null &&
+                    DateTime.TryParse(dlTok.ToString(), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal,
+                        out var parsedDl))
+                {
+                    deadlineUtc = parsedDl;
+                }
+
+                JObject reply = _dispatcher.Execute(id, command, args, effectiveTimeoutMs, deadlineUtc);
                 WriteReply(pipe, reply);
             }
             catch (Exception ex)

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
 using Newtonsoft.Json.Linq;
 using Scio.Abstractions;
 using Scio.Revit.Sdk;
@@ -90,8 +91,11 @@ namespace Scio.Module.CoreRead
         [ScioParam("audit", "If true, runs Revit audit on open.")]
         public bool Audit { get; set; }
 
-        [ScioParam("load_links", "If false, closes all worksets on open (for workshared models) to skip loading heavy Revit links (default true).")]
+        [ScioParam("load_links", "If false, skips loading link worksets without closing model/topography worksets (default true). Separate from 'worksets'.")]
         public bool LoadLinks { get; set; } = true;
+
+        [ScioParam("worksets", "Workset open configuration for workshared models: 'all' (default), 'none', or 'last_viewed'. Separate from load_links.")]
+        public string Worksets { get; set; } = "all";
 
         [ScioParam("timeout_sec", "Optional IPC timeout in seconds for large .rvt models (30-900, default 300).")]
         public int TimeoutSec { get; set; } = 300;
@@ -111,6 +115,7 @@ namespace Scio.Module.CoreRead
             bool detach = request.Arguments.Value<bool?>("detach") ?? false;
             bool audit = request.Arguments.Value<bool?>("audit") ?? false;
             bool loadLinks = request.Arguments.Value<bool?>("load_links") ?? true;
+            string worksetsMode = (request.Arguments.Value<string>("worksets") ?? "all").Trim().ToLowerInvariant();
             bool unloadLinkFirst = request.Arguments.Value<bool?>("unload_link_first") ?? false;
 
             // T09-amp: detect if target file is currently loaded as a RevitLink in any open document.
@@ -182,24 +187,166 @@ namespace Scio.Module.CoreRead
                     ? DetachFromCentralOption.DetachAndPreserveWorksets
                     : DetachFromCentralOption.DoNotDetach
             };
-            if (!loadLinks)
+            // R5.3: 'worksets' (all|none|last_viewed) is independent of 'load_links:false' so topography/model worksets stay visible.
+            try
             {
-                try
+                if (worksetsMode == "none")
                 {
                     opts.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.CloseAllWorksets));
                 }
-                catch { }
+                else if (worksetsMode == "last_viewed")
+                {
+                    opts.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.OpenLastViewed));
+                }
+                else if (!loadLinks)
+                {
+                    var wsConfig = new WorksetConfiguration(WorksetConfigurationOption.OpenAllWorksets);
+                    var wsInfos = WorksharingUtils.GetUserWorksetInfo(modelPath);
+                    var linkWsIds = new List<WorksetId>();
+                    foreach (var ws in wsInfos)
+                    {
+                        string wn = ws.Name ?? string.Empty;
+                        if (wn.IndexOf("link", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            wn.IndexOf("rvt", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            wn.IndexOf("vincul", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            wn.IndexOf("xref", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            wn.IndexOf("cad", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            linkWsIds.Add(ws.Id);
+                        }
+                    }
+                    if (linkWsIds.Count > 0)
+                        wsConfig.Close(linkWsIds);
+                    opts.SetOpenWorksetsConfiguration(wsConfig);
+                }
+                else
+                {
+                    opts.SetOpenWorksetsConfiguration(new WorksetConfiguration(WorksetConfigurationOption.OpenAllWorksets));
+                }
             }
+            catch { /* non-workshared model or unsupported workset query */ }
+
+            var allDialogs = new JArray();
+            var otherDialogs = new JArray();
+
+            EventHandler<DialogBoxShowingEventArgs> openDialogHandler = (_, e) =>
+            {
+                string dialogId = e.DialogId ?? string.Empty;
+                string kind = e.GetType().Name;
+                string message = string.Empty;
+
+                try
+                {
+                    if (e is TaskDialogShowingEventArgs td)
+                        message = td.Message ?? string.Empty;
+                    else if (e is MessageBoxShowingEventArgs mb)
+                        message = mb.Message ?? string.Empty;
+                }
+                catch { }
+
+                // R5.1: Auto-responses are permitted ONLY when detach:true:
+                //   1) "Detach Model from Central" -> Detach and preserve worksets (CommandLink1)
+                //   2) "Central model not found" / "Cannot access central" -> OK
+                // Any other dialog is NOT answered; its DialogId and text are recorded and reported.
+                bool isDetach = IsDetachDialog(dialogId, message);
+                bool isCentralMissing = IsCentralNotFoundDialog(dialogId, message);
+                bool overridden = false;
+                int chosenResult = 0;
+
+                if (detach && isDetach)
+                {
+                    try
+                    {
+                        int[] detachCandidates = e is TaskDialogShowingEventArgs
+                            ? new[] { (int)TaskDialogResult.CommandLink1, (int)TaskDialogResult.Ok, (int)TaskDialogResult.Yes }
+                            : new[] { 1, 6 }; // IDOK, IDYES
+
+                        foreach (int code in detachCandidates)
+                        {
+                            if (e.OverrideResult(code))
+                            {
+                                overridden = true;
+                                chosenResult = code;
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                else if (detach && isCentralMissing)
+                {
+                    try
+                    {
+                        int[] okCandidates = e is TaskDialogShowingEventArgs
+                            ? new[] { (int)TaskDialogResult.Ok, (int)TaskDialogResult.Close }
+                            : new[] { 1 }; // IDOK
+                        foreach (int code in okCandidates)
+                        {
+                            if (e.OverrideResult(code))
+                            {
+                                overridden = true;
+                                chosenResult = code;
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                else
+                {
+                    string displayText = !string.IsNullOrWhiteSpace(message) ? $"{dialogId}: {message}" : dialogId;
+                    context.ReportModalDialog?.Invoke(displayText);
+                }
+
+                var entry = new JObject
+                {
+                    ["dialog_id"] = dialogId,
+                    ["kind"] = kind,
+                    ["message"] = message,
+                    ["is_detach"] = isDetach,
+                    ["is_central_missing"] = isCentralMissing,
+                    ["overridden"] = overridden,
+                    ["override_result"] = chosenResult,
+                    ["timestamp_utc"] = DateTime.UtcNow.ToString("O")
+                };
+                allDialogs.Add(entry);
+                if (!overridden)
+                    otherDialogs.Add(entry.DeepClone());
+            };
 
             Document opened;
-            if (activate)
+            bool prevCustomHandler = context.CustomDialogHandlerActive;
+            context.CustomDialogHandlerActive = true;
+            context.UiApplication.DialogBoxShowing += openDialogHandler;
+            try
             {
-                var uiDoc = context.UiApplication.OpenAndActivateDocument(modelPath, opts, false);
-                opened = uiDoc.Document;
+                if (activate)
+                {
+                    var uiDoc = context.UiApplication.OpenAndActivateDocument(modelPath, opts, false);
+                    opened = uiDoc.Document;
+                }
+                else
+                {
+                    opened = context.UiApplication.Application.OpenDocumentFile(modelPath, opts);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                opened = context.UiApplication.Application.OpenDocumentFile(modelPath, opts);
+                var errDetails = new JObject
+                {
+                    ["path"] = filePath,
+                    ["dialogs"] = allDialogs,
+                    ["other_dialogs"] = otherDialogs
+                };
+                string dialogNote = otherDialogs.Count > 0
+                    ? " Dialog(s) shown: " + string.Join(" | ", otherDialogs.Select(d => d.Value<string>("message") ?? d.Value<string>("dialog_id") ?? string.Empty).Where(s => !string.IsNullOrWhiteSpace(s)))
+                    : string.Empty;
+                return ToolResponse.Failure(request.RequestId, "open_document_failed", ex.Message + dialogNote, errDetails);
+            }
+            finally
+            {
+                context.UiApplication.DialogBoxShowing -= openDialogHandler;
+                context.CustomDialogHandlerActive = prevCustomHandler;
             }
 
             var data = new JObject
@@ -208,10 +355,49 @@ namespace Scio.Module.CoreRead
                 ["path"] = opened.PathName,
                 ["activated"] = activate,
                 ["is_workshared"] = opened.IsWorkshared,
-                ["is_family_document"] = opened.IsFamilyDocument
+                ["is_family_document"] = opened.IsFamilyDocument,
+                ["dialogs"] = allDialogs,
+                ["other_dialogs"] = otherDialogs
             };
             if (unloadedLinks.Count > 0) data["unloaded_links"] = unloadedLinks;
-            return ToolResponse.Success(request.RequestId, data, $"Opened '{opened.Title}'.");
+
+            string summary = $"Opened '{opened.Title}'.";
+            if (otherDialogs.Count > 0)
+            {
+                string texts = string.Join(" | ", otherDialogs.Select(d =>
+                {
+                    string m = d.Value<string>("message") ?? string.Empty;
+                    string id = d.Value<string>("dialog_id") ?? string.Empty;
+                    return !string.IsNullOrWhiteSpace(m) ? m : id;
+                }).Where(s => !string.IsNullOrWhiteSpace(s)));
+                summary += $" Non-detach dialog(s): {texts}";
+            }
+            return ToolResponse.Success(request.RequestId, data, summary);
+        }
+
+        internal static bool IsDetachDialog(string? dialogId, string? message)
+        {
+            string id = dialogId ?? string.Empty;
+            string msg = message ?? string.Empty;
+            if (id.IndexOf("Detach", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            if (msg.IndexOf("detach", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                msg.IndexOf("desenlazar", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            return false;
+        }
+
+        internal static bool IsCentralNotFoundDialog(string? dialogId, string? message)
+        {
+            string id = dialogId ?? string.Empty;
+            string msg = message ?? string.Empty;
+            return id.IndexOf("Central", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                   (msg.IndexOf("not found", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    msg.IndexOf("cannot access central", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    msg.IndexOf("no se puede acceder", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    msg.IndexOf("no se encontró", StringComparison.OrdinalIgnoreCase) >= 0)
+                || msg.IndexOf("Central model not found", StringComparison.OrdinalIgnoreCase) >= 0
+                || msg.IndexOf("Cannot access central", StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 

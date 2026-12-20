@@ -38,9 +38,12 @@ namespace Scio.Revit.Host
 
         private readonly Dictionary<string, IRevitCommand> _commands = new Dictionary<string, IRevitCommand>(StringComparer.Ordinal);
         private readonly ConcurrentQueue<PendingWork> _queue = new ConcurrentQueue<PendingWork>();
+        private readonly RequestCancellationRegistry _cancelRegistry = new RequestCancellationRegistry();
+        private readonly HostBusyTracker _busyTracker = new HostBusyTracker();
         private readonly int _revitYear;
         private ExternalEvent? _externalEvent;
         private int _queuedCount;
+        private volatile JObject? _cachedActiveDocument;
 
         public PermissionProfile PermissionProfile { get; set; } = PermissionProfile.SafeWrite;
         public bool IsPaused { get; set; }
@@ -82,10 +85,139 @@ namespace Scio.Revit.Host
 
         public string ContractHash => JsonSchemaBuilder.ComputeContractHash(ListDescriptors());
 
+        public Task<ToolResponse> HandleControlRequestAsync(ToolRequest request, CancellationToken ct)
+        {
+            if (string.Equals(request.Tool, "_scio_cancel", StringComparison.Ordinal) ||
+                string.Equals(request.Tool, "cancel", StringComparison.OrdinalIgnoreCase))
+            {
+                string? targetId = request.Arguments?.Value<string>("request_id");
+                bool cancelAll = request.Arguments?.Value<bool?>("all") == true || string.IsNullOrWhiteSpace(targetId);
+                int cancelledCount = cancelAll ? _cancelRegistry.CancelAll() : (_cancelRegistry.Cancel(targetId) ? 1 : 0);
+                return Task.FromResult(ToolResponse.Success(
+                    request.RequestId,
+                    new JObject
+                    {
+                        ["cancelled"] = true,
+                        ["out_of_band"] = true,
+                        ["request_id"] = targetId,
+                        ["cancelled_count"] = cancelledCount
+                    },
+                    $"Dispatched cancellation signal ({cancelledCount} active match(es))."));
+            }
+
+            if (string.Equals(request.Tool, "scio_health", StringComparison.Ordinal))
+            {
+                return Task.FromResult(BuildOffThreadHealthResponse(request.RequestId));
+            }
+
+            return Task.FromResult(ToolResponse.Refusal(
+                request.RequestId,
+                "unknown_control_command",
+                $"Control channel does not support '{request.Tool}'."));
+        }
+
+        public ToolResponse BuildOffThreadHealthResponse(string requestId)
+        {
+            var snap = _busyTracker.GetSnapshot(Math.Max(0, Volatile.Read(ref _queuedCount)));
+            var data = new JObject
+            {
+                ["status"] = "healthy",
+                ["host"] = "revit",
+                ["product"] = "Sutra — Revit MCP",
+                ["version"] = RevitBridgeApp.CurrentVersion,
+                ["year"] = _revitYear,
+                ["revit_year"] = _revitYear,
+                ["pid"] = Process.GetCurrentProcess().Id,
+                ["permission_profile"] = PermissionProfile.ToString(),
+                ["paused"] = IsPaused,
+                ["contract_hash"] = ContractHash,
+                ["registered_tools"] = _commands.Count,
+                ["loaded_modules"] = new JArray(LoadedModules),
+                ["module_load_errors"] = new JArray(ModuleLoadErrors),
+                ["active_document"] = _cachedActiveDocument?.DeepClone(),
+                ["out_of_band"] = true,
+                ["busy"] = snap.Busy,
+                ["current"] = snap.CurrentObject,
+                ["queue_length"] = snap.QueuedRequests,
+                ["modal_dialog"] = snap.ModalDialog,
+                ["current_operation"] = snap.CurrentOperation,
+                ["current_request_id"] = snap.CurrentRequestId,
+                ["current_started_utc"] = snap.CurrentStartedUtc?.ToString("O"),
+                ["current_elapsed_ms"] = snap.CurrentElapsedMs,
+                ["queued_requests"] = snap.QueuedRequests
+            };
+            if (snap.Progress != null)
+            {
+                data["progress"] = snap.Progress.ToJson();
+            }
+            var cachedUpdate = SutraUpdateChecker.TryGetCachedUpdate(RevitBridgeApp.CurrentVersion);
+            if (cachedUpdate != null && cachedUpdate.UpdateAvailable)
+            {
+                data["update_available"] = new JObject
+                {
+                    ["latest_version"] = cachedUpdate.LatestVersion,
+                    ["download_url"] = cachedUpdate.DownloadUrl,
+                    ["release_url"] = cachedUpdate.ReleaseUrl
+                };
+            }
+            string summary = snap.Busy
+                ? $"Busy on Revit {_revitYear} running '{snap.CurrentOperation}' ({snap.CurrentElapsedMs} ms, queued={snap.QueuedRequests})."
+                : $"Healthy on Revit {_revitYear} ({_commands.Count} tools, idle).";
+            return ToolResponse.Success(requestId, data, summary);
+        }
+
         public Task<ToolResponse> EnqueueAsync(ToolRequest request, CancellationToken ct)
         {
+            // Out-of-band control commands never touch Revit's UI thread.
+            if (string.Equals(request.Tool, "_scio_cancel", StringComparison.Ordinal) ||
+                string.Equals(request.Tool, "scio_health", StringComparison.Ordinal))
+            {
+                return HandleControlRequestAsync(request, ct);
+            }
+
+            if (string.Equals(request.Tool, "_scio_catalog", StringComparison.Ordinal))
+            {
+                var catalog = new JObject
+                {
+                    ["revit_year"] = _revitYear,
+                    ["contract_hash"] = ContractHash,
+                    ["permission_profile"] = PermissionProfile.ToString(),
+                    ["loaded_modules"] = new JArray(LoadedModules),
+                    ["tools"] = JArray.FromObject(ListDescriptors())
+                };
+                return Task.FromResult(ToolResponse.Success(request.RequestId, catalog, $"Catalog with {_commands.Count} tools."));
+            }
+
             if (_externalEvent == null)
                 return Task.FromResult(ToolResponse.Failure(request.RequestId, "host_not_ready", "Revit ExternalEvent dispatcher is not attached."));
+
+            if (request.IsExpired())
+            {
+                return Task.FromResult(ToolResponse.Failure(
+                    request.RequestId,
+                    "expired_in_queue",
+                    $"Request '{request.Tool}' expired before enqueue (deadline_utc {request.DeadlineUtc:O} passed)."));
+            }
+
+            // R3.3 Single-flight rule: non-job requests fail fast with "busy"; jobs may queue up to MaxJobQueue (5).
+            int currentQueued = Volatile.Read(ref _queuedCount);
+            if (!request.IsJob && (_busyTracker.IsBusy || currentQueued > 0))
+            {
+                var snap = _busyTracker.GetSnapshot(Math.Max(0, currentQueued));
+                snap.Busy = true;
+                return Task.FromResult(ToolResponse.Refusal(
+                    request.RequestId,
+                    "busy",
+                    $"Revit host is busy executing '{snap.CurrentOperation ?? "pending_request"}' ({snap.CurrentElapsedMs} ms elapsed). Poll scio_health and retry when idle.",
+                    details: snap.ToJson()));
+            }
+            if (request.IsJob && currentQueued >= HostBusySnapshot.MaxJobQueue)
+            {
+                return Task.FromResult(ToolResponse.Refusal(
+                    request.RequestId,
+                    "job_queue_full",
+                    $"Revit job queue is full (max {HostBusySnapshot.MaxJobQueue})."));
+            }
 
             if (Interlocked.Increment(ref _queuedCount) > MaxQueueDepth)
             {
@@ -113,11 +245,33 @@ namespace Scio.Revit.Host
                 if (work.Completion.Task.IsCanceled) continue;
 
                 long queuedMs = work.EnqueuedAt.ElapsedMilliseconds;
+
+                // Discard requests whose deadline_utc already passed while waiting in queue.
+                if (work.Request.IsExpired())
+                {
+                    var expiredReply = ToolResponse.Failure(
+                        work.Request.RequestId,
+                        "expired_in_queue",
+                        $"Request '{work.Request.Tool}' expired in queue (deadline_utc {work.Request.DeadlineUtc:O} passed before execution).");
+                    expiredReply.QueuedMs = queuedMs;
+                    expiredReply.ElapsedMs = 0;
+                    work.Completion.TrySetResult(expiredReply);
+                    continue;
+                }
+
                 var execSw = Stopwatch.StartNew();
                 ToolResponse reply;
+                _busyTracker.TryBegin(work.Request.RequestId, work.Request.Tool, out _, Math.Max(0, Volatile.Read(ref _queuedCount)));
 
+                using (var cts = _cancelRegistry.Register(work.Request.RequestId, work.Request.DeadlineUtc))
+                {
                 try
                 {
+                    if (cts.IsCancellationRequested)
+                    {
+                        reply = ToolResponse.Failure(work.Request.RequestId, "cancelled", $"Request '{work.Request.Tool}' was cancelled before execution.");
+                    }
+                    else
                     if (string.Equals(work.Request.Tool, "_scio_catalog", StringComparison.Ordinal))
                     {
                         var catalog = new JObject
@@ -153,7 +307,20 @@ namespace Scio.Revit.Host
                                 work.Request.Arguments.Value<string>("target_document");
                         }
 
-                        var ctx = new RevitContext(app, PermissionProfile, _revitYear);
+                        var activeDoc = app.ActiveUIDocument?.Document;
+                        _cachedActiveDocument = activeDoc == null ? null : new JObject
+                        {
+                            ["title"] = activeDoc.Title,
+                            ["path"] = activeDoc.PathName,
+                            ["is_workshared"] = activeDoc.IsWorkshared,
+                            ["is_family_document"] = activeDoc.IsFamilyDocument
+                        };
+
+                        var ctx = new RevitContext(app, PermissionProfile, _revitYear, cts.Token)
+                        {
+                            ReportModalDialog = msg => _busyTracker.SetModalDialog(msg),
+                            ReportProgress = p => _busyTracker.SetProgress(p)
+                        };
                         EventHandler<DialogBoxShowingEventArgs> onDialog = (_, e) => HandleModalDialog(e, ctx);
                         app.DialogBoxShowing += onDialog;
                         try
@@ -174,14 +341,24 @@ namespace Scio.Revit.Host
                         }
                     }
                 }
+                catch (OperationCanceledException)
+                {
+                    reply = ToolResponse.Failure(work.Request.RequestId, "cancelled", $"Request '{work.Request.Tool}' was cancelled.");
+                }
                 catch (Exception ex)
                 {
                     reply = ToolResponse.Failure(work.Request.RequestId, "revit_command_exception", ex.Message);
+                }
+                finally
+                {
+                    _cancelRegistry.Unregister(work.Request.RequestId, cts);
+                    _busyTracker.End(work.Request.RequestId);
                 }
 
                 reply.QueuedMs = queuedMs;
                 reply.ElapsedMs = execSw.ElapsedMilliseconds;
                 work.Completion.TrySetResult(reply);
+                }
             }
         }
 
@@ -189,6 +366,7 @@ namespace Scio.Revit.Host
 
         private static void HandleModalDialog(DialogBoxShowingEventArgs e, RevitContext ctx)
         {
+            if (ctx.CustomDialogHandlerActive) return;
             string dialogId = e.DialogId ?? string.Empty;
             string message = string.Empty;
             string kind = e.GetType().Name;
@@ -341,6 +519,7 @@ namespace Scio.Revit.Host
         }
 
         private ScioPipeServer? _pipeServer;
+        private ScioPipeServer? _controlPipeServer;
         private RevitCommandDispatcher? _dispatcher;
         private int _revitYear;
         private int _pid;
@@ -360,6 +539,8 @@ namespace Scio.Revit.Host
             string pipeName = SessionRegistry.BuildPipeName(_revitYear, _pid);
             _pipeServer = new ScioPipeServer(pipeName, _dispatcher.EnqueueAsync);
             _pipeServer.Start();
+            _controlPipeServer = new ScioPipeServer(ScioPipeClient.GetControlPipeName(pipeName), _dispatcher.HandleControlRequestAsync);
+            _controlPipeServer.Start();
 
             SessionRegistry.WriteBeacon(new RevitSessionBeacon
             {
@@ -436,6 +617,8 @@ namespace Scio.Revit.Host
         public Result OnShutdown(UIControlledApplication application)
         {
             SessionRegistry.RemoveBeacon(_revitYear, _pid);
+            _controlPipeServer?.Dispose();
+            _controlPipeServer = null;
             _pipeServer?.Dispose();
             _pipeServer = null;
             return Result.Succeeded;

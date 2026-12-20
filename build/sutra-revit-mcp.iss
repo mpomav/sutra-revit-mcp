@@ -7,10 +7,10 @@
 #define AppPublisher   "SCIO DC"
 #define AppUrl         "https://github.com/mpomav/sutra-revit-mcp"
 #ifndef AppVersion
-  #define AppVersion "1.6.1"
+  #define AppVersion "1.7.7"
 #endif
 #ifndef StageDir
-  #define StageDir "..\dist\sutra-1.6.1"
+  #define StageDir "..\dist\sutra-1.7.7"
 #endif
 
 [Setup]
@@ -55,10 +55,24 @@ es.CadRunning=AutoCAD / Civil 3D está abierto. Cierra todas las ventanas de Aut
 en.CadRunning=AutoCAD / Civil 3D is currently running. Close all AutoCAD / Civil 3D windows before continuing Sutra installation or upgrade.
 es.NavisRunning=Autodesk Navisworks Manage está abierto. Cierra todas las ventanas de Navisworks antes de continuar con la instalación o actualización de Sutra.
 en.NavisRunning=Autodesk Navisworks Manage is currently running. Close all Navisworks windows before continuing Sutra installation or upgrade.
-es.FinishedInstall=Sutra MCP v%1 se instaló correctamente.%n%nServidor MCP unificado (nombre en tu cliente IA: "sutra"):%n%2%n%nRevit actualizado: %3%nAutoCAD / Civil 3D actualizado: %4%nNavisworks actualizado: %5%nClientes MCP configurados: %6%nModo de herramientas: %7%n%nNota: Sutra convive con otros MCPs de Revit y en "Code Mode" expone 4 meta-herramientas (scio_*) que descubren y ejecutan bajo demanda las 165+ herramientas ahorrando >85%% de tokens.%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en el ícono de la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks.
-en.FinishedInstall=Sutra MCP v%1 was installed successfully.%n%nUnified MCP Server (registered as "sutra" in your AI client):%n%2%n%nUpdated Revit versions: %3%nUpdated AutoCAD / Civil 3D versions: %4%nUpdated Navisworks versions: %5%nConfigured MCP clients: %6%nTool visibility mode: %7%n%nNote: Sutra coexists safely with other Revit MCPs and in "Code Mode" exposes 4 meta-tools (scio_*) that discover and run all 165+ tools on demand while saving >85%% of context tokens.%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks.
-es.FinishedUpgrade=Sutra MCP se actualizó correctamente (%1 -> v%2).%n%nServidor MCP unificado (Revit + AutoCAD/Civil 3D + Navisworks):%n%3%n%nRevit actualizado: %4%nAutoCAD / Civil 3D actualizado: %5%nNavisworks actualizado: %6%nClientes MCP actualizados: %7%nModo de herramientas: %8%n%nCierra completamente tu cliente de IA (en Claude Desktop: clic derecho en la bandeja del sistema -> Salir/Quit), vuelve a abrirlo y abre Revit, AutoCAD, Civil 3D o Navisworks para cargar la nueva versión.
-en.FinishedUpgrade=Sutra MCP was upgraded successfully (%1 -> v%2).%n%nUnified MCP Server (Revit + AutoCAD/Civil 3D + Navisworks):%n%3%n%nUpdated Revit versions: %4%nUpdated AutoCAD / Civil 3D versions: %5%nUpdated Navisworks versions: %6%nUpdated MCP clients: %7%nTool visibility mode: %8%n%nFully quit your AI client (in Claude Desktop: right-click the system tray icon -> Quit), relaunch it, and open Revit, AutoCAD, Civil 3D, or Navisworks to load the new version.
+es.FinishedInstall=Sutra MCP v%1 se instaló correctamente para el usuario de Windows "%8".%n%nServidor MCP unificado (nombre en tu cliente IA: "sutra"):%n%2%n%nRevit actualizado: %3%nAutoCAD / Civil 3D actualizado: %4%nNavisworks actualizado: %5%nClientes MCP configurados: %6%nModo de herramientas: %7%n%nNota: Sutra convive con otros MCPs y en "Code Mode" expone 4 meta-herramientas (scio_*) ahorrando >85%% de tokens.%nCierra completamente tu cliente de IA (Claude Desktop: clic derecho en la bandeja -> Salir/Quit; Antigravity: Additional Options (...) -> MCP Servers -> Refresh o reinicia la app) y abre Revit, AutoCAD, Civil 3D o Navisworks.
+en.FinishedInstall=Sutra MCP v%1 was installed successfully for Windows user "%8".%n%nUnified MCP Server (registered as "sutra" in your AI client):%n%2%n%nUpdated Revit versions: %3%nUpdated AutoCAD / Civil 3D versions: %4%nUpdated Navisworks versions: %5%nConfigured MCP clients: %6%nTool visibility mode: %7%n%nNote: Sutra coexists safely with other MCPs and in "Code Mode" exposes 4 meta-tools (scio_*) saving >85%% of context tokens.%nFully quit your AI client (Claude Desktop: right-click system tray icon -> Quit; Antigravity: Additional Options (...) -> MCP Servers -> Refresh or restart the app) and open Revit, AutoCAD, Civil 3D, or Navisworks.
+es.FinishedUpgrade=Sutra MCP se actualizó correctamente (%1 -> v%2) para el usuario "%9".%n%nServidor MCP unificado (Revit + AutoCAD/Civil 3D + Navisworks):%n%3%n%nRevit actualizado: %4%nAutoCAD / Civil 3D actualizado: %5%nNavisworks actualizado: %6%nClientes MCP actualizados: %7%nModo de herramientas: %8%n%nCierra completamente tu cliente de IA (Claude Desktop: bandeja -> Salir/Quit; Antigravity: MCP Servers -> Refresh o reinicia la app) y abre Revit, AutoCAD, Civil 3D o Navisworks para cargar la nueva versión.
+en.FinishedUpgrade=Sutra MCP was upgraded successfully (%1 -> v%2) for Windows user "%9".%n%nUnified MCP Server (Revit + AutoCAD/Civil 3D + Navisworks):%n%3%n%nUpdated Revit versions: %4%nUpdated AutoCAD / Civil 3D versions: %5%nUpdated Navisworks versions: %6%nUpdated MCP clients: %7%nTool visibility mode: %8%n%nFully quit your AI client (Claude Desktop: tray -> Quit; Antigravity: MCP Servers -> Refresh or restart the app) and open Revit, AutoCAD, Civil 3D, or Navisworks to load the new version.
+es.CustomMcpPageTitle=Carpetas de configuración MCP adicionales (opcional)
+en.CustomMcpPageTitle=Additional MCP Config Folders (Optional)
+es.CustomMcpPageSubtitle=Si tu cliente de IA guarda su archivo MCP en otra carpeta, búscala aquí para evitar problemas de ruta.
+en.CustomMcpPageSubtitle=If your AI client stores its MCP config file in another folder, browse for it here to avoid path issues.
+es.CustomMcpPageDesc=Puedes dejar estos campos vacíos si ya seleccionaste tus clientes en el paso anterior. Si eliges una carpeta (ej. ~/.gemini/config, %APPDATA%\Claude, ~/.codex o una instalación portátil), Sutra detectará automáticamente mcp_config.json, claude_desktop_config.json, mcp.json, settings.json, .claude.json o config.toml dentro de ella (o creará mcp_config.json). También puedes pegar la ruta exacta de un archivo .json o .toml:
+en.CustomMcpPageDesc=You can leave these fields blank if you already selected your clients on the previous step. If you browse to a folder (e.g. ~/.gemini/config, %APPDATA%\Claude, ~/.codex, or a portable install), Sutra automatically detects mcp_config.json, claude_desktop_config.json, mcp.json, settings.json, .claude.json, or config.toml inside it (or creates mcp_config.json). You can also paste an exact .json or .toml file path:
+es.CustomMcpFolder1=Carpeta o archivo MCP adicional 1 (opcional):
+en.CustomMcpFolder1=Additional MCP folder or file 1 (optional):
+es.CustomMcpFolder2=Carpeta o archivo MCP adicional 2 (opcional):
+en.CustomMcpFolder2=Additional MCP folder or file 2 (optional):
+es.NoMcpSelectedWarn=No seleccionaste ningún cliente de IA ni indicaste una carpeta MCP adicional.%n%nSi continúas, Sutra se instalará en Revit/CAD/Navisworks pero NO se registrará en ningún cliente de IA.%n%n¿Deseas continuar sin configurar clientes MCP? (Haz clic en "No" para volver y seleccionar uno).
+en.NoMcpSelectedWarn=You did not select any AI client or specify an additional MCP folder.%n%nIf you continue, Sutra will install the Revit/CAD/Navisworks add-ins, but will NOT be registered in any AI client.%n%nDo you want to continue without configuring any MCP client? (Click "No" to go back and select one).
+es.AdminWarn=Aviso: Estás ejecutando el instalador con privilegios de Administrador bajo el usuario de Windows "%1".%n%nSutra se instala por usuario (sin requerir administrador) en:%n%2%n%nSi usaste "Ejecutar como administrador" con otra cuenta de TI, los archivos de Revit y MCP se guardarán en el perfil de "%1" y no en el del usuario real.%n%n¿Deseas continuar de todos modos?
+en.AdminWarn=Notice: You are running the installer with Administrator privileges under Windows user "%1".%n%nSutra installs per-user (no admin needed) into:%n%2%n%nIf you used "Run as administrator" with a different IT account, Revit and MCP files will be written to "%1"'s profile instead of the actual user.%n%nDo you want to continue anyway?
 es.NoRevitFound=ninguna detectada (2023–2027)
 en.NoRevitFound=none detected (2023–2027)
 es.NoCadFound=ninguna detectada (2023–2026)
@@ -139,6 +153,7 @@ var
   SelectedSchemaMode: string;
   PreviousVersion: string;
   McpClientsPage: TInputOptionWizardPage;
+  CustomMcpDirPage: TInputDirWizardPage;
   SchemaModePage: TInputOptionWizardPage;
   McpClientKeys: array[0..7] of string;
 
@@ -186,6 +201,14 @@ end;
 function InitializeSetup(): Boolean;
 begin
   Result := True;
+  if IsAdmin and (not WizardSilent) then
+  begin
+    if MsgBox(FmtMessage(CustomMessage('AdminWarn'), [ExpandConstant('{%USERNAME}'), ExpandConstant('{localappdata}\Programs\Scio\MCP')]), mbInformation, MB_YESNO) = IDNO then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
   PreviousVersion := DetectPreviousVersion();
   while IsProcessRunning('Revit.exe') do
   begin
@@ -637,7 +660,7 @@ begin
 
   McpClientsPage.Add('Claude Desktop (AppData / Microsoft Store)');
   McpClientsPage.Add('Claude Code (~/.claude.json)');
-  McpClientsPage.Add('Antigravity (~/.gemini/antigravity/mcp_config.json)');
+  McpClientsPage.Add('Antigravity (~/.gemini/config/mcp_config.json)');
   McpClientsPage.Add('Gemini CLI (~/.gemini/settings.json)');
   McpClientsPage.Add('Cursor (~/.cursor/mcp.json)');
   McpClientsPage.Add('Windsurf (~/.codeium/windsurf/mcp_config.json)');
@@ -646,15 +669,30 @@ begin
 
   McpClientsPage.Values[0] := DirExists(ExpandConstant('{userappdata}\Claude')) or HasClaudeMsixFolder();
   McpClientsPage.Values[1] := FileExists(ExpandConstant('{%USERPROFILE}\.claude.json')) or DirExists(ExpandConstant('{%USERPROFILE}\.claude'));
-  McpClientsPage.Values[2] := DirExists(ExpandConstant('{%USERPROFILE}\.gemini\antigravity'));
+  McpClientsPage.Values[2] :=
+    DirExists(ExpandConstant('{%USERPROFILE}\.gemini\config')) or
+    DirExists(ExpandConstant('{%USERPROFILE}\.gemini\antigravity')) or
+    DirExists(ExpandConstant('{localappdata}\Programs\Antigravity'));
   McpClientsPage.Values[3] := DirExists(ExpandConstant('{%USERPROFILE}\.gemini'));
   McpClientsPage.Values[4] := DirExists(ExpandConstant('{%USERPROFILE}\.cursor'));
   McpClientsPage.Values[5] := DirExists(ExpandConstant('{%USERPROFILE}\.codeium\windsurf'));
   McpClientsPage.Values[6] := DirExists(ExpandConstant('{userappdata}\Code\User'));
   McpClientsPage.Values[7] := DirExists(ExpandConstant('{%USERPROFILE}\.codex'));
 
-  SchemaModePage := CreateInputOptionPage(
+  CustomMcpDirPage := CreateInputDirPage(
     McpClientsPage.ID,
+    CustomMessage('CustomMcpPageTitle'),
+    CustomMessage('CustomMcpPageSubtitle'),
+    CustomMessage('CustomMcpPageDesc'),
+    False,
+    '');
+  CustomMcpDirPage.Add(CustomMessage('CustomMcpFolder1'));
+  CustomMcpDirPage.Add(CustomMessage('CustomMcpFolder2'));
+  CustomMcpDirPage.Values[0] := '';
+  CustomMcpDirPage.Values[1] := '';
+
+  SchemaModePage := CreateInputOptionPage(
+    CustomMcpDirPage.ID,
     CustomMessage('ModePageTitle'),
     CustomMessage('ModePageSubtitle'),
     CustomMessage('ModePageDesc'),
@@ -664,6 +702,40 @@ begin
   SchemaModePage.Add(CustomMessage('ModeOptFacade'));
   SchemaModePage.Add(CustomMessage('ModeOptFull'));
   SchemaModePage.SelectedValueIndex := 0;
+end;
+
+function GetCustomMcpPathsArg(): string;
+var
+  P0, P1: string;
+begin
+  Result := '';
+  P0 := Trim(CustomMcpDirPage.Values[0]);
+  P1 := Trim(CustomMcpDirPage.Values[1]);
+  if P0 <> '' then Result := P0;
+  if P1 <> '' then
+  begin
+    if Result <> '' then Result := Result + ';';
+    Result := Result + P1;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  I: Integer;
+  AnySelected: Boolean;
+begin
+  Result := True;
+  if (CurPageID = CustomMcpDirPage.ID) and (not WizardSilent) then
+  begin
+    AnySelected := (GetCustomMcpPathsArg() <> '');
+    for I := 0 to 7 do
+      if McpClientsPage.Values[I] then AnySelected := True;
+    if not AnySelected then
+    begin
+      if MsgBox(CustomMessage('NoMcpSelectedWarn'), mbConfirmation, MB_YESNO) = IDNO then
+        Result := False;
+    end;
+  end;
 end;
 
 function GetSelectedSchemaMode(): string;
@@ -679,7 +751,7 @@ end;
 procedure ConfigureSelectedMcpClients;
 var
   I, ResultCode: Integer;
-  SelectedCsv, ScriptPath, ServerExe, SummaryPath, NativeParams, PsParams: string;
+  SelectedCsv, CustomPaths, ScriptPath, ServerExe, SummaryPath, NativeParams, PsParams: string;
   SummaryBytes: AnsiString;
 begin
   ConfiguredMcpList := '';
@@ -699,8 +771,9 @@ begin
       SelectedCsv := SelectedCsv + McpClientKeys[I];
     end;
   end;
+  CustomPaths := GetCustomMcpPathsArg();
 
-  if SelectedCsv = '' then
+  if (SelectedCsv = '') and (CustomPaths = '') then
   begin
     if WizardSilent then
     begin
@@ -712,8 +785,18 @@ begin
   end
   else
   begin
-    NativeParams := '--configure-clients --server-exe "' + ServerExe + '" --clients "' + SelectedCsv + '" --schema-mode ' + SelectedSchemaMode + ' --summary-file "' + SummaryPath + '"';
-    PsParams := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ServerExe "' + ServerExe + '" -Clients "' + SelectedCsv + '" -SchemaMode ' + SelectedSchemaMode + ' -ForceSchemaMode -SummaryFile "' + SummaryPath + '"';
+    NativeParams := '--configure-clients --server-exe "' + ServerExe + '" --schema-mode ' + SelectedSchemaMode + ' --summary-file "' + SummaryPath + '"';
+    PsParams := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -ServerExe "' + ServerExe + '" -SchemaMode ' + SelectedSchemaMode + ' -ForceSchemaMode -SummaryFile "' + SummaryPath + '"';
+    if SelectedCsv <> '' then
+    begin
+      NativeParams := NativeParams + ' --clients "' + SelectedCsv + '"';
+      PsParams := PsParams + ' -Clients "' + SelectedCsv + '"';
+    end;
+    if CustomPaths <> '' then
+    begin
+      NativeParams := NativeParams + ' --custom-config "' + CustomPaths + '"';
+      PsParams := PsParams + ' -CustomConfigs "' + CustomPaths + '"';
+    end;
   end;
 
   { Primary: native C# configurator (immune to PowerShell GPO Restricted/AllSigned) }
@@ -792,10 +875,10 @@ begin
 
     if PreviousVersion <> '' then
       WizardForm.FinishedLabel.Caption :=
-        FmtMessage(CustomMessage('FinishedUpgrade'), [PreviousVersion, '{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay, SelectedSchemaMode])
+        FmtMessage(CustomMessage('FinishedUpgrade'), [PreviousVersion, '{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay, SelectedSchemaMode, ExpandConstant('{%USERNAME}')])
     else
       WizardForm.FinishedLabel.Caption :=
-        FmtMessage(CustomMessage('FinishedInstall'), ['{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay, SelectedSchemaMode]);
+        FmtMessage(CustomMessage('FinishedInstall'), ['{#AppVersion}', ServerExe, YearsDisplay, CadYearsDisplay, NavisYearsDisplay, McpDisplay, SelectedSchemaMode, ExpandConstant('{%USERNAME}')]);
   end;
 end;
 

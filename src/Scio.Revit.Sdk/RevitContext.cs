@@ -54,12 +54,21 @@ namespace Scio.Revit.Sdk
         public PermissionProfile PermissionProfile { get; }
         public int RevitYear { get; }
         public List<JObject> SuppressedDialogs { get; } = new List<JObject>();
+        public System.Threading.CancellationToken CancellationToken { get; }
+        public bool CustomDialogHandlerActive { get; set; }
+        public Action<string?>? ReportModalDialog { get; set; }
+        public Action<HostProgressInfo?>? ReportProgress { get; set; }
 
-        public RevitContext(UIApplication uiApp, PermissionProfile profile, int revitYear)
+        public RevitContext(
+            UIApplication uiApp,
+            PermissionProfile profile,
+            int revitYear,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             UiApplication = uiApp ?? throw new ArgumentNullException(nameof(uiApp));
             PermissionProfile = profile;
             RevitYear = revitYear;
+            CancellationToken = cancellationToken;
         }
 
         public Document RequireActiveDocument(string? expectedTitleOrPath = null)

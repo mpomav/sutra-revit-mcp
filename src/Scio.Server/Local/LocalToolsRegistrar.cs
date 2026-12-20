@@ -348,19 +348,57 @@ namespace Scio.Server
                 registry,
                 name: "scio_submit_job",
                 pack: "core",
-                description: "Submit a long-running tool call asynchronously and receive a job_id to poll with scio_job_status. Pass 'tool', 'arguments' (object; alias 'args' also accepted), and optional 'timeout_sec' (30-900).",
+                description: "Submit a long-running tool call asynchronously and receive a job_id to poll with scio_job_status. Pass 'tool', 'arguments' (object; alias 'args' also accepted), and optional 'job_timeout_sec' (30-10800; per-tool defaults apply, e.g. scio_ifc_batch=5400s). Non-cancellable Revit API jobs remain 'running' until Revit finishes.",
                 readOnly: false,
                 openWorld: false,
                 executor: (args, ct) => registry.Jobs.Submit(registry, args));
 
             Register(
                 registry,
+                name: "scio_file_ops",
+                pack: "local",
+                description: "Server-side file operations (copy, hash, list) with zero Revit dependency. Streams large multi-GB BIM files (RVT/IFC/NWD/NWC) with 1-4 MB buffers, SHA-256/SHA-1/MD5 verification, dry_run preview, and directory listing.",
+                readOnly: false,
+                openWorld: true,
+                executor: (args, ct) => FileOpsTool.Handle(args, ct));
+
+            Register(
+                registry,
                 name: "scio_job_status",
                 pack: "core",
-                description: "Poll status/result of an asynchronous job submitted via scio_submit_job (or list recent jobs).",
+                description: "Poll status/result, completed_utc, and output file sizes of an asynchronous job submitted via scio_submit_job or auto-promoted from scio_code_mode (or list recent jobs).",
                 readOnly: true,
                 openWorld: false,
                 executor: (args, ct) => registry.Jobs.Status(args));
+
+            registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_job_cancel",
+                    Pack = "core",
+                    Description = "Cancel a queued or cancellable running background job by job_id (F11). Reports cancellable=false with guidance for non-cancellable Revit API exports.",
+                    ReadOnly = false,
+                    OpenWorld = false,
+                    InputSchema = JObject.Parse(@"{""type"":""object"",""required"":[""job_id""],""properties"":{""job_id"":{""type"":""string"",""description"":""Job ID returned by scio_submit_job or scio_code_mode.""}}} ")
+                },
+                async (req, ct) =>
+                {
+                    try
+                    {
+                        var data = await registry.Jobs.CancelAsync(registry, req.Arguments ?? new JObject(), ct).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, data, data.Value<bool?>("cancelled") == true
+                            ? $"Cancellation requested for job '{data.Value<string>("job_id")}'."
+                            : (data.Value<string>("warning") ?? data.Value<string>("note") ?? "Job not cancelled."));
+                    }
+                    catch (ToolRefusalException ex)
+                    {
+                        return ToolResponse.Refusal(req.RequestId, "refused", ex.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        return ToolResponse.Failure(req.RequestId, "job_cancel_error", ex.Message);
+                    }
+                });
 
             Register(
                 registry,

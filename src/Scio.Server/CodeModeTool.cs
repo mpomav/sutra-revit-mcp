@@ -264,6 +264,48 @@ namespace Scio.Server
                 if (remainingMs <= 0)
                     throw new CodeModeException("timeout", $"Code Mode exceeded timeout_ms ({timeoutMs} ms).");
 
+                // R3.4: Before calling a desktop host tool, probe scio_health off-UI-thread; abort with host_busy if busy.
+                if (!registry.MockMode &&
+                    registry.RevitDispatchOverride == null &&
+                    descriptor != null &&
+                    !descriptor.ServerSide &&
+                    !string.Equals(toolName, "scio_health", StringComparison.Ordinal) &&
+                    !string.Equals(toolName, "scio_cancel", StringComparison.Ordinal))
+                {
+                    string probeHost = string.IsNullOrWhiteSpace(descriptor.TargetHost) ? "revit" : descriptor.TargetHost;
+                    var healthProbe = registry.DispatchAsync(
+                        new ToolRequest
+                        {
+                            Tool = "scio_health",
+                            Arguments = new JObject { ["host"] = probeHost },
+                            TimeoutMs = 1500
+                        },
+                        ct).GetAwaiter().GetResult();
+
+                    if (healthProbe.Ok && healthProbe.Data is JObject hData && hData.Value<bool?>("busy") == true)
+                    {
+                        string curOp = hData["current"]?.Value<string>("tool")
+                            ?? hData.Value<string>("current_operation")
+                            ?? "unknown";
+                        long curElapsed = hData["current"]?.Value<long?>("elapsed_ms")
+                            ?? hData.Value<long?>("current_elapsed_ms")
+                            ?? 0;
+                        trace.Add(new JObject
+                        {
+                            ["step"] = callCount + 1,
+                            ["tool"] = toolName,
+                            ["ok"] = false,
+                            ["blocked"] = "host_busy",
+                            ["host"] = probeHost,
+                            ["current_operation"] = curOp,
+                            ["current_elapsed_ms"] = curElapsed
+                        });
+                        throw new CodeModeException(
+                            "host_busy",
+                            $"Host '{probeHost}' is busy executing '{curOp}' ({curElapsed} ms elapsed). Aborting '{toolName}' without sending.");
+                    }
+                }
+
                 callCount++;
                 var callSw = Stopwatch.StartNew();
                 var innerArgs = callArgs ?? new JObject();
@@ -274,11 +316,42 @@ namespace Scio.Server
                     TargetDocument = innerArgs.Value<string>("document") ?? innerArgs.Value<string>("target_document")
                 };
 
-                ToolResponse reply;
-                using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                bool autoPromote = args.Value<bool?>("auto_promote_job") ?? true;
+                string targetHost = registry.FindDescriptor(toolName)?.TargetHost ?? "revit";
+                if (autoPromote)
                 {
-                    linkedCts.CancelAfter(remainingMs);
-                    reply = registry.DispatchAsync(innerReq, linkedCts.Token).GetAwaiter().GetResult();
+                    innerReq.TimeoutMs = Math.Max(remainingMs, AsyncJobManager.GetDefaultTimeoutSec(toolName) * 1000);
+                }
+
+                ToolResponse reply;
+                if (autoPromote)
+                {
+                    Task<ToolResponse> dispatchTask = registry.DispatchAsync(innerReq, ct);
+                    Task delayTask = Task.Delay(remainingMs, ct);
+                    Task winner = Task.WhenAny(dispatchTask, delayTask).GetAwaiter().GetResult();
+                    if (winner != dispatchTask && !ct.IsCancellationRequested)
+                    {
+                        string promotedJobId = registry.Jobs.PromoteInFlight(registry, toolName, targetHost, innerArgs, dispatchTask, callSw);
+                        trace.Add(new JObject
+                        {
+                            ["step"] = callCount,
+                            ["tool"] = toolName,
+                            ["ms"] = callSw.ElapsedMilliseconds,
+                            ["ok"] = true,
+                            ["promoted_to_job"] = true,
+                            ["job_id"] = promotedJobId
+                        });
+                        throw new CodeModeJobPromotedException(promotedJobId, toolName, targetHost, callSw.ElapsedMilliseconds);
+                    }
+                    reply = dispatchTask.GetAwaiter().GetResult();
+                }
+                else
+                {
+                    using (var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                    {
+                        linkedCts.CancelAfter(remainingMs);
+                        reply = registry.DispatchAsync(innerReq, linkedCts.Token).GetAwaiter().GetResult();
+                    }
                 }
                 callSw.Stop();
 
@@ -467,6 +540,27 @@ namespace Scio.Server
                 if (run.Logs.Count > 0) payload["logs"] = new JArray(run.Logs);
                 return payload;
             }
+            catch (CodeModeJobPromotedException promo)
+            {
+                sw.Stop();
+                bool cancellable = AsyncJobManager.IsCancellableTool(promo.Tool, promo.Host);
+                var payload = new JObject
+                {
+                    ["ok"] = true,
+                    ["promoted_to_job"] = true,
+                    ["job_id"] = promo.JobId,
+                    ["tool"] = promo.Tool,
+                    ["host"] = promo.Host,
+                    ["status"] = "running",
+                    ["cancellable"] = cancellable,
+                    ["elapsed_ms"] = sw.ElapsedMilliseconds,
+                    ["note"] = $"Call '{promo.Tool}' exceeded scio_code_mode timeout ({timeoutMs} ms) and was promoted to background job '{promo.JobId}'. Poll scio_job_status(job_id: '{promo.JobId}') for final result and output file size.",
+                    ["trace"] = trace
+                };
+                if (partialResults.Count > 0)
+                    payload["partial_results"] = partialResults;
+                return payload;
+            }
             catch (CodeModeException cme)
             {
                 sw.Stop();
@@ -479,6 +573,23 @@ namespace Scio.Server
                 if (partialResults.Count > 0)
                     errDetails["partial_results"] = partialResults;
                 throw new ToolRefusalException($"[{cme.Code}] {cme.Message}", errDetails);
+            }
+        }
+
+        private sealed class CodeModeJobPromotedException : Exception
+        {
+            public string JobId { get; }
+            public string Tool { get; }
+            public string Host { get; }
+            public long CallElapsedMs { get; }
+
+            public CodeModeJobPromotedException(string jobId, string tool, string host, long callElapsedMs)
+                : base($"Promoted '{tool}' to background job '{jobId}'.")
+            {
+                JobId = jobId;
+                Tool = tool;
+                Host = host;
+                CallElapsedMs = callElapsedMs;
             }
         }
 

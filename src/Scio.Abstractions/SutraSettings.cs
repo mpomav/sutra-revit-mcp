@@ -431,6 +431,187 @@ namespace Scio.Abstractions
             return true;
         }
 
+        private static string NormalizeTargetHostKey(string? host)
+        {
+            string h = (host ?? "revit").Trim().ToLowerInvariant();
+            if (h == "navis" || h == "navisworks") return "navisworks";
+            if (h == "autocad" || h == "civil3d" || h == "cad") return "cad";
+            return "revit";
+        }
+
+        public static List<int> ReadAllowedYearsForHost(string host)
+        {
+            string key = NormalizeTargetHostKey(host);
+            var years = new List<int>();
+            var obj = ReadSettingsObject();
+
+            void AddFromArray(JToken? tok)
+            {
+                if (tok is not JArray arr) return;
+                foreach (var item in arr)
+                {
+                    if (item != null && int.TryParse(item.ToString().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int y) && y >= 2018 && y <= 2099)
+                    {
+                        if (!years.Contains(y)) years.Add(y);
+                    }
+                }
+            }
+
+            if (obj["targets"] is JObject targets && targets[key] is JObject hostCfg)
+            {
+                AddFromArray(hostCfg["allowed_years"]);
+            }
+            if (key == "revit")
+            {
+                AddFromArray(obj["allowed_revit_years"]);
+            }
+            return years;
+        }
+
+        public static HashSet<int> ReadDeniedPidsForHost(string host)
+        {
+            string key = NormalizeTargetHostKey(host);
+            var pids = new HashSet<int>();
+            var obj = ReadSettingsObject();
+
+            void AddFromArray(JToken? tok)
+            {
+                if (tok is not JArray arr) return;
+                foreach (var item in arr)
+                {
+                    if (item != null && int.TryParse(item.ToString().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int pid) && pid > 0)
+                    {
+                        pids.Add(pid);
+                    }
+                }
+            }
+
+            if (obj["targets"] is JObject targets && targets[key] is JObject hostCfg)
+            {
+                AddFromArray(hostCfg["deny_pids"]);
+            }
+            AddFromArray(obj["deny_pids"]);
+            return pids;
+        }
+
+        public static List<int> ReadAllowedRevitYears() => ReadAllowedYearsForHost("revit");
+
+        public static HashSet<int> ReadDeniedPids() => ReadDeniedPidsForHost("revit");
+
+        public static JObject ReadTargetsPolicySummary()
+        {
+            return new JObject
+            {
+                ["revit"] = new JObject
+                {
+                    ["allowed_years"] = new JArray(ReadAllowedYearsForHost("revit")),
+                    ["deny_pids"] = new JArray(ReadDeniedPidsForHost("revit"))
+                },
+                ["navisworks"] = new JObject
+                {
+                    ["allowed_years"] = new JArray(ReadAllowedYearsForHost("navisworks")),
+                    ["deny_pids"] = new JArray(ReadDeniedPidsForHost("navisworks"))
+                },
+                ["cad"] = new JObject
+                {
+                    ["allowed_years"] = new JArray(ReadAllowedYearsForHost("cad")),
+                    ["deny_pids"] = new JArray(ReadDeniedPidsForHost("cad"))
+                }
+            };
+        }
+
+        public static void PersistTargetPolicy(string host, IEnumerable<int>? allowedYears, IEnumerable<int>? denyPids)
+        {
+            string key = NormalizeTargetHostKey(host);
+            lock (SyncLock)
+            {
+                string path = SettingsPath;
+                string? dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+
+                var obj = ReadSettingsObject();
+                if (obj["targets"] is not JObject targets)
+                {
+                    targets = new JObject();
+                    obj["targets"] = targets;
+                }
+                if (targets[key] is not JObject hostCfg)
+                {
+                    hostCfg = new JObject();
+                    targets[key] = hostCfg;
+                }
+
+                if (allowedYears != null)
+                {
+                    hostCfg["allowed_years"] = new JArray(allowedYears.Where(y => y >= 2018 && y <= 2099).Distinct().OrderBy(y => y));
+                }
+                if (denyPids != null)
+                {
+                    hostCfg["deny_pids"] = new JArray(denyPids.Where(p => p > 0).Distinct().OrderBy(p => p));
+                }
+
+                string tmp = path + ".tmp." + Guid.NewGuid().ToString("N");
+                File.WriteAllText(tmp, obj.ToString(Formatting.Indented), new UTF8Encoding(false));
+                try
+                {
+                    if (File.Exists(path))
+                        File.Copy(tmp, path, overwrite: true);
+                    else
+                        File.Move(tmp, path);
+                }
+                finally
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                }
+            }
+        }
+
+        public static string? ValidateHostSessionPolicy(
+            string hostKey,
+            string hostDisplay,
+            int year,
+            int pid,
+            IReadOnlyCollection<int>? overrideAllowedYears = null,
+            IReadOnlyCollection<int>? overrideDeniedPids = null)
+        {
+            var deniedPids = overrideDeniedPids != null
+                ? new HashSet<int>(overrideDeniedPids)
+                : ReadDeniedPidsForHost(hostKey);
+            if (pid > 0 && deniedPids.Contains(pid))
+            {
+                return $"{hostDisplay} {year} pid {pid} is blocked by 'deny_pids' policy.";
+            }
+
+            var allowedYears = overrideAllowedYears != null
+                ? overrideAllowedYears.ToList()
+                : ReadAllowedYearsForHost(hostKey);
+            if (allowedYears.Count > 0 && year > 0 && !allowedYears.Contains(year))
+            {
+                string list = string.Join(", ", allowedYears);
+                return $"{hostDisplay} {year} pid {pid} is not in allowed_years ([{list}]).";
+            }
+
+            return null;
+        }
+
+
+
+        public static string? ValidateRevitSessionPolicy(int revitYear, int pid) =>
+            ValidateHostSessionPolicy("revit", "Revit", revitYear, pid);
+
+        public static string? ValidateSessionPidPolicy(string hostDisplay, int pid)
+        {
+            if (pid <= 0) return null;
+            string key = hostDisplay.IndexOf("Navis", StringComparison.OrdinalIgnoreCase) >= 0 ? "navisworks" : "cad";
+            var deniedPids = ReadDeniedPidsForHost(key);
+            if (deniedPids.Contains(pid))
+            {
+                return $"{hostDisplay} pid {pid} is blocked by 'deny_pids' in {SettingsPath}.";
+            }
+            return null;
+        }
+
         public static string ComputeSha256Hex(string content)
         {
             using (var sha = SHA256.Create())

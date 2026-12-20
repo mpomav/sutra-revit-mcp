@@ -48,7 +48,9 @@ namespace Scio.Abstractions
                 ["scio_navis_selection_sets"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "inspect" },
                 ["scio_navis_timeliner"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "summary", "list", "export_csv" },
                 ["scio_navis_timeliner_simulate"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "inspect_date" },
-                ["scio_navis_timeliner_datasource"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" }
+                ["scio_navis_timeliner_datasource"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list" },
+                ["scio_navis_optimize"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "audit", "inspect", "diagnose" },
+                ["scio_file_ops"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list", "hash" }
             };
 
         /// <summary>
@@ -67,7 +69,9 @@ namespace Scio.Abstractions
                 "scio_navis_selection_sets",
                 "scio_navis_timeliner",
                 "scio_navis_timeliner_simulate",
-                "scio_navis_timeliner_datasource"
+                "scio_navis_timeliner_datasource",
+                "scio_navis_optimize",
+                "scio_file_ops"
             };
 
         /// <summary>
@@ -113,6 +117,12 @@ namespace Scio.Abstractions
             if ((string.Equals(toolName, "scio_msp_write_fields", StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(toolName, "scio_msp_add_tasks", StringComparison.OrdinalIgnoreCase)) &&
                 dryRunArg != false)
+            {
+                return true;
+            }
+            if (string.Equals(toolName, "scio_file_ops", StringComparison.OrdinalIgnoreCase) &&
+                actionRaw == "copy" &&
+                dryRunArg == true)
             {
                 return true;
             }

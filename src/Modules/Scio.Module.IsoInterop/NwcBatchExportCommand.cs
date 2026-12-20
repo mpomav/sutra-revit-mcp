@@ -100,8 +100,10 @@ namespace Scio.Module.IsoInterop
             var results = new JArray();
             int exported = 0, skipped = 0, failed = 0;
 
+            int nwcIdx = 0;
             foreach (string rvtPath in rvtFiles)
             {
+                nwcIdx++;
                 string targetDir = string.IsNullOrEmpty(outFolder) ? (Path.GetDirectoryName(rvtPath) ?? ScioPaths.SalidasDir()) : Path.GetFullPath(outFolder);
                 string baseName = Path.GetFileNameWithoutExtension(rvtPath);
                 string nwcPath = Path.Combine(targetDir, baseName + ".nwc");
@@ -172,6 +174,14 @@ namespace Scio.Module.IsoInterop
                         nwcOpts.ExportScope = NavisworksExportScope.Model;
                     }
 
+                    context.ReportProgress?.Invoke(new HostProgressInfo
+                    {
+                        Phase = "exporting_nwc",
+                        CurrentFile = Path.GetFileName(rvtPath),
+                        OutputPath = nwcPath,
+                        ItemsCompleted = nwcIdx - 1,
+                        ItemsTotal = rvtFiles.Count
+                    });
                     docToExport.Export(targetDir, baseName + ".nwc", nwcOpts);
                     itemSw.Stop();
                     exported++;

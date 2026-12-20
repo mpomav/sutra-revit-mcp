@@ -15,6 +15,7 @@ namespace Scio.Module.CadIfc
             yield return new CadToGridsCommand();
             yield return new DeliverIfcCommand();
             yield return new IfcBatchCommand();
+            yield return new IfcEstimateCommand();
             yield return new IfcAuditCommand();
             yield return new IdsCheckCommand();
             yield return new GeoreferenceCommand();

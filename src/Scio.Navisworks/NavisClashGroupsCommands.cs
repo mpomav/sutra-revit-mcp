@@ -151,6 +151,7 @@ namespace Scio.Navisworks
 
                         foreach (ClashResult cr in grp.Children.OfType<ClashResult>())
                         {
+                            NavisCancellation.ThrowIfCancelled();
                             count++;
                             string st = cr.Status.ToString();
                             statusCounts[st] = statusCounts.TryGetValue(st, out int sc) ? sc + 1 : 1;
@@ -238,6 +239,9 @@ namespace Scio.Navisworks
                 (string.IsNullOrEmpty(groupFilter) || string.Equals(x.GroupName, groupFilter, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
 
+            Document activeDoc = NavisCommands.RequireDoc();
+            double toMeters = UnitConversion.ScaleFactor(activeDoc.Units, Units.Meters);
+            string docUnits = activeDoc.Units.ToString();
             var page = new JArray();
             foreach (var item in filtered.Skip(offset).Take(limit))
             {
@@ -250,15 +254,16 @@ namespace Scio.Navisworks
                     ["status"] = cr.Status.ToString(),
                     ["group_name"] = item.GroupName,
                     ["group_status"] = item.GroupStatus,
-                    ["distance"] = Math.Round(cr.Distance, 4),
+                    ["distance"] = Math.Round(cr.Distance * toMeters, 4),
                     ["assigned_to"] = ReadAssignee(cr),
                     ["model1"] = GetModelName(cr.CompositeItem1),
                     ["model2"] = GetModelName(cr.CompositeItem2),
                     ["item1"] = GetRevitTypeName(cr.CompositeItem1),
                     ["item2"] = GetRevitTypeName(cr.CompositeItem2),
-                    ["x_m"] = Math.Round(cr.Center.X, 2),
-                    ["y_m"] = Math.Round(cr.Center.Y, 2),
-                    ["z_m"] = Math.Round(cr.Center.Z, 2),
+                    ["x_m"] = Math.Round(cr.Center.X * toMeters, 3),
+                    ["y_m"] = Math.Round(cr.Center.Y * toMeters, 3),
+                    ["z_m"] = Math.Round(cr.Center.Z * toMeters, 3),
+                    ["doc_units"] = docUnits,
                     ["description"] = cr.Description ?? string.Empty
                 });
             }
@@ -331,6 +336,7 @@ namespace Scio.Navisworks
                         : (child is ClashResult ? new[] { child } : Enumerable.Empty<SavedItem>());
                     foreach (SavedItem si in items)
                     {
+                        NavisCancellation.ThrowIfCancelled();
                         if (si is not ClashResult cr) continue;
                         if (statusFilter != "all" && !string.Equals(cr.Status.ToString(), statusFilter, StringComparison.OrdinalIgnoreCase))
                             continue;
@@ -399,6 +405,7 @@ namespace Scio.Navisworks
 
             foreach (ClashResult cr in test.Children.OfType<ClashResult>())
             {
+                NavisCancellation.ThrowIfCancelled();
                 ungroupedScanned++;
                 if (allowedStatuses.Count > 0 && !allowedStatuses.Contains(cr.Status.ToString()))
                     continue;

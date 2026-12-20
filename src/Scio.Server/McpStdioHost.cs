@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -88,9 +89,14 @@ namespace Scio.Server
                                 ["enum"] = new JArray("revit", "autocad", "civil3d", "cad", "navisworks", "auto"),
                                 ["description"] = "Optional desktop host to pin ('revit', 'autocad', 'civil3d', 'cad', 'navisworks') or 'auto' to clear."
                             },
-                            ["revit_year"] = new JObject { ["type"] = "integer", ["description"] = "Optional Revit year (2023-2027) to target." },
+                            ["revit_year"] = new JObject { ["type"] = "integer", ["description"] = "Optional Revit version year to target (auto-detected from live sessions)." },
+                            ["year"] = new JObject { ["type"] = "integer", ["description"] = "Optional version year to target for any host (revit, navisworks, cad)." },
                             ["pid"] = new JObject { ["type"] = "integer", ["description"] = "Optional Revit, AutoCAD/Civil 3D, or Navisworks process ID to pin." },
-                            ["clear"] = new JObject { ["type"] = "boolean", ["description"] = "Clear any pinned session and return to auto-discovery." }
+                            ["lock_year"] = new JObject { ["type"] = "boolean", ["description"] = "Automatically detect the pinned/active session's version year and lock allowed_years to it (prevents drifting to other versions)." },
+                            ["allowed_years"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "integer" }, ["description"] = "Optional list of allowed version years for the target host ([] clears restriction)." },
+                            ["deny_pids"] = new JObject { ["type"] = "array", ["items"] = new JObject { ["type"] = "integer" }, ["description"] = "Optional list of denied process IDs for the target host." },
+                            ["persist"] = new JObject { ["type"] = "boolean", ["description"] = "If true with lock_year/allowed_years/deny_pids, persist the policy to settings.json (default false = current session only)." },
+                            ["clear"] = new JObject { ["type"] = "boolean", ["description"] = "Clear pinned session (for the specified host, or all hosts if omitted)." }
                         },
                         ["additionalProperties"] = false
                     }
@@ -103,19 +109,78 @@ namespace Scio.Server
                     bool targetChanged = false;
 
                     string? hostArg = req.Arguments.Value<string>("host")?.Trim().ToLowerInvariant();
-                    if (req.Arguments.Value<bool?>("clear") == true || hostArg == "auto")
+                    bool clearArg = req.Arguments.Value<bool?>("clear") == true;
+                    if (hostArg == "auto" || (clearArg && string.IsNullOrWhiteSpace(hostArg)))
                     {
                         _registry.PinnedPipeName = null;
+                        _registry.PinnedRevitPid = null;
                         _registry.PreferredRevitYear = null;
                         _registry.PinnedHost = null;
+                        _registry.PinnedCadHost = null;
                         _registry.PinnedCadPid = null;
                         _registry.PinnedNavisPid = null;
+                        _registry.SessionAllowedYears.Clear();
+                        _registry.SessionDeniedPids.Clear();
+                        targetChanged = true;
+                    }
+                    else if (clearArg && !string.IsNullOrWhiteSpace(hostArg))
+                    {
+                        string normHost = ServerToolRegistry.NormalizeHostKey(hostArg);
+                        _registry.SessionAllowedYears.Remove(normHost);
+                        _registry.SessionDeniedPids.Remove(normHost);
+                        if (hostArg == "revit")
+                        {
+                            _registry.PinnedPipeName = null;
+                            _registry.PinnedRevitPid = null;
+                            _registry.PreferredRevitYear = null;
+                        }
+                        else if (ServerToolRegistry.IsCadHostFilter(hostArg))
+                        {
+                            _registry.PinnedCadPid = null;
+                            _registry.PinnedCadHost = null;
+                        }
+                        else if (ServerToolRegistry.IsNavisHostFilter(hostArg))
+                        {
+                            _registry.PinnedNavisPid = null;
+                        }
+                        if (string.Equals(_registry.PinnedHost, hostArg, StringComparison.OrdinalIgnoreCase))
+                            _registry.PinnedHost = null;
                         targetChanged = true;
                     }
                     else
                     {
-                        int? year = req.Arguments.Value<int?>("revit_year");
+                        int? year = req.Arguments.Value<int?>("revit_year") ?? req.Arguments.Value<int?>("year");
                         int? pid = req.Arguments.Value<int?>("pid");
+                        bool lockYear = req.Arguments.Value<bool?>("lock_year") == true;
+                        bool persistPolicy = req.Arguments.Value<bool?>("persist") == true;
+                        var allowedYearsArg = req.Arguments["allowed_years"] as JArray;
+                        var denyPidsArg = req.Arguments["deny_pids"] as JArray;
+
+                        if (allowedYearsArg != null || denyPidsArg != null)
+                        {
+                            string policyHost = ServerToolRegistry.NormalizeHostKey(hostArg ?? _registry.PinnedHost ?? "revit");
+                            List<int>? parsedYears = null;
+                            if (allowedYearsArg != null)
+                            {
+                                parsedYears = allowedYearsArg
+                                    .Select(t => t.Type == JTokenType.Integer ? t.Value<int>() : 0)
+                                    .Where(y => y >= 2018 && y <= 2099)
+                                    .Distinct()
+                                    .ToList();
+                                _registry.SessionAllowedYears[policyHost] = parsedYears;
+                            }
+                            HashSet<int>? parsedDeny = null;
+                            if (denyPidsArg != null)
+                            {
+                                parsedDeny = new HashSet<int>(denyPidsArg
+                                    .Select(t => t.Type == JTokenType.Integer ? t.Value<int>() : 0)
+                                    .Where(p => p > 0));
+                                _registry.SessionDeniedPids[policyHost] = parsedDeny;
+                            }
+                            if (persistPolicy)
+                                SutraSettings.PersistTargetPolicy(policyHost, parsedYears, parsedDeny);
+                            targetChanged = true;
+                        }
                         if (pid.HasValue)
                         {
                             var byRevitPid = revitSessions.FirstOrDefault(s => s.Pid == pid.Value);
@@ -123,26 +188,34 @@ namespace Scio.Server
                             var byNavisPid = navisSessions.FirstOrDefault(s => s.Pid == pid.Value);
                             if (byRevitPid != null)
                             {
+                                string? policyErr = SutraSettings.ValidateHostSessionPolicy("revit", "Revit", byRevitPid.RevitYear, byRevitPid.Pid);
+                                if (policyErr != null)
+                                    return ToolResponse.Refusal(req.RequestId, "target_not_allowed", policyErr);
                                 _registry.PinnedPipeName = byRevitPid.PipeName;
+                                _registry.PinnedRevitPid = byRevitPid.Pid;
+                                _registry.PreferredRevitYear = byRevitPid.RevitYear;
                                 _registry.PinnedHost = "revit";
-                                _registry.PinnedCadPid = null;
-                                _registry.PinnedNavisPid = null;
                                 targetChanged = true;
                             }
                             else if (byCadPid != null)
                             {
+                                int.TryParse(byCadPid.EffectiveYear, out int cadYr);
+                                string? policyErr = SutraSettings.ValidateHostSessionPolicy("cad", byCadPid.DisplayHost, cadYr, byCadPid.Pid);
+                                if (policyErr != null)
+                                    return ToolResponse.Refusal(req.RequestId, "target_not_allowed", policyErr);
                                 _registry.PinnedCadPid = byCadPid.Pid;
+                                _registry.PinnedCadHost = byCadPid.Host;
                                 _registry.PinnedHost = byCadPid.Host;
-                                _registry.PinnedPipeName = null;
-                                _registry.PinnedNavisPid = null;
                                 targetChanged = true;
                             }
                             else if (byNavisPid != null)
                             {
+                                int.TryParse(byNavisPid.EffectiveYear, out int navYr);
+                                string? policyErr = SutraSettings.ValidateHostSessionPolicy("navisworks", "Navisworks", navYr, byNavisPid.Pid);
+                                if (policyErr != null)
+                                    return ToolResponse.Refusal(req.RequestId, "target_not_allowed", policyErr);
                                 _registry.PinnedNavisPid = byNavisPid.Pid;
                                 _registry.PinnedHost = "navisworks";
-                                _registry.PinnedPipeName = null;
-                                _registry.PinnedCadPid = null;
                                 targetChanged = true;
                             }
                             else
@@ -158,8 +231,8 @@ namespace Scio.Server
                                 if (matchingCad.Count == 0)
                                     return ToolResponse.Refusal(req.RequestId, "session_not_found", $"No live '{hostArg}' session found.");
                                 _registry.PinnedHost = hostArg;
+                                _registry.PinnedCadHost = hostArg;
                                 _registry.PinnedCadPid = matchingCad.Count == 1 ? matchingCad[0].Pid : (int?)null;
-                                _registry.PinnedNavisPid = null;
                                 targetChanged = true;
                             }
                             else if (ServerToolRegistry.IsNavisHostFilter(hostArg))
@@ -168,24 +241,66 @@ namespace Scio.Server
                                     return ToolResponse.Refusal(req.RequestId, "session_not_found", "No live Navisworks Manage session found.");
                                 _registry.PinnedHost = "navisworks";
                                 _registry.PinnedNavisPid = navisSessions.Count == 1 ? navisSessions[0].Pid : (int?)null;
-                                _registry.PinnedCadPid = null;
                                 targetChanged = true;
                             }
                             else if (hostArg == "revit")
                             {
+                                if (year.HasValue)
+                                {
+                                    string? policyErr = SutraSettings.ValidateHostSessionPolicy("revit", "Revit", year.Value, 0);
+                                    if (policyErr != null)
+                                        return ToolResponse.Refusal(req.RequestId, "target_not_allowed", policyErr);
+                                    _registry.PreferredRevitYear = year.Value;
+                                    _registry.PinnedPipeName = null;
+                                    _registry.PinnedRevitPid = null;
+                                }
                                 _registry.PinnedHost = "revit";
-                                _registry.PinnedCadPid = null;
-                                _registry.PinnedNavisPid = null;
                                 targetChanged = true;
                             }
                         }
                         else if (year.HasValue)
                         {
+                            string? policyErr = SutraSettings.ValidateHostSessionPolicy("revit", "Revit", year.Value, 0);
+                            if (policyErr != null)
+                                return ToolResponse.Refusal(req.RequestId, "target_not_allowed", policyErr);
                             _registry.PreferredRevitYear = year.Value;
                             _registry.PinnedPipeName = null;
+                            _registry.PinnedRevitPid = null;
                             _registry.PinnedHost = "revit";
-                            _registry.PinnedCadPid = null;
-                            _registry.PinnedNavisPid = null;
+                            targetChanged = true;
+                        }
+                    }
+
+                    if (req.Arguments.Value<bool?>("lock_year") == true)
+                    {
+                        string lockHost = ServerToolRegistry.NormalizeHostKey(hostArg ?? _registry.PinnedHost ?? "revit");
+                        int detectedYear = 0;
+                        if (lockHost == "revit")
+                        {
+                            var activeRevit = _registry.PinnedRevitPid.HasValue
+                                ? revitSessions.FirstOrDefault(s => s.Pid == _registry.PinnedRevitPid.Value)
+                                : (_registry.PreferredRevitYear.HasValue
+                                    ? revitSessions.FirstOrDefault(s => s.RevitYear == _registry.PreferredRevitYear.Value)
+                                    : revitSessions.FirstOrDefault());
+                            if (activeRevit != null) detectedYear = activeRevit.RevitYear;
+                        }
+                        else if (lockHost == "navisworks")
+                        {
+                            var activeN = _registry.ResolveNavisTarget(out _);
+                            if (activeN != null) int.TryParse(activeN.EffectiveYear, out detectedYear);
+                        }
+                        else if (lockHost == "cad")
+                        {
+                            var activeC = _registry.ResolveCadTarget(out _);
+                            if (activeC != null) int.TryParse(activeC.EffectiveYear, out detectedYear);
+                        }
+
+                        if (detectedYear > 0)
+                        {
+                            var lockedList = new List<int> { detectedYear };
+                            _registry.SessionAllowedYears[lockHost] = lockedList;
+                            if (req.Arguments.Value<bool?>("persist") == true)
+                                SutraSettings.PersistTargetPolicy(lockHost, lockedList, null);
                             targetChanged = true;
                         }
                     }
@@ -196,23 +311,145 @@ namespace Scio.Server
                     var sanitizedCad = SanitizeSessions(JArray.FromObject(cadSessions));
                     var sanitizedNavis = SanitizeSessions(JArray.FromObject(navisSessions));
 
+                    string? activeRevitPipe = _registry.ResolveTargetPipe(out string? revitPolicyRefusal);
                     var activeCad = _registry.ResolveCadTarget(out _);
                     var activeNavis = _registry.ResolveNavisTarget(out _);
                     var data = new JObject
                     {
-                        ["active_pipe"] = _registry.ResolveTargetPipe(),
+                        ["active_pipe"] = activeRevitPipe,
                         ["active_cad_pipe"] = activeCad?.PipeName,
                         ["active_navis_pipe"] = activeNavis?.PipeName,
+                        ["pins"] = new JObject
+                        {
+                            ["revit"] = new JObject
+                            {
+                                ["pid"] = _registry.PinnedRevitPid,
+                                ["pipe_name"] = _registry.PinnedPipeName,
+                                ["preferred_year"] = _registry.PreferredRevitYear
+                            },
+                            ["navisworks"] = new JObject
+                            {
+                                ["pid"] = _registry.PinnedNavisPid
+                            },
+                            ["cad"] = new JObject
+                            {
+                                ["pid"] = _registry.PinnedCadPid,
+                                ["host"] = _registry.PinnedCadHost
+                            }
+                        },
+                        ["targets_policy"] = new JObject
+                        {
+                            ["revit"] = new JObject
+                            {
+                                ["allowed_years"] = new JArray(_registry.GetEffectiveAllowedYears("revit")),
+                                ["deny_pids"] = new JArray(_registry.GetEffectiveDeniedPids("revit"))
+                            },
+                            ["navisworks"] = new JObject
+                            {
+                                ["allowed_years"] = new JArray(_registry.GetEffectiveAllowedYears("navisworks")),
+                                ["deny_pids"] = new JArray(_registry.GetEffectiveDeniedPids("navisworks"))
+                            },
+                            ["cad"] = new JObject
+                            {
+                                ["allowed_years"] = new JArray(_registry.GetEffectiveAllowedYears("cad")),
+                                ["deny_pids"] = new JArray(_registry.GetEffectiveDeniedPids("cad"))
+                            }
+                        },
                         ["pinned_host"] = _registry.PinnedHost,
+                        ["pinned_revit_pid"] = _registry.PinnedRevitPid,
+                        ["pinned_revit_pipe"] = _registry.PinnedPipeName,
+                        ["pinned_cad_host"] = _registry.PinnedCadHost,
                         ["pinned_cad_pid"] = _registry.PinnedCadPid,
                         ["pinned_navis_pid"] = _registry.PinnedNavisPid,
                         ["preferred_year"] = _registry.PreferredRevitYear,
+                        ["allowed_revit_years"] = new JArray(SutraSettings.ReadAllowedRevitYears()),
+                        ["deny_pids"] = new JArray(SutraSettings.ReadDeniedPids()),
+                        ["revit_policy_refusal"] = revitPolicyRefusal,
                         ["targets_found"] = revitSessions.Count + cadSessions.Count + navisSessions.Count,
                         ["sessions"] = sanitizedRevit,
                         ["cad_sessions"] = sanitizedCad,
                         ["navisworks_sessions"] = sanitizedNavis
                     };
                     return ToolResponse.Success(req.RequestId, data, $"Found {revitSessions.Count} Revit, {cadSessions.Count} CAD, and {navisSessions.Count} Navisworks session(s).");
+                });
+
+            _registry.RegisterServerTool(
+                new ToolDescriptor
+                {
+                    Name = "scio_cancel",
+                    Pack = "core",
+                    Description = "Sutra: Cancel an in-flight request (by request_id or all:true) on Revit, Navisworks, or AutoCAD/Civil 3D via the out-of-band control channel (-ctl) without touching the UI thread.",
+                    ReadOnly = false,
+                    InputSchema = new JObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new JObject
+                        {
+                            ["host"] = new JObject
+                            {
+                                ["type"] = "string",
+                                ["enum"] = new JArray("revit", "navisworks", "cad", "autocad", "civil3d"),
+                                ["description"] = "Target desktop host to cancel work on (default: pinned host or 'revit')."
+                            },
+                            ["request_id"] = new JObject { ["type"] = "string", ["description"] = "Specific request_id to cancel." },
+                            ["all"] = new JObject { ["type"] = "boolean", ["description"] = "If true, cancel all active requests on the target host." }
+                        },
+                        ["additionalProperties"] = false
+                    }
+                },
+                async (req, ct) =>
+                {
+                    string host = (req.Arguments.Value<string>("host") ?? _registry.PinnedHost ?? "revit").Trim().ToLowerInvariant();
+                    string? targetReqId = req.Arguments.Value<string>("request_id");
+                    bool cancelAll = req.Arguments.Value<bool?>("all") == true || string.IsNullOrWhiteSpace(targetReqId);
+
+                    if (ServerToolRegistry.IsNavisHostFilter(host))
+                    {
+                        var beacon = _registry.ResolveNavisTarget(out string? refusal, out string? code);
+                        if (refusal != null) return ToolResponse.Refusal(req.RequestId, code ?? "no_navis_session", refusal);
+                        if (beacon == null) return ToolResponse.Failure(req.RequestId, "no_navis_session", "No running Navisworks session found.");
+                        var client = new CadPipeClient(beacon);
+                        bool sent = await client.TrySendCancelAsync(targetReqId, cancelAll: cancelAll).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, new JObject
+                        {
+                            ["host"] = "navisworks",
+                            ["pid"] = beacon.Pid,
+                            ["request_id"] = targetReqId,
+                            ["all"] = cancelAll,
+                            ["cancel_sent"] = sent
+                        }, sent ? $"Cancellation dispatched to Navisworks (pid {beacon.Pid})." : $"Could not reach Navisworks control pipe '{beacon.EffectiveControlPipeName}'.");
+                    }
+
+                    if (ServerToolRegistry.IsCadHostFilter(host))
+                    {
+                        var beacon = _registry.ResolveCadTarget(out string? refusal, out string? code, explicitHostFilter: host);
+                        if (refusal != null) return ToolResponse.Refusal(req.RequestId, code ?? "no_cad_session", refusal);
+                        if (beacon == null) return ToolResponse.Failure(req.RequestId, "no_cad_session", "No running CAD session found.");
+                        var client = new CadPipeClient(beacon);
+                        bool sent = await client.TrySendCancelAsync(targetReqId, cancelAll: cancelAll).ConfigureAwait(false);
+                        return ToolResponse.Success(req.RequestId, new JObject
+                        {
+                            ["host"] = beacon.Host,
+                            ["pid"] = beacon.Pid,
+                            ["request_id"] = targetReqId,
+                            ["all"] = cancelAll,
+                            ["cancel_sent"] = sent
+                        }, sent ? $"Cancellation dispatched to {beacon.DisplayHost} (pid {beacon.Pid})." : $"Could not reach {beacon.DisplayHost} control pipe '{beacon.EffectiveControlPipeName}'.");
+                    }
+
+                    string? pipeName = _registry.ResolveTargetPipe(out string? revitRefusal, out string? revitCode);
+                    if (revitRefusal != null) return ToolResponse.Refusal(req.RequestId, revitCode ?? "target_not_allowed", revitRefusal);
+                    if (string.IsNullOrWhiteSpace(pipeName)) return ToolResponse.Failure(req.RequestId, "no_revit_session", "No running Revit session found.");
+
+                    bool revitSent = await ScioPipeClient.TrySendCancelAsync(pipeName!, targetReqId, cancelAll: cancelAll).ConfigureAwait(false);
+                    return ToolResponse.Success(req.RequestId, new JObject
+                    {
+                        ["host"] = "revit",
+                        ["pipe_name"] = pipeName,
+                        ["request_id"] = targetReqId,
+                        ["all"] = cancelAll,
+                        ["cancel_sent"] = revitSent
+                    }, revitSent ? $"Cancellation dispatched to Revit control pipe '{ScioPipeClient.GetControlPipeName(pipeName!)}'." : $"Could not reach Revit control pipe '{ScioPipeClient.GetControlPipeName(pipeName!)}'.");
                 });
 
             _registry.RegisterServerTool(
@@ -228,9 +465,22 @@ namespace Scio.Server
             {
                 Name = "scio_health",
                 Pack = "core",
-                Description = "Sutra (SCIO Revit MCP): Check bridge health, active document, loaded modules, and contract hash.",
+                Description = "Sutra (SCIO Revit MCP): Check off-UI-thread host health, busy status, active operation elapsed time, queued count, active document, loaded modules, and contract hash.",
                 ReadOnly = true,
-                InputSchema = new JObject { ["type"] = "object", ["properties"] = new JObject(), ["additionalProperties"] = false }
+                InputSchema = new JObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JObject
+                    {
+                        ["host"] = new JObject
+                        {
+                            ["type"] = "string",
+                            ["enum"] = new JArray("revit", "navisworks", "cad", "autocad", "civil3d"),
+                            ["description"] = "Optional host to query health for without changing pinned targets."
+                        }
+                    },
+                    ["additionalProperties"] = false
+                }
             });
 
             if (_schemaMode == "facade" || _schemaMode == "codemode")

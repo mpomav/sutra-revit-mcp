@@ -47,6 +47,21 @@ namespace Scio.Abstractions
 
         [JsonProperty("timeout_ms")]
         public int TimeoutMs { get; set; } = 120_000;
+
+        [JsonProperty("deadline_utc", NullValueHandling = NullValueHandling.Ignore)]
+        public DateTime? DeadlineUtc { get; set; }
+
+        [JsonProperty("is_job", NullValueHandling = NullValueHandling.Ignore)]
+        public bool IsJob { get; set; }
+
+        public bool IsExpired(DateTime? nowUtc = null)
+        {
+            if (!DeadlineUtc.HasValue) return false;
+            var deadline = DeadlineUtc.Value.Kind == DateTimeKind.Utc
+                ? DeadlineUtc.Value
+                : DeadlineUtc.Value.ToUniversalTime();
+            return (nowUtc ?? DateTime.UtcNow) > deadline;
+        }
     }
 
     public sealed class ToolError

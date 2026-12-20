@@ -30,6 +30,13 @@ namespace Scio.Ipc
         [JsonProperty("pipe_name")]
         public string PipeName { get; set; } = string.Empty;
 
+        [JsonProperty("control_pipe_name")]
+        public string? ControlPipeName { get; set; }
+
+        [JsonIgnore]
+        public string EffectiveControlPipeName =>
+            !string.IsNullOrWhiteSpace(ControlPipeName) ? ControlPipeName! : PipeName + "-ctl";
+
         [JsonProperty("auth_token")]
         public string AuthToken { get; set; } = string.Empty;
 
@@ -194,10 +201,26 @@ namespace Scio.Ipc
 
         public async Task<ToolResponse> SendAsync(string wireCommand, ToolRequest request, int connectTimeoutMs = 5000, CancellationToken ct = default)
         {
+            int effectiveTimeoutMs = Math.Max(request.TimeoutMs, connectTimeoutMs);
+            if (!request.DeadlineUtc.HasValue)
+            {
+                request.DeadlineUtc = DateTime.UtcNow.AddMilliseconds(effectiveTimeoutMs);
+            }
+
+            // Route scio_health via out-of-band control pipe first so it never blocks on the host UI thread.
+            if (string.Equals(wireCommand, "scio_health", StringComparison.OrdinalIgnoreCase))
+            {
+                var oobReply = await TrySendControlAsync("scio_health", request.RequestId, request.Arguments ?? new JObject(), timeoutMs: Math.Min(3000, effectiveTimeoutMs), ct: ct).ConfigureAwait(false);
+                if (oobReply != null)
+                {
+                    return oobReply;
+                }
+            }
+
             using (var client = CreateSecuredClientStream(_beacon.PipeName))
             using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                timeoutCts.CancelAfter(Math.Max(request.TimeoutMs, connectTimeoutMs));
+                timeoutCts.CancelAfter(effectiveTimeoutMs);
 
                 try
                 {
@@ -208,7 +231,7 @@ namespace Scio.Ipc
                     return ToolResponse.Failure(
                         request.RequestId,
                         "cad_unreachable",
-                        $"Timed out connecting to {_beacon.DisplayHost} IPC pipe '{_beacon.PipeName}'. Ensure AutoCAD / Civil 3D is open with Sutra CAD loaded.");
+                        $"Timed out connecting to {_beacon.DisplayHost} IPC pipe '{_beacon.PipeName}'. Ensure {_beacon.DisplayHost} is open with Sutra loaded.");
                 }
                 catch (Exception ex)
                 {
@@ -223,14 +246,39 @@ namespace Scio.Ipc
                     ["id"] = request.RequestId,
                     ["token"] = _beacon.AuthToken,
                     ["command"] = wireCommand,
+                    ["deadline_utc"] = request.DeadlineUtc.Value.ToString("O"),
+                    ["is_job"] = request.IsJob,
                     ["params"] = request.Arguments ?? new JObject()
                 };
 
-                byte[] payload = new UTF8Encoding(false).GetBytes(wireReq.ToString(Formatting.None) + "\n");
-                await client.WriteAsync(payload, 0, payload.Length, timeoutCts.Token).ConfigureAwait(false);
-                await client.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
+                string? replyLine;
+                try
+                {
+                    byte[] payload = new UTF8Encoding(false).GetBytes(wireReq.ToString(Formatting.None) + "\n");
+                    await client.WriteAsync(payload, 0, payload.Length, timeoutCts.Token).ConfigureAwait(false);
+                    await client.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
 
-                string? replyLine = await ReadLineAsync(client, timeoutCts.Token).ConfigureAwait(false);
+                    replyLine = await ReadLineAsync(client, timeoutCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    bool cancelSent = await TrySendCancelAsync(request.RequestId).ConfigureAwait(false);
+                    string code = ct.IsCancellationRequested ? "cancelled" : "timeout";
+                    string msg = ct.IsCancellationRequested
+                        ? $"{_beacon.DisplayHost} command '{wireCommand}' ({request.RequestId}) was cancelled."
+                        : $"{_beacon.DisplayHost} command '{wireCommand}' ({request.RequestId}) timed out after {effectiveTimeoutMs} ms.";
+                    return ToolResponse.Failure(
+                        request.RequestId,
+                        code,
+                        msg,
+                        details: new JObject
+                        {
+                            ["request_id"] = request.RequestId,
+                            ["timeout_ms"] = effectiveTimeoutMs,
+                            ["cancel_sent"] = cancelSent
+                        });
+                }
+
                 if (string.IsNullOrWhiteSpace(replyLine))
                 {
                     return ToolResponse.Failure(
@@ -239,29 +287,91 @@ namespace Scio.Ipc
                         $"{_beacon.DisplayHost} closed the IPC pipe without returning a reply.");
                 }
 
-                JObject reply;
-                try { reply = JObject.Parse(replyLine!); }
-                catch (Exception ex)
-                {
-                    return ToolResponse.Failure(request.RequestId, "cad_malformed_response", $"Malformed JSON from {_beacon.DisplayHost}: {ex.Message}");
-                }
-
-                bool ok = reply.Value<bool?>("success") ?? false;
-                if (!ok)
-                {
-                    string errMsg = reply.Value<string>("error") ?? $"{_beacon.DisplayHost} command '{wireCommand}' failed.";
-                    return ToolResponse.Failure(request.RequestId, "cad_command_failed", errMsg, reply["data"]);
-                }
-
-                bool isDryRun = request.Arguments?.Value<bool?>("dry_run") == true;
-                var status = isDryRun ? VerificationStatus.DryRunPreview : VerificationStatus.Verified;
-                return ToolResponse.Success(
-                    request.RequestId,
-                    reply["data"],
-                    $"{_beacon.DisplayHost} '{wireCommand}' completed.",
-                    status,
-                    hostVerified: true);
+                return ParseWireReply(wireCommand, request, replyLine!);
             }
+        }
+
+        public async Task<ToolResponse?> TrySendControlAsync(
+            string wireCommand,
+            string requestId,
+            JObject parameters,
+            int timeoutMs = 2000,
+            CancellationToken ct = default)
+        {
+            using (var client = CreateSecuredClientStream(_beacon.EffectiveControlPipeName))
+            using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                timeoutCts.CancelAfter(Math.Max(500, timeoutMs));
+                try
+                {
+                    await client.ConnectAsync(Math.Min(1500, timeoutMs), timeoutCts.Token).ConfigureAwait(false);
+                    var wireReq = new JObject
+                    {
+                        ["id"] = requestId,
+                        ["token"] = _beacon.AuthToken,
+                        ["command"] = wireCommand,
+                        ["params"] = parameters ?? new JObject()
+                    };
+                    byte[] payload = new UTF8Encoding(false).GetBytes(wireReq.ToString(Formatting.None) + "\n");
+                    await client.WriteAsync(payload, 0, payload.Length, timeoutCts.Token).ConfigureAwait(false);
+                    await client.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
+
+                    string? replyLine = await ReadLineAsync(client, timeoutCts.Token).ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(replyLine)) return null;
+
+                    var req = new ToolRequest { RequestId = requestId, Tool = wireCommand, Arguments = parameters ?? new JObject() };
+                    return ParseWireReply(wireCommand, req, replyLine!);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        public async Task<bool> TrySendCancelAsync(string? requestId, bool cancelAll = false, int timeoutMs = 1500)
+        {
+            if (!cancelAll && string.IsNullOrWhiteSpace(requestId)) return false;
+            var p = new JObject { ["all"] = cancelAll };
+            if (!string.IsNullOrWhiteSpace(requestId)) p["request_id"] = requestId;
+            var reply = await TrySendControlAsync(
+                "cancel",
+                "cancel-" + (requestId ?? "all"),
+                p,
+                timeoutMs: timeoutMs,
+                ct: CancellationToken.None).ConfigureAwait(false);
+            return reply != null && reply.Ok;
+        }
+
+        private ToolResponse ParseWireReply(string wireCommand, ToolRequest request, string replyLine)
+        {
+            JObject reply;
+            try { reply = JObject.Parse(replyLine); }
+            catch (Exception ex)
+            {
+                return ToolResponse.Failure(request.RequestId, "cad_malformed_response", $"Malformed JSON from {_beacon.DisplayHost}: {ex.Message}");
+            }
+
+            bool ok = reply.Value<bool?>("success") ?? false;
+            if (!ok)
+            {
+                string errCode = reply.Value<string>("error_code")
+                    ?? (reply["data"] as JObject)?.Value<string>("error_code")
+                    ?? "cad_command_failed";
+                string errMsg = reply.Value<string>("error") ?? $"{_beacon.DisplayHost} command '{wireCommand}' failed.";
+                if (string.Equals(errCode, "busy", StringComparison.OrdinalIgnoreCase))
+                    return ToolResponse.Refusal(request.RequestId, errCode, errMsg, details: reply["data"]);
+                return ToolResponse.Failure(request.RequestId, errCode, errMsg, reply["data"]);
+            }
+
+            bool isDryRun = request.Arguments?.Value<bool?>("dry_run") == true;
+            var status = isDryRun ? VerificationStatus.DryRunPreview : VerificationStatus.Verified;
+            return ToolResponse.Success(
+                request.RequestId,
+                reply["data"],
+                $"{_beacon.DisplayHost} '{wireCommand}' completed.",
+                status,
+                hostVerified: true);
         }
 
         private static async Task<string?> ReadLineAsync(Stream stream, CancellationToken ct)

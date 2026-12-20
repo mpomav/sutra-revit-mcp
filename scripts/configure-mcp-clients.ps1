@@ -12,6 +12,7 @@
 param(
     [string]$ServerExe = "$env:LOCALAPPDATA\Programs\Scio\MCP\server\scio-revit-mcp.exe",
     [string]$Clients = "",
+    [string]$CustomConfigs = "",
     [switch]$AutoDetect,
     [string]$SchemaMode = "codemode",
     [switch]$ForceSchemaMode,
@@ -202,13 +203,38 @@ function Get-ClaudeDesktopPaths {
     return $paths | Select-Object -Unique
 }
 
+function Get-AntigravityConfigPaths {
+    $paths = @("$env:USERPROFILE\.gemini\config\mcp_config.json")
+    if (Test-Path "$env:USERPROFILE\.gemini\antigravity") {
+        $paths += "$env:USERPROFILE\.gemini\antigravity\mcp_config.json"
+    }
+    return $paths | Select-Object -Unique
+}
+
+function Resolve-CustomMcpConfigPaths {
+    param([string]$InputPath)
+    $expanded = [Environment]::ExpandEnvironmentVariables($InputPath.Trim().Trim('"'))
+    if ((Test-Path -LiteralPath $expanded -PathType Leaf) -or $expanded.EndsWith(".json", [System.StringComparison]::OrdinalIgnoreCase) -or $expanded.EndsWith(".toml", [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @($expanded)
+    }
+    $found = @()
+    if (Test-Path -LiteralPath $expanded -PathType Container) {
+        foreach ($name in @("mcp_config.json", "claude_desktop_config.json", "mcp.json", "settings.json", ".claude.json", "config.toml")) {
+            $cand = Join-Path $expanded $name
+            if (Test-Path -LiteralPath $cand -PathType Leaf) { $found += $cand }
+        }
+    }
+    if ($found.Count -gt 0) { return $found }
+    return @((Join-Path $expanded "mcp_config.json"))
+}
+
 $requested = @()
 if (-not [string]::IsNullOrWhiteSpace($Clients)) {
     $requested = $Clients.Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }
 } elseif ($AutoDetect) {
     if ((Test-Path "$env:APPDATA\Claude") -or (Get-ChildItem "$env:LOCALAPPDATA\Packages" -Directory -Filter "Claude_*" -ErrorAction SilentlyContinue)) { $requested += "claude-desktop" }
     if ((Test-Path "$env:USERPROFILE\.claude.json") -or (Test-Path "$env:USERPROFILE\.claude")) { $requested += "claude-code" }
-    if (Test-Path "$env:USERPROFILE\.gemini\antigravity") { $requested += "antigravity" }
+    if ((Test-Path "$env:USERPROFILE\.gemini\config") -or (Test-Path "$env:USERPROFILE\.gemini\antigravity") -or (Test-Path "$env:LOCALAPPDATA\Programs\Antigravity")) { $requested += "antigravity" }
     if (Test-Path "$env:USERPROFILE\.gemini") { $requested += "gemini-cli" }
     if (Test-Path "$env:USERPROFILE\.cursor") { $requested += "cursor" }
     if (Test-Path "$env:USERPROFILE\.codeium\windsurf") { $requested += "windsurf" }
@@ -233,7 +259,9 @@ foreach ($c in ($requested | Select-Object -Unique)) {
                 [void]$configured.Add("Claude Code")
             }
             "antigravity" {
-                Update-JsonMcpConfig -ConfigPath "$env:USERPROFILE\.gemini\antigravity\mcp_config.json" -RootKey "mcpServers"
+                foreach ($p in (Get-AntigravityConfigPaths)) {
+                    Update-JsonMcpConfig -ConfigPath $p -RootKey "mcpServers"
+                }
                 [void]$configured.Add("Antigravity")
             }
             "gemini-cli" {
@@ -260,6 +288,38 @@ foreach ($c in ($requested | Select-Object -Unique)) {
     }
     catch {
         [void]$failed.Add("$c ($($_.Exception.Message))")
+    }
+}
+
+if (-not [string]::IsNullOrWhiteSpace($CustomConfigs)) {
+    $customList = $CustomConfigs.Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique
+    foreach ($rawPath in $customList) {
+        try {
+            $files = Resolve-CustomMcpConfigPaths -InputPath $rawPath
+            foreach ($f in $files) {
+                if ($f.EndsWith(".toml", [System.StringComparison]::OrdinalIgnoreCase)) {
+                    Update-CodexToml -ConfigPath $f
+                } else {
+                    $rk = "mcpServers"
+                    $incType = $false
+                    if (Test-Path -LiteralPath $f -PathType Leaf) {
+                        try {
+                            $probe = [System.IO.File]::ReadAllText($f, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                            if ($null -ne $probe.PSObject.Properties["servers"] -and $null -eq $probe.PSObject.Properties["mcpServers"]) {
+                                $rk = "servers"
+                                $incType = $true
+                            }
+                        } catch {}
+                    }
+                    Update-JsonMcpConfig -ConfigPath $f -RootKey $rk -IncludeTypeStdio $incType
+                }
+            }
+            $lbl = if ($files.Count -eq 1) { "Custom ($(Split-Path -Leaf $files[0]))" } else { "Custom ($($files.Count) files)" }
+            [void]$configured.Add($lbl)
+        }
+        catch {
+            [void]$failed.Add("custom:$rawPath ($($_.Exception.Message))")
+        }
     }
 }
 

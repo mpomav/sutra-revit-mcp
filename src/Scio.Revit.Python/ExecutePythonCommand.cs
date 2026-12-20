@@ -32,6 +32,9 @@ namespace Scio.Revit.Python
 
         [ScioParam("Optional expected active document title or path.")]
         public string? TargetDocument { get; set; }
+
+        [ScioParam("When true, allows running the script even when no Revit document is open (doc and uidoc are None; Revit transactions are disabled). Useful for file, hash, or utility scripts.")]
+        public bool NoDocument { get; set; } = false;
     }
 
     /// <summary>
@@ -104,7 +107,10 @@ def scio_tx(name='Sutra Python Tx'):
                 return ToolResponse.Refusal(request.RequestId, "missing_code", "Provide either 'code' or 'code_path' / 'script_path'.");
 
             string scriptSha256 = SutraSettings.ComputeSha256Hex(code!);
-            var doc = context.RequireActiveDocument(input.TargetDocument ?? request.TargetDocument);
+            bool noDocument = request.Arguments.Value<bool?>("no_document") ?? input.NoDocument;
+            Document? doc = noDocument
+                ? context.ActiveDocument
+                : context.RequireActiveDocument(input.TargetDocument ?? request.TargetDocument);
 
             var trackedTransactions = new List<Transaction>();
             var revitWarnings = new List<string>();
@@ -118,8 +124,9 @@ def scio_tx(name='Sutra Python Tx'):
                 scope = _engine.CreateScope();
                 scope.SetVariable("__revit__", context.UiApplication);
                 scope.SetVariable("uiapp", context.UiApplication);
-                scope.SetVariable("uidoc", context.ActiveUiDocument);
-                scope.SetVariable("doc", doc);
+                scope.SetVariable("uidoc", noDocument ? null : context.ActiveUiDocument);
+                scope.SetVariable("doc", noDocument ? null : doc);
+                scope.SetVariable("__no_document__", noDocument);
                 scope.SetVariable("__args__", input.Args?.ToString(Formatting.None) ?? "{}");
                 scope.SetVariable("__dry_run__", dryRun);
                 scope.SetVariable("__script_path__", resolvedPath ?? string.Empty);
@@ -127,6 +134,8 @@ def scio_tx(name='Sutra Python Tx'):
                 scope.SetVariable("result", (object?)null);
                 scope.SetVariable("__scio_tx_factory__", new Func<string, Transaction>(txName =>
                 {
+                    if (noDocument || doc == null)
+                        throw new InvalidOperationException("Revit transactions are disabled when no_document=true or no active document is open.");
                     var t = new Transaction(doc, string.IsNullOrWhiteSpace(txName) ? "Sutra Python Tx" : txName);
                     txCaptures.Add(TransactionPipeline.AttachFailureCapture(t));
                     trackedTransactions.Add(t);
@@ -156,7 +165,7 @@ def scio_tx(name='Sutra Python Tx'):
                             Microsoft.Scripting.SourceCodeKind.File);
 
                         // T21: Always wrap script execution in a TransactionGroup so any failure or dry_run rolls back cleanly.
-                        if (doc.IsReadOnly)
+                        if (noDocument || doc == null || doc.IsReadOnly)
                         {
                             try
                             {
@@ -204,7 +213,7 @@ def scio_tx(name='Sutra Python Tx'):
                             }
                         }
 
-                        if (doc.IsModifiable)
+                        if (doc != null && doc.IsModifiable)
                         {
                             return ToolResponse.Failure(
                                 request.RequestId,
@@ -223,11 +232,12 @@ def scio_tx(name='Sutra Python Tx'):
 
                         var data = new JObject
                         {
-                            ["doc_title"] = doc.Title ?? string.Empty,
+                            ["doc_title"] = doc?.Title ?? string.Empty,
+                            ["no_document"] = noDocument,
                             ["script_path"] = resolvedPath ?? "inline",
                             ["script_sha256"] = scriptSha256,
                             ["dry_run"] = dryRun,
-                            ["doc_is_modifiable"] = doc.IsModifiable,
+                            ["doc_is_modifiable"] = doc != null && doc.IsModifiable,
                             ["stdout"] = outText,
                             ["stderr"] = errText,
                             ["output"] = structuredOutput
@@ -296,7 +306,7 @@ def scio_tx(name='Sutra Python Tx'):
                 {
                     ["exception_type"] = ex.GetType().FullName,
                     ["python_traceback"] = formatted,
-                    ["doc_is_modifiable"] = doc.IsModifiable,
+                    ["doc_is_modifiable"] = doc != null && doc.IsModifiable,
                     ["leaked_transactions_rolled_back"] = cleaned,
                     ["inner_error"] = ex.InnerException?.Message
                 };
