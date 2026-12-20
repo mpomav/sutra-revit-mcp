@@ -7,7 +7,6 @@
   - **Búsqueda de carpetas/archivos MCP personalizados:** nueva pantalla en el instalador con botón *Examinar / Browse* (`--custom-config` / `-CustomConfigs`) para elegir cualquier carpeta o archivo `.json`/`.toml` (`mcp_config.json`, `claude_desktop_config.json`, `mcp.json`, `settings.json`, `.claude.json`, `config.toml`) cubriendo instalaciones portátiles o rutas no estándar de Claude, Antigravity, Cursor, Windsurf, VS Code y Codex CLI.
   - **Guardas de instalación:** aviso interactivo si no se seleccionó ningún cliente ni carpeta personalizada, alerta al ejecutar con privilegios de administrador bajo otra cuenta de TI, usuario de Windows visible en el resumen final y recordatorio explícito de recarga para Antigravity y Claude Desktop.
   - **Diagnóstico (`diagnose-sutra.ps1`):** audita `Antigravity (current)` y `Antigravity (legacy)` por separado y alerta si `sutra` solo quedó en la ruta legacy.
-- **Claude Desktop Skill (`skills/sutra-mcp/`):** skill oficial lista para subir en Claude Desktop con guía de Code Mode, catálogo de herramientas y playbooks BIM/CAD/4D.
 - **Robustez IPC (Cancelación, Cola, Salud, Pins Dinámicos):**
 
 - **P1 — Descarte de requests vencidos (`deadline_utc` / `expired_in_queue`):** cada request IPC lleva `request_id` y `deadline_utc`; Revit, Navisworks y AutoCAD/Civil 3D descartan requests vencidos antes de ejecutarlos y registran `expired_in_queue`. Los jobs (`scio_submit_job`) usan `job_timeout_sec` independiente (default 1800 s, hasta 5 jobs en cola por host).
